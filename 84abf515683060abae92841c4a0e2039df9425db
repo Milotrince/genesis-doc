@@ -1,0 +1,44 @@
+source/api_reference/engine/solvers/mpm_solver.md
+  s_ba877c0d9a213d::t_b5ef5eaaf8baf2 11-15
+source/user_guide/sensing/camera_sensors.md
+  s_ba877c0d9a213d::t_8730b0e420facc 94
+  s_ba877c0d9a213d::t_c0aa1feddec6df 124-168
+source/api_reference/visualization/lights.md
+  s_ba877c0d9a213d::t_9fe2d1b044a85e 31,33,36
+source/user_guide/physics/emitters.md
+  s_ba877c0d9a213d::t_eee893e0cf6b0f 55
+  s_ba877c0d9a213d::t_25a2a8e61ad11b 85
+  s_ba877c0d9a213d::t_e0b8bd6804b67d 105,108-112
+source/user_guide/interaction/visualization.md
+  s_ba877c0d9a213d::t_88dee791a258f4 81
+  s_ba877c0d9a213d::t_64855a5920b598 73
+source/user_guide/rendering/surfaces_textures.md
+  s_ba877c0d9a213d::t_17b095c3131cac 87
+  s_ba877c0d9a213d::t_57c860c2ac04ce 76
+source/user_guide/rendering/cameras.md
+  s_ba877c0d9a213d::t_16cf6f0b16ccc0 103,107
+source/user_guide/overview/troubleshooting.md
+  s_ba877c0d9a213d::t_10f487c66f7c03 29
+source/user_guide/theory/rigid_solver/collision_detection.md
+  s_ba877c0d9a213d::t_b0c482c649c497 139,150
+  s_ba877c0d9a213d::t_094af6c2b5b180 140-149,151-153
+source/user_guide/configuration/checkpoints.md
+  s_ba877c0d9a213d::t_50760ebef38a20 115
+  s_ba877c0d9a213d::t_74d29e8d465f90 120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84abf515683060abae92841c4a0e2039df9425db",
+  "prompts": {},
+  "sessions": {
+    "s_ba877c0d9a213d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf1e0b69-8e1d-4da3-baab-b13a2102817b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
