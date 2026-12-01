@@ -1,0 +1,27 @@
+src/components/visual/SceneAnatomy.tsx
+  s_d7fe8ef0562bbb::t_158054c0158354 276
+src/components/visual/indexing.module.css
+  s_d7fe8ef0562bbb::t_5006995acb2fc4 43-44
+  s_d7fe8ef0562bbb::t_7c70b11125b384 79
+  s_d7fe8ef0562bbb::t_158054c0158354 86,89
+src/components/visual/visual.module.css
+  s_d7fe8ef0562bbb::t_158054c0158354 160,162,164-165
+src/components/visual/CouplingMatrix.tsx
+  s_d7fe8ef0562bbb::t_45ee8568f19f8e 97,100,105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a762cf01220bc9aa436d5a5440c3f5e8b89aeeb",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
