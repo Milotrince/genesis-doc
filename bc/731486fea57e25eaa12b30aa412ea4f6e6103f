@@ -1,0 +1,34 @@
+src/css/custom.css
+  s_d7fe8ef0562bbb::t_cf5db6a1e0324b 2-5
+.github/workflows/docs.yml
+  s_d7fe8ef0562bbb::t_eb827c89c206ee 18
+src/css/design-system/COMMIT
+  s_d7fe8ef0562bbb::t_3c1625cfefc08d 1
+src/css/design-system/fonts.css
+  s_d7fe8ef0562bbb::t_71dc14a742e687 1-159
+src/css/design-system/css-variables.css
+  s_d7fe8ef0562bbb::t_71dc14a742e687 1-1311
+scripts/sync-design-system.sh
+  s_d7fe8ef0562bbb::t_407c29456de2bd 1-4,7-16
+  s_d7fe8ef0562bbb::t_cf5db6a1e0324b 5-6
+README.md
+  s_d7fe8ef0562bbb::t_eb827c89c206ee 9,15,21,48
+package-lock.json
+  s_d7fe8ef0562bbb::t_089b4edd679ef5 1-17985
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc731486fea57e25eaa12b30aa412ea4f6e6103f",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
