@@ -1,0 +1,44 @@
+docusaurus.config.ts
+  s_d7fe8ef0562bbb::t_309462efc4ebcc 44-45
+.gitignore
+  s_d7fe8ef0562bbb::t_0ab349cfef8e59 14
+src/components/visual/DroneMixer.tsx
+  s_d7fe8ef0562bbb::t_8e504cfc6470ac 4-5,9-11
+src/components/visual/CouplingMatrix.tsx
+  s_d7fe8ef0562bbb::t_2e88ef5c1c4a13 5-6,14-21,23,34
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_8850d038ba09d4 113
+  s_d7fe8ef0562bbb::t_4b85b69b2334a7 92,94-95,97,109,116
+  s_d7fe8ef0562bbb::t_e384a696722c52 3,17
+scripts/apigen/apigen/__main__.py
+  s_d7fe8ef0562bbb::t_0ab349cfef8e59 23,29,227-232,292-294,316,329,378,392,466-476,583
+docs/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_8850d038ba09d4 16,112
+  s_d7fe8ef0562bbb::t_4b85b69b2334a7 91,93,96,108,115
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_e384a696722c52 3,17,113
+  s_d7fe8ef0562bbb::t_4b85b69b2334a7 92,94-95,97,109,116
+README.md
+  s_d7fe8ef0562bbb::t_6e3ad882418e6a 53
+scripts/apigen/apigen/facts.py
+  s_d7fe8ef0562bbb::t_c334ad12c69cef 1-9,12-29,31-41,43-48
+  s_d7fe8ef0562bbb::t_603fc6c614e423 10-11,30,42
+src/components/api/ApiEntry.tsx
+  s_d7fe8ef0562bbb::t_01a3f125cd2120 2,11,113-114,121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfdaf002e5f3a1f7ee9308f6d335901c6ad00f3d",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
