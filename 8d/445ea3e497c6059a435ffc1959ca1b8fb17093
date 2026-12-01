@@ -1,0 +1,184 @@
+api-src/engine/couplers/legacy-coupler.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 20
+docs/concepts/theory/rigid-solver/forward-dynamics.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,48
+docs/gallery/index.mdx
+  s_d7fe8ef0562bbb::t_75be14e56154d6 1-35
+docs/guides/simulation/tuning.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 30,82,86
+docs/guides/assets/loading-assets.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 48
+api-src/engine/index.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 9,13
+api-src/engine/sensors/index.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,42
+src/components/visual/SceneAnatomy.tsx
+  s_d7fe8ef0562bbb::t_05d1146beb4469 39,64,77-79,90-91,103,116,129,142,155,168,181,193,205,212,223-224,245-248
+  s_d7fe8ef0562bbb::t_e8afeefb0ed0ce 45
+  s_d7fe8ef0562bbb::t_8b1a8862934fe7 239-244
+  s_d7fe8ef0562bbb::t_e719e9d9c308ec 1-38,40-44,46-63,65-76,80-89,92-102,104-115,117-128,130-141,143-154,156-167,169-180,182-192,194-204,206-211,213-222,225-238,249-305
+src/components/visual/sensors.module.css
+  s_d7fe8ef0562bbb::t_754edbfb9d2b06 1-10,12-28,30-31
+  s_d7fe8ef0562bbb::t_3b8bb9b6a34ab2 11,29
+api-src/engine/couplers/index.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,19
+docs/guides/sensing/custom-sensors/writing-a-sensor.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,355
+docs/guides/sensing/imu.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 9,85,106
+src/components/visual/StepPipeline.tsx
+  s_d7fe8ef0562bbb::t_414df5cdd1997d 272-276
+  s_d7fe8ef0562bbb::t_2b19fe5ce99735 192-216,259-271,277-278,280-281
+  s_d7fe8ef0562bbb::t_0ab8575be0e41e 1-191,217-258,279,282-291
+src/components/visual/CouplingMatrix.tsx
+  s_d7fe8ef0562bbb::t_36b7072fc95808 97-127
+  s_d7fe8ef0562bbb::t_2b13a2f28b6301 1-11,14-60,65-96,128-140
+  s_d7fe8ef0562bbb::t_098790b9ad35c4 12-13,61-64
+src/components/visual/gallery.module.css
+  s_d7fe8ef0562bbb::t_964cdb3851bb9d 1-24,26-29,31-41
+  s_d7fe8ef0562bbb::t_3b8bb9b6a34ab2 25,30
+docs/guides/assets/mesh-processing.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 18,142
+docs/guides/physics/rigid-bodies.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 80,87
+src/components/visual/pipeline.module.css
+  s_d7fe8ef0562bbb::t_0382fc502d1478 52,56
+  s_d7fe8ef0562bbb::t_414df5cdd1997d 39-44
+  s_d7fe8ef0562bbb::t_6c982b0b0bafe5 3,5,8-16,19-21,26-27,31-32,35-36,48
+  s_d7fe8ef0562bbb::t_12a0fa021738a0 1-2,4,6-7,17-18,22-25,28-30,33-34,37-38,45-47,49-51,53-55,57-67
+docs/guides/sensing/temperature-grid.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 101
+src/components/visual/SensorPicker.tsx
+  s_d7fe8ef0562bbb::t_9e0ad33a22cf6e 1-100
+docs/guides/physics/deformables-and-fluids.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 147
+src/theme/MDXComponents.tsx
+  s_d7fe8ef0562bbb::t_57e04f6aee7f76 7-15,22-23,25-32
+src/components/visual/Indexing.tsx
+  s_d7fe8ef0562bbb::t_9d804514adc7bf 53-87
+  s_d7fe8ef0562bbb::t_443193b443e422 1-52,88-175
+src/components/visual/visual.module.css
+  s_d7fe8ef0562bbb::t_f01f524a73aae6 97-101
+  s_d7fe8ef0562bbb::t_ce919bcde4c4d7 1-2,4-69,71-96,102-165,174-179
+  s_d7fe8ef0562bbb::t_4ca641762fb033 3,70
+  s_d7fe8ef0562bbb::t_d4848846890ba2 166-173
+api-src/engine/couplers/ipc-coupler.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 20
+api-src/engine/couplers/sap-coupler.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 20
+docs/guides/sensing/recorders.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 47,140
+docs/guides/physics/coupling/sap-coupler.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 9,105,110
+src/components/visual/Frame.tsx
+  s_d7fe8ef0562bbb::t_65a8462fc9811f 2-14,16-79
+  s_d7fe8ef0562bbb::t_401a85666cbd66 1,15
+docs/guides/physics/coupling/ipc-coupler.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 9,158
+docs/guides/physics/joints-and-actuators.mdx
+  s_d7fe8ef0562bbb::t_14198c23452895 1-75
+docs/concepts/theory/soft-solvers.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,9
+docs/guides/sensing/custom-sensors/index.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 3
+src/css/custom.css
+  s_d7fe8ef0562bbb::t_26fa9f1c36ea03 2-3
+api-src/engine/solvers/rigid-solver.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 18
+src/components/visual/FrictionCone.tsx
+  s_d7fe8ef0562bbb::t_ef1ef2e6b86492 1-95
+docs/get-started/parallel-simulation.mdx
+  s_d7fe8ef0562bbb::t_14198c23452895 46-49
+docs/concepts/scene-and-build.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 26,99
+  s_d7fe8ef0562bbb::t_f8deaec1a80292 11,42-45
+  s_d7fe8ef0562bbb::t_dfa3ce8ab09e58 46,69
+docs/guides/sensing/camera-sensors.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,195
+src/components/visual/coupling.module.css
+  s_d7fe8ef0562bbb::t_4ca641762fb033 3,30,36,40
+  s_d7fe8ef0562bbb::t_36b7072fc95808 8-10,13-15,18-19,22
+  s_d7fe8ef0562bbb::t_5683b74f960c87 1-2,4-7,11-12,16-17,20-21,23-29,31-35,37-39,41-51
+src/components/visual/Gallery.tsx
+  s_d7fe8ef0562bbb::t_bd65413b2a81da 1-100
+src/components/visual/PDTuner.tsx
+  s_d7fe8ef0562bbb::t_c92704daab77d9 1-129,132-135
+  s_d7fe8ef0562bbb::t_7ae464b08d3cc9 130-131
+api-src/engine/entity/rigid-entity/rigid-entity-class.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 12
+docs/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_14198c23452895 1-133
+docs/guides/physics/index.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 8
+api-src/utilities/geom.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 9,81
+docs/concepts/theory/rigid-solver/collision-detection.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,158
+docs/get-started/hello-genesis-world.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 89
+api-src/engine/solvers/index.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,9,13
+src/theme/SearchBar/styles.module.css
+  s_d7fe8ef0562bbb::t_4ca641762fb033 3,51,75
+docs/guides/physics/coupling/index.mdx
+  s_d7fe8ef0562bbb::t_14198c23452895 1-54
+src/components/visual/indexing.module.css
+  s_d7fe8ef0562bbb::t_4ca641762fb033 3,25,38,77
+  s_d7fe8ef0562bbb::t_9d804514adc7bf 8-9,13,18,22
+  s_d7fe8ef0562bbb::t_a0829a8dd7ac77 1-2,4-7,10-12,14-17,19-21,23-24,26-37,39-76,78-98
+docs/guides/sensing/contact.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 9,19,144
+docs/guides/simulation/differentiable-simulation.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 81-82,90
+src/components/visual/RotationExplorer.tsx
+  s_d7fe8ef0562bbb::t_96131f2c7989a7 1-50,53-103,105-133,135-145
+  s_d7fe8ef0562bbb::t_d4848846890ba2 51-52,104,134
+docs/guides/sensing/tactile.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 16,198
+docs/guides/sensing/index.mdx
+  s_d7fe8ef0562bbb::t_14198c23452895 1-79
+docs/guides/sensing/custom-sensors/sensor-pipeline.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,208
+docs/concepts/theory/index.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,11
+docs/guides/rendering/nyx-renderer.mdx
+  s_d7fe8ef0562bbb::t_d205bde788749a 7
+docs/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 215,218
+src/components/media/Video.tsx
+  s_d7fe8ef0562bbb::t_d205bde788749a 6,10,30
+docs/guides/policy-training/examples/drone-hover.mdx
+  s_d7fe8ef0562bbb::t_d205bde788749a 146
+docs/guides/sensing/surface-distance.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 67
+api-src/engine/entity/index.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 19
+docs/guides/simulation/initialization.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 66,116
+docs/concepts/theory/rigid-solver/constraints.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 1-55,60-127
+  s_d7fe8ef0562bbb::t_14198c23452895 56-59
+api-src/engine/states/index.mdx
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 7,20
+docs/concepts/theory/rigid-solver/index.mdx
+  s_d7fe8ef0562bbb::t_14198c23452895 9-10
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 1-8,11-13
+docs/guides/assets/usd-import.md
+  s_d7fe8ef0562bbb::t_c70a4715a4f662 91,183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d445ea3e497c6059a435ffc1959ca1b8fb17093",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
