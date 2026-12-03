@@ -1,0 +1,420 @@
+src/components/visual/FemBeam.tsx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 13
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/fem.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_e566397843f9dc 117,125,145-146
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_5e8fb87ee8fb02 79
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/equality-constraints.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_8be5ecbb752b63 114
+src/components/visual/PbdCloth.tsx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 11
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/sph.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_63e5934b83d7f5 20,77,107,154-155
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_eec29bc7a8143c 45,132,137-138
+STYLE_GUIDE.md
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 6
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_b8c9cabc9ae958 15
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/equality-constraints.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_1b92f3d9323c6b 114
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_d7fe8ef0562bbb::t_d51613d4f50fa6 28
+  s_d7fe8ef0562bbb::t_339f6623b43935 4
+  s_d7fe8ef0562bbb::t_f321a98a12cd61 2-3,26,51
+i18n/zh-Hans/docusaurus-theme-classic/footer.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 50-52
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/fem.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_cc66ebd49aab7b 117,125,145-146
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_e75e83e007b70e 21
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/build-and-step.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_8913c5f87f7b96 1,3-38
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/scene-and-entities.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_e1da7097f01a89 1,3-27
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/deformables-and-fluids.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_9b3e64234591d4 45
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/ipc-coupler.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_09ed3051d79a27 191
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 4
+  s_d7fe8ef0562bbb::t_d51613d4f50fa6 28
+  s_d7fe8ef0562bbb::t_4b28d28948d2f1 2-3,26,51
+src/components/visual/StepPipeline.tsx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 20,29,39,48,57,66,75,79,92
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/simulation/initialization.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_441f65937395ba 70,124
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/muscle-actuation.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_7b6b99f47e540f 62
+docusaurus.config.ts
+  s_d7fe8ef0562bbb::t_339f6623b43935 166
+redirects.json
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 144,146,148,167,212-217
+i18n/ja/docusaurus-plugin-content-docs/current/guides/assets/mesh-processing.mdx
+  s_d7fe8ef0562bbb::t_10219893361d4c 3
+  s_d7fe8ef0562bbb::t_57731ecf561883 117-118
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_5218be0521789e 196
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/using-the-api/naming-and-indexing.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 3
+  s_d7fe8ef0562bbb::t_32988775da0253 65
+  s_d7fe8ef0562bbb::t_c015ddcee1c56e 90,123
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/index.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 4
+  s_d7fe8ef0562bbb::t_568dae766634c6 54
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 3
+  s_d7fe8ef0562bbb::t_d51613d4f50fa6 127
+  s_d7fe8ef0562bbb::t_aed5ac4ffac8e5 2,41,61,79,88,128-129
+i18n/ja/docusaurus-plugin-content-docs/current/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_f953d9e2c1ffa4 196
+i18n/ja/code.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 1292-1299
+i18n/ja/docusaurus-plugin-content-docs/current.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 150-154,156,158,160,162-164
+src/data/sections.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 8
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/deformables-and-fluids.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_68a68bba0a8d98 45
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_18f6ec0b1f053a 15
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/simulation/differentiable-simulation.mdx
+  s_d7fe8ef0562bbb::t_10219893361d4c 3
+  s_d7fe8ef0562bbb::t_5b167fd309399e 94
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/constraints.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_6c9b0bbd21ef36 101,136-137
+i18n/ja/docusaurus-plugin-content-docs/current/guides/simulation/initialization.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_1e51515a1f288d 70,124
+docs/get-started/index.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 24
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_6a4703fd7c2c5b 17,60
+i18n/zh-Hans/docusaurus-plugin-content-docs/current.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 150-154,156,158,160,162-164
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_38dbaceb8c3b61 17,60
+i18n/ja/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 50-52
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/scene-and-entities.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_66630241d1a3a0 1,3-27
+docs/guides/using-the-api/naming-and-indexing.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 64
+  s_d7fe8ef0562bbb::t_4c0d29b8771169 89,122
+src/pages/index.tsx
+  s_d7fe8ef0562bbb::t_339f6623b43935 19-20,22-23
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/assets/loading-assets.mdx
+  s_d7fe8ef0562bbb::t_10219893361d4c 3
+  s_d7fe8ef0562bbb::t_bb2b92d225930f 62
+src/components/visual/MpmPlayground.tsx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 8
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/coupling/ipc-coupler.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_2f3f5c3a87b5b1 191
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_c9212a59ce6904 21
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/simulation/tuning.mdx
+  s_d7fe8ef0562bbb::t_10219893361d4c 3
+  s_d7fe8ef0562bbb::t_c196331ebc58d1 93
+i18n/ja/docusaurus-plugin-content-docs/current/get-started/hello-genesis-world.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_1a7c5a3c6562aa 85,102
+i18n/ja/docusaurus-plugin-content-docs/current/guides/simulation/differentiable-simulation.mdx
+  s_d7fe8ef0562bbb::t_10219893361d4c 3
+  s_d7fe8ef0562bbb::t_0521aea95c8e35 94
+i18n/ja/docusaurus-theme-classic/footer.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 50-52
+i18n/ja/docusaurus-plugin-content-docs/current/guides/using-the-api/naming-and-indexing.mdx
+  s_d7fe8ef0562bbb::t_32988775da0253 65
+  s_d7fe8ef0562bbb::t_339f6623b43935 3
+  s_d7fe8ef0562bbb::t_7c229b92bd9c58 90,123
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 4
+  s_d7fe8ef0562bbb::t_dca8ccc1843f10 31
+i18n/zh-Hans/code.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 1292-1299
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/get-started/index.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 4,25
+src/components/visual/SphDamBreak.tsx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 11
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/indexing.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_03e26856fa5119 3,6,34
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/muscle-actuation.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_818d3cb6f748cb 62
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/rigid-bodies.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_5fab6e8200dad0 63,85
+i18n/ja/docusaurus-plugin-content-docs/current/guides/simulation/tuning.mdx
+  s_d7fe8ef0562bbb::t_10219893361d4c 3
+  s_d7fe8ef0562bbb::t_5509683922fb6a 93
+i18n/ja/docusaurus-plugin-content-docs/current/guides/index.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 4
+  s_d7fe8ef0562bbb::t_3ce5e0aadbe523 54
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_8753733bf35bcc 45,132,137-138
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/constraints.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_e42c1e02425e2f 101,136-137
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/get-started/hello-genesis-world.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_085f589bbeaffc 85,102
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_4d9df283e365cb 167-169
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_d51613d4f50fa6 127
+  s_d7fe8ef0562bbb::t_339f6623b43935 3
+  s_d7fe8ef0562bbb::t_075703b60d5606 2,41,61,79,88,128-129
+i18n/ja/docusaurus-plugin-content-docs/current/guides/assets/loading-assets.mdx
+  s_d7fe8ef0562bbb::t_10219893361d4c 3
+  s_d7fe8ef0562bbb::t_4b894db2458ffe 62
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/build-and-step.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_d947fac8b7a527 1,3-38
+i18n/ja/docusaurus-plugin-content-docs/current/guides/assets/usd-import.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_9a7ddfc9337179 82
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/coupling/index.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_d57b165e0969e2 79
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/assets/mesh-processing.mdx
+  s_d7fe8ef0562bbb::t_10219893361d4c 3
+  s_d7fe8ef0562bbb::t_524d61676cf5f9 117-118
+i18n/ja/docusaurus-plugin-content-docs/current/get-started/index.mdx
+  s_d7fe8ef0562bbb::t_339f6623b43935 4,25
+docs/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_d51613d4f50fa6 126
+  s_d7fe8ef0562bbb::t_b217125571d822 2,40,60,78,87,127-128
+i18n/zh-Hans/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_339f6623b43935 50-52
+docs/concepts/index.mdx
+  s_d7fe8ef0562bbb::t_d51613d4f50fa6 27
+  s_d7fe8ef0562bbb::t_ddd2d404eb4810 2-3,25,50
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 3
+  s_d7fe8ef0562bbb::t_175245d1f502f7 167-169
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/indexing.mdx
+  s_d7fe8ef0562bbb::t_e45824bc97aa3a 2
+  s_d7fe8ef0562bbb::t_944595628b8334 3,6,34
+api-src/engine/couplers/index.mdx
+  s_d7fe8ef0562bbb::t_4f3a18194aaf6c 20
+api-src/engine/couplers/ipc-coupler.mdx
+  s_d7fe8ef0562bbb::t_70c5655a998868 19
+api-src/engine/couplers/legacy-coupler.mdx
+  s_d7fe8ef0562bbb::t_d72d90f5c49389 19
+api-src/engine/couplers/sap-coupler.mdx
+  s_d7fe8ef0562bbb::t_b3d5e29ef0ce87 19
+api-src/engine/entity/index.mdx
+  s_d7fe8ef0562bbb::t_d6675c93bee64b 11-13,15,19,38
+api-src/engine/entity/rigid-entity/rigid-entity-class.mdx
+  s_d7fe8ef0562bbb::t_221c7f9725ab84 12
+api-src/engine/entity/surface/index.mdx
+  s_d7fe8ef0562bbb::t_71f69af8fa651f 7
+api-src/engine/entity/terrain-entity.mdx
+  s_d7fe8ef0562bbb::t_dce69ee934e18a 14
+api-src/engine/material/index.mdx
+  s_d7fe8ef0562bbb::t_932bd2ca62c225 23
+api-src/engine/scene.mdx
+  s_d7fe8ef0562bbb::t_c96674778cb203 7
+api-src/engine/sensors/camera.mdx
+  s_d7fe8ef0562bbb::t_604bb29f4aaee1 9,37-38
+api-src/engine/sensors/contact.mdx
+  s_d7fe8ef0562bbb::t_29812823e4b1f2 27,29
+api-src/engine/sensors/imu.mdx
+  s_d7fe8ef0562bbb::t_16dd5479f65014 19,21
+api-src/engine/sensors/index.mdx
+  s_d7fe8ef0562bbb::t_cd861d64c689f6 11,50-51
+api-src/engine/sensors/other.mdx
+  s_d7fe8ef0562bbb::t_87bb77cf5d185a 9,41-43
+api-src/engine/sensors/raycaster.mdx
+  s_d7fe8ef0562bbb::t_39b92d300eb224 39,41
+api-src/engine/sensors/tactile.mdx
+  s_d7fe8ef0562bbb::t_95ee5d0e7fb256 55,57
+api-src/engine/solvers/fem-solver.mdx
+  s_d7fe8ef0562bbb::t_dab638d70a46f1 7,21-22
+api-src/engine/solvers/index.mdx
+  s_d7fe8ef0562bbb::t_3da3f4e229a021 14
+api-src/engine/solvers/kinematic-solver.mdx
+  s_d7fe8ef0562bbb::t_63380e95b315b0 21
+api-src/engine/solvers/mpm-solver.mdx
+  s_d7fe8ef0562bbb::t_0081134f9d9235 7,15,23-24
+api-src/engine/solvers/pbd-solver.mdx
+  s_d7fe8ef0562bbb::t_48b77d9feac0c6 7,15,23-24
+api-src/engine/solvers/rigid-solver.mdx
+  s_d7fe8ef0562bbb::t_b6b6035de1cafb 18,42
+api-src/engine/solvers/sph-solver.mdx
+  s_d7fe8ef0562bbb::t_afb4af25e1be67 7,21-22
+api-src/engine/states/index.mdx
+  s_d7fe8ef0562bbb::t_661ebc1f9c4a67 7,20
+api-src/index.mdx
+  s_d7fe8ef0562bbb::t_7e78fe54adaaa7 12-16,22
+api-src/options/index.mdx
+  s_d7fe8ef0562bbb::t_36162db7fe66f2 15-25
+api-src/recording/file-writers.mdx
+  s_d7fe8ef0562bbb::t_e342c7692f8e0e 7,45-46
+api-src/recording/index.mdx
+  s_d7fe8ef0562bbb::t_26f2c443b38c32 13-16,31-32
+api-src/recording/plotters.mdx
+  s_d7fe8ef0562bbb::t_e8b98ef99fe7f4 7,45-46
+api-src/recording/recorder-manager.mdx
+  s_d7fe8ef0562bbb::t_4466eda66bfaff 16-18
+api-src/recording/recorder.mdx
+  s_d7fe8ef0562bbb::t_993afe5f490fb4 20-21
+api-src/utilities/device.mdx
+  s_d7fe8ef0562bbb::t_aab79b85f43a81 58
+api-src/utilities/file-io.mdx
+  s_d7fe8ef0562bbb::t_03993892fff931 35,48-49
+api-src/utilities/geom.mdx
+  s_d7fe8ef0562bbb::t_d31c5fa9fd7b8a 9,81-82
+api-src/utilities/index.mdx
+  s_d7fe8ef0562bbb::t_14f119bafdb977 11-16,32,38
+api-src/utilities/mesh.mdx
+  s_d7fe8ef0562bbb::t_f0a7bbfdc06ca8 59-60
+api-src/utilities/tensor-utils.mdx
+  s_d7fe8ef0562bbb::t_c05ffccb89fdaf 27-28
+api-src/utilities/tools.mdx
+  s_d7fe8ef0562bbb::t_fc86272242db33 25
+api-src/visualization/camera.mdx
+  s_d7fe8ef0562bbb::t_188a33e75b0883 7,11,30-31
+api-src/visualization/index.mdx
+  s_d7fe8ef0562bbb::t_b5c19b14bf1251 25
+api-src/visualization/lights.mdx
+  s_d7fe8ef0562bbb::t_e5774a1084fc47 10-11,45-47
+api-src/visualization/renderers/batch-renderer.mdx
+  s_d7fe8ef0562bbb::t_105423c62de87a 21
+api-src/visualization/renderers/index.mdx
+  s_d7fe8ef0562bbb::t_8f88a5319f6c76 11-13,22
+api-src/visualization/renderers/rasterizer.mdx
+  s_d7fe8ef0562bbb::t_280d59a91a3dc9 21-23
+api-src/visualization/renderers/raytracer.mdx
+  s_d7fe8ef0562bbb::t_0ac4c70fd3606e 9,25,27
+api-src/visualization/viewer.mdx
+  s_d7fe8ef0562bbb::t_1a5a907b0a3fd4 25-26
+api-src/visualization/visualizer.mdx
+  s_d7fe8ef0562bbb::t_5c3801533e8616 15-17
+docs/concepts/build-and-step.mdx
+  s_d7fe8ef0562bbb::t_a5cfab97262cc0 1-37
+docs/concepts/indexing.mdx
+  s_d7fe8ef0562bbb::t_16c607e7ca4351 2,5,33
+docs/concepts/physics/_category_.json
+  s_d7fe8ef0562bbb::t_c26c7496418b03 1-4
+docs/concepts/physics/index.mdx
+  s_d7fe8ef0562bbb::t_6e23d315b7a653 30
+docs/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d7fe8ef0562bbb::t_776ab991f56ad4 44,131,136-137
+docs/concepts/physics/rigid-solver/constraints.mdx
+  s_d7fe8ef0562bbb::t_111567f1b028bd 100,135-136
+docs/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_d7fe8ef0562bbb::t_c436e791a06015 69,75
+docs/concepts/physics/rigid-solver/index.mdx
+  s_d7fe8ef0562bbb::t_0dab2307c112be 11
+docs/concepts/physics/soft-solvers/fem.mdx
+  s_d7fe8ef0562bbb::t_6a588463fa8e85 116,124,144-145
+docs/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_a8e155345073c2 16,59
+docs/concepts/physics/soft-solvers/mpm.mdx
+  s_d7fe8ef0562bbb::t_f791baaeff8ee3 54,60,135,163,186-188
+docs/concepts/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_d43b37cf6b9f2d 166-168
+docs/concepts/physics/soft-solvers/sph.mdx
+  s_d7fe8ef0562bbb::t_26bb9a8e625ab7 19,76,106,153-154
+docs/concepts/scene-and-entities.mdx
+  s_d7fe8ef0562bbb::t_0cebb373820c92 1-26
+docs/get-started/hello-genesis-world.mdx
+  s_d7fe8ef0562bbb::t_db2bd7ce52cb11 84,101
+docs/guides/assets/loading-assets.mdx
+  s_d7fe8ef0562bbb::t_f27f11f9d1bbce 61
+docs/guides/assets/mesh-processing.mdx
+  s_d7fe8ef0562bbb::t_7cf2d832a4b5b4 116-117
+docs/guides/assets/usd-import.mdx
+  s_d7fe8ef0562bbb::t_55119efea8cb85 81
+docs/guides/index.mdx
+  s_d7fe8ef0562bbb::t_23137ccb178876 53
+docs/guides/physics/coupling/index.mdx
+  s_d7fe8ef0562bbb::t_24782ccfffe960 75
+docs/guides/physics/coupling/ipc-coupler.mdx
+  s_d7fe8ef0562bbb::t_a743bf6a27867e 190
+docs/guides/physics/deformables-and-fluids.mdx
+  s_d7fe8ef0562bbb::t_cf7ef0f3260b4a 44
+docs/guides/physics/equality-constraints.mdx
+  s_d7fe8ef0562bbb::t_80fa6e166a9a42 111
+docs/guides/physics/index.mdx
+  s_d7fe8ef0562bbb::t_cad0f5825f9dc8 17
+docs/guides/physics/muscle-actuation.mdx
+  s_d7fe8ef0562bbb::t_062a6188aab8bd 61
+docs/guides/physics/rigid-bodies.mdx
+  s_d7fe8ef0562bbb::t_ad28bb1dc82c4e 62,84
+docs/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_6103d4cfb89c36 195
+docs/guides/simulation/differentiable-simulation.mdx
+  s_d7fe8ef0562bbb::t_be1320e0b325bd 93
+docs/guides/simulation/initialization.mdx
+  s_d7fe8ef0562bbb::t_4cdbb656e95696 69,123
+docs/guides/simulation/tuning.mdx
+  s_d7fe8ef0562bbb::t_c8fea3cbeb78ed 92
+docs/guides/viewer/visualization.mdx
+  s_d7fe8ef0562bbb::t_4460c31333ff99 101
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/index.mdx
+  s_d7fe8ef0562bbb::t_e23f750a5d59dc 4,31
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_d7fe8ef0562bbb::t_6abf11d3b9c4ca 3,70,76
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/mpm.mdx
+  s_d7fe8ef0562bbb::t_1a578e099d21ad 3,55,61,136,164,187-189
+i18n/ja/docusaurus-plugin-content-docs/current/guides/viewer/visualization.mdx
+  s_d7fe8ef0562bbb::t_8bd442c83602bd 3,102
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_d7fe8ef0562bbb::t_79bcf01c275b39 3,70,76
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/mpm.mdx
+  s_d7fe8ef0562bbb::t_50c6bace9189d0 3,55,61,136,164,187-189
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/sph.mdx
+  s_d7fe8ef0562bbb::t_3cb45316f90937 3,20,77,107,154-155
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/assets/usd-import.mdx
+  s_d7fe8ef0562bbb::t_86e1a67c23addd 3,82
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/rigid-bodies.mdx
+  s_d7fe8ef0562bbb::t_0122535e727354 3,63,85
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/viewer/visualization.mdx
+  s_d7fe8ef0562bbb::t_19b5b45e7837df 3,102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f084774f2053ee332cd1d95c6a823003f35cfaa",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
