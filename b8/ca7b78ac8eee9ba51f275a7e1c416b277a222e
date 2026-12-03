@@ -1,0 +1,56 @@
+src/data/diagrams/architecture.json
+  s_d7fe8ef0562bbb::t_f4f578e662e6b5 1-13,15-77
+  s_d7fe8ef0562bbb::t_a084badb000b73 14
+scripts/diagram-preview.mjs
+  s_d7fe8ef0562bbb::t_59a8a726efefd3 3-4
+  s_d7fe8ef0562bbb::t_7a8f8ac31cb5ca 87
+  s_d7fe8ef0562bbb::t_8a20498b6be95f 1-2,5-34,73,75-76,78-86
+  s_d7fe8ef0562bbb::t_52fe860d9f179e 35-72,74,77
+src/components/diagram/Diagram.tsx
+  s_d7fe8ef0562bbb::t_12a3a3ab53fead 1-15
+src/components/diagram/diagram.module.css
+  s_d7fe8ef0562bbb::t_666c94725c0178 1-11
+docs/concepts/index.mdx
+  s_d7fe8ef0562bbb::t_c3f4d6cfe67738 16-20
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_d7fe8ef0562bbb::t_c3f4d6cfe67738 4,17,19,21
+src/theme/MDXComponents.tsx
+  s_d7fe8ef0562bbb::t_e30a5f834e458e 5
+  s_d7fe8ef0562bbb::t_9d34394dfb8983 34
+src/components/diagram/layout.ts
+  s_d7fe8ef0562bbb::t_1d8639cd282b4d 198-199,202
+  s_d7fe8ef0562bbb::t_d3db3bac0be1c9 16-18
+  s_d7fe8ef0562bbb::t_dbed67961dbe1e 269-274,277
+  s_d7fe8ef0562bbb::t_1069f344e891c5 59-66
+  s_d7fe8ef0562bbb::t_b06020b168880d 75
+  s_d7fe8ef0562bbb::t_fb056665a0d1d4 47-58
+  s_d7fe8ef0562bbb::t_1b402621f98f38 140-141
+  s_d7fe8ef0562bbb::t_997dc4e58ea37c 103,105,109
+  s_d7fe8ef0562bbb::t_c1e39acad13892 1-15,19-46,67-70,72-74,76-102,104,106-108,110-139,142-148,150-174,176,179-180,185-197,200-201,203-217
+  s_d7fe8ef0562bbb::t_a2d8e35bf2cf7b 175,177-178,181-184
+  s_d7fe8ef0562bbb::t_275e4a098e1926 266
+  s_d7fe8ef0562bbb::t_baa60415fe841a 71
+  s_d7fe8ef0562bbb::t_4fc7faae7f1f1f 218-254,261-265,267-268,275-276,278-282
+  s_d7fe8ef0562bbb::t_5dce46c9881509 149
+  s_d7fe8ef0562bbb::t_16630a1ceafd7c 255-260
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_d7fe8ef0562bbb::t_c3f4d6cfe67738 4,17,19,21
+scripts/diagram-swap.py
+  s_d7fe8ef0562bbb::t_3319dded69a52d 1-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b8ca7b78ac8eee9ba51f275a7e1c416b277a222e",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
