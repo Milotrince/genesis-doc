@@ -1,0 +1,21 @@
+src/components/visual/Frame.tsx
+  s_d7fe8ef0562bbb::t_68e52d131ffba9 50-51,54-55,58,60,63-76
+src/components/visual/SensorPicker.tsx
+  s_d7fe8ef0562bbb::t_68e52d131ffba9 18,20,35,39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1f676c918e2ceb588018ddd17426ca16360f0e99",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
