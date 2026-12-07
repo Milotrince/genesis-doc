@@ -1,0 +1,39 @@
+src/pages/index.tsx
+  s_d7fe8ef0562bbb::t_d95ce6a7c13934 4,17
+docs/get-started/examples.mdx
+  s_d7fe8ef0562bbb::t_4c08acf67d80e1 1-10,12-46
+  s_d7fe8ef0562bbb::t_b46fdd4c42fc1f 11
+i18n/zh-Hans/code.json
+  s_d7fe8ef0562bbb::t_e1338d6cdd3f7c 1252-1263
+redirects.json
+  s_d7fe8ef0562bbb::t_abcaea09440baf 157
+i18n/ja/docusaurus-plugin-content-docs/current/get-started/examples.mdx
+  s_d7fe8ef0562bbb::t_b46fdd4c42fc1f 3,12
+  s_d7fe8ef0562bbb::t_4c08acf67d80e1 1-2,4-11,13-47
+src/components/home/gallery.module.css
+  s_d7fe8ef0562bbb::t_41168b480eb0a3 1-58
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/get-started/examples.mdx
+  s_d7fe8ef0562bbb::t_4c08acf67d80e1 1-2,4-11,13-47
+  s_d7fe8ef0562bbb::t_b46fdd4c42fc1f 3,12
+i18n/ja/code.json
+  s_d7fe8ef0562bbb::t_e1338d6cdd3f7c 1252-1263
+src/components/home/Gallery.tsx
+  s_d7fe8ef0562bbb::t_3c856d382eb6ec 1-3,5-61,63-100
+  s_d7fe8ef0562bbb::t_340512d92e1378 4,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3e6b959b5c18a10a23df4b1b25d9fe4e8bce924",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
