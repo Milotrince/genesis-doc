@@ -1,0 +1,21 @@
+src/components/home/HomeHero.tsx
+  s_d7fe8ef0562bbb::t_9004b2df13a54b 258-261
+src/components/home/home.module.css
+  s_d7fe8ef0562bbb::t_f2bad5d223092b 169-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ad3da000479ddea8756c361a947de7eec0d73d2",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
