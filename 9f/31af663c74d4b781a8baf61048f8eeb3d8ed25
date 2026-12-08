@@ -1,0 +1,22 @@
+scripts/landing/build_hero_video.py
+  s_d7fe8ef0562bbb::t_f821423db46897 4-6
+  s_d7fe8ef0562bbb::t_15d63155402b87 39-40
+src/data/showcase/shots.json
+  s_d7fe8ef0562bbb::t_5b34b89a1486c3 51-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f31af663c74d4b781a8baf61048f8eeb3d8ed25",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
