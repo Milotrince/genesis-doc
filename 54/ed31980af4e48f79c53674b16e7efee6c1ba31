@@ -1,0 +1,288 @@
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+  s_d7fe8ef0562bbb::t_98a215f5aa7718 8
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/extending.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+src/data/diagrams/slowdown-cause.json
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 57-58,79-80,101-102
+src/data/diagrams/solid-solver.json
+  s_d7fe8ef0562bbb::t_254c6e60023693 52-53,88-89,111-112
+src/data/diagrams/sensor-pipeline.json
+  s_d7fe8ef0562bbb::t_fadbb530009193 5-9
+  s_d7fe8ef0562bbb::t_c06eda186a8f8f 14,18-26,30,32-39,47-48,52,54,62-63,67,69-76,84-85,89,91,99-100,104,106,109-113,118,120,123-127,132,134,137-143,148,150,153-159,222-231
+docs/concepts/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 7
+i18n/ja/docusaurus-plugin-content-docs/current/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+docs/guides/physics/equality-constraints.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 7
+i18n/fr/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3,8
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/force-fields.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 38
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+src/data/diagrams/mpm-substep.json
+  s_d7fe8ef0562bbb::t_a15a68c2bf5f43 94
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 5-9,95-98
+i18n/fr/docusaurus-plugin-content-docs/current/guides/extending.mdx
+  s_d7fe8ef0562bbb::t_98a215f5aa7718 8
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+docs/guides/physics/force-fields.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 37
+i18n/fr/docusaurus-plugin-content-docs/current/guides/assets/usd-import.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/using-the-api/options-system.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/using-the-api/checkpoints.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/fr/docusaurus-plugin-content-docs/current/guides/physics/equality-constraints.mdx
+  s_d7fe8ef0562bbb::t_a73abd9bb84de6 8
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+src/data/diagrams/liquid-cloth-solver.json
+  s_d7fe8ef0562bbb::t_254c6e60023693 5-9,32-33,55-56,72-76,78-79,121-122,144-145
+docs/guides/physics/coupling/sap-coupler.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 42
+i18n/ko/docusaurus-plugin-content-docs/current/guides/physics/coupling/sap-coupler.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+src/data/diagrams/sph-substep.json
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 102
+src/data/diagrams/visualizer-step.json
+  s_d7fe8ef0562bbb::t_288da90a376a8f 2,14,36,50,70,90
+  s_d7fe8ef0562bbb::t_0cffe2543765bb 3,5-9,16,18-24,38-45,51-52,61-69,71-85,91,102-103,105-120,124-139
+  s_d7fe8ef0562bbb::t_6b15b254ed7ef9 92
+src/data/diagrams/rigid-substep.json
+  s_d7fe8ef0562bbb::t_6f54f162ee5142 2,14,27,35,58,73,87,109
+  s_d7fe8ef0562bbb::t_85c9f0141a1fde 43-45
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 5-9,29-31,37-42,47-51,53-54,68-69,77-83,90,101-108
+i18n/fr/docusaurus-plugin-content-docs/current/guides/physics/force-fields.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+  s_d7fe8ef0562bbb::t_a73abd9bb84de6 38
+i18n/fr/docusaurus-plugin-content-docs/current/guides/physics/emitters.mdx
+  s_d7fe8ef0562bbb::t_a73abd9bb84de6 40
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/sensing/recorders.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/tuning.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+src/data/diagrams/rl-loop.json
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 18-24,31-32,39-45,53-54,61-67,111-134
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/equality-constraints.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 8
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/policy-training/domain-randomization.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/assets/usd-import.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+src/data/diagrams/grasp-phases.json
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 17-23,30-31,38-44,58-64,71-72,79-85,96-107
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 8
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/equality-constraints.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/sensing/recorders.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+src/data/diagrams/coupler-substep.json
+  s_d7fe8ef0562bbb::t_254c6e60023693 7,63
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/tuning.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/ko/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/physics/emitters.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/using-the-api/checkpoints.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/fr/docusaurus-plugin-content-docs/current/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+i18n/ko/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 8
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+src/data/diagrams/path-plan.json
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 5-9,18-24,47-51,60-66,77-80,86-95,97-101,108-112
+i18n/fr/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/extending.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+src/data/diagrams/teacher-student.json
+  s_d7fe8ef0562bbb::t_6b876f292977f0 42,63,65,83,105,107
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 3,5-9,46-52,66-79,100-101,109-122,127-128,136-142,147-173
+i18n/fr/docusaurus-plugin-content-docs/current/guides/physics/tuning.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 8
+src/data/diagrams/collision-mesh.json
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 5-9,32-36,50-56,131-132,153-154,184-188,195-199
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/sensing/temperature-grid.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+  s_d7fe8ef0562bbb::t_b58d39abd86aa4 40
+src/data/diagrams/guide-map-narrow.json
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 2,5-9,15,21,27,33,56,85,100,115,130,145,160,189,204,233,248,263,278,293,308,313,323,338,353,368
+  s_d7fe8ef0562bbb::t_e1a3db1ef87b2f 54,83,98,113,128,143,158,187,202,231,246,261,276,291,306,321,336,351,366
+i18n/fr/docusaurus-plugin-content-docs/current/guides/using-the-api/options-system.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ja/docusaurus-plugin-content-docs/current/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/policy-training/domain-randomization.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+src/data/diagrams/terrain-build.json
+  s_d7fe8ef0562bbb::t_254c6e60023693 31-37,45-51,60-66,81-87,95-101,109-115,119-130,142-149
+docs/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 7
+i18n/ko/docusaurus-plugin-content-docs/current/guides/assets/usd-import.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/sap-coupler.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 43
+i18n/fr/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 8
+i18n/fr/docusaurus-plugin-content-docs/current/guides/assets/loading-assets.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 8
+i18n/ko/docusaurus-plugin-content-docs/current/guides/physics/tuning.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/coupling/sap-coupler.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/sensing/temperature-grid.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+  s_d7fe8ef0562bbb::t_94cbcdc8ad4276 40
+src/data/diagrams/naming-indexing.json
+  s_d7fe8ef0562bbb::t_64f093f35a1d77 101,123
+  s_d7fe8ef0562bbb::t_3e0e544924a47e 45-51,66-79,88-95,102-108,116-117,124-130,138-139
+  s_d7fe8ef0562bbb::t_f4960a797627bc 173
+src/data/diagrams/guide-map.json
+  s_d7fe8ef0562bbb::t_e1a3db1ef87b2f 40,42,54,69,71,83,98,113,128,143,158,173,175,187,202,217,219,231,246,261,276,291,306,321,336,351,366
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 5-9,56,85,100,115,130,145,160,189,204,233,248,263,278,293,308,313,323,338,353,368
+src/data/diagrams/program-parts.json
+  s_d7fe8ef0562bbb::t_85c9f0141a1fde 2,15,38,60,82,122,126,130
+  s_d7fe8ef0562bbb::t_d6369a6fc1db77 17,40,62,84
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 14,37,59,81
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/sensing/recorders.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+src/data/diagrams/ipc-coup-type.json
+  s_d7fe8ef0562bbb::t_254c6e60023693 5-9,33-44,72-78,93-99,114-120
+i18n/ko/docusaurus-plugin-content-docs/current/guides/using-the-api/checkpoints.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/assets/loading-assets.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/emitters.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/ko/docusaurus-plugin-content-docs/current/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/emitters.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 40
+i18n/fr/docusaurus-plugin-content-docs/current/guides/using-the-api/checkpoints.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/physics/force-fields.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+docs/guides/physics/emitters.mdx
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 39
+i18n/ko/docusaurus-plugin-content-docs/current/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/sensing/temperature-grid.mdx
+  s_d7fe8ef0562bbb::t_b58d39abd86aa4 40
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/fr/docusaurus-plugin-content-docs/current/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+  s_d7fe8ef0562bbb::t_98a215f5aa7718 8
+i18n/ja/docusaurus-plugin-content-docs/current/guides/assets/usd-import.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/fr/docusaurus-plugin-content-docs/current/guides/physics/coupling/sap-coupler.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+  s_d7fe8ef0562bbb::t_a73abd9bb84de6 43
+i18n/fr/docusaurus-plugin-content-docs/current/guides/sensing/recorders.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+src/data/diagrams/architecture.json
+  s_d7fe8ef0562bbb::t_a15a68c2bf5f43 29,44
+  s_d7fe8ef0562bbb::t_d6369a6fc1db77 47
+src/data/diagrams/physics-solvers.json
+  s_d7fe8ef0562bbb::t_254c6e60023693 31-39,46-54,61-69,76-84,91-99,106-120,124-183
+src/data/diagrams/robot-control-chain.json
+  s_d7fe8ef0562bbb::t_4e0d6a3d8700be 18-31,45-46,53-67,76-83
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+src/data/diagrams/hybrid-coupling.json
+  s_d7fe8ef0562bbb::t_254c6e60023693 17-23,30-31,38-44,51-52,59-65,88-90,92,102-106,139-152,157-162,168-172,175-180
+  s_d7fe8ef0562bbb::t_a07dd75f29d885 126
+src/data/diagrams/fem-substep.json
+  s_d7fe8ef0562bbb::t_a15a68c2bf5f43 75
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/using-the-api/options-system.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ko/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 8
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/assets/loading-assets.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/fr/docusaurus-plugin-content-docs/current/guides/policy-training/domain-randomization.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+src/data/diagrams/control-entry-points.json
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 84,125
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+  s_d7fe8ef0562bbb::t_cc23d5e717272e 8
+i18n/ko/docusaurus-plugin-content-docs/current/guides/using-the-api/options-system.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+src/data/diagrams/constraint-solve.json
+  s_d7fe8ef0562bbb::t_d6369a6fc1db77 17,44
+  s_d7fe8ef0562bbb::t_a15a68c2bf5f43 14,41,75,124
+i18n/fr/docusaurus-plugin-content-docs/current/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/policy-training/domain-randomization.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+src/data/diagrams/physics-substep.json
+  s_d7fe8ef0562bbb::t_a15a68c2bf5f43 29,45,51,65
+  s_d7fe8ef0562bbb::t_87e6d6989635e2 30,52,66
+  s_d7fe8ef0562bbb::t_d6369a6fc1db77 32
+i18n/fr/docusaurus-plugin-content-docs/current/guides/sensing/temperature-grid.mdx
+  s_d7fe8ef0562bbb::t_b58d39abd86aa4 40
+  s_d7fe8ef0562bbb::t_a218b62f27dc71 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/extending.mdx
+  s_d7fe8ef0562bbb::t_98a215f5aa7718 8
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/force-fields.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_e8c82037c38238 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/physics/equality-constraints.mdx
+  s_d7fe8ef0562bbb::t_aa91975b4b29af 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/assets/loading-assets.mdx
+  s_d7fe8ef0562bbb::t_857583c5545ec7 3
+docs/guides/extending.mdx
+  s_d7fe8ef0562bbb::t_2ae5735572b81b 7
+docs/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_89d274b3f60980 7
+docs/guides/sensing/temperature-grid.mdx
+  s_d7fe8ef0562bbb::t_b5f844f4c5e082 39
+src/data/diagrams/camera-choice.json
+  s_d7fe8ef0562bbb::t_3465e4a41cbce9 40,42,44-52,56,58,60-66,71,73,82-83,101-107,115
+src/data/diagrams/rigid-entity-tree.json
+  s_d7fe8ef0562bbb::t_7b077fca917b4d 3,5-9,36,39-50,56,62,64-70,76,82,84-90,96,102,104-106,109,115-118,123-127,135-139,148-152,156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54ed31980af4e48f79c53674b16e7efee6c1ba31",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
