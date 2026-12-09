@@ -1,0 +1,43 @@
+i18n/zh-Hans/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_e50ec8d412a023 3
+i18n/ko/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_e50ec8d412a023 3
+src/theme/Footer/styles.module.css
+  s_d7fe8ef0562bbb::t_561253e8b07ba4 3,8-9,11-13,16-18,21-24,28-30,33-35,38-39,42-44,47-60,64,68-73,77
+src/theme/Footer/index.tsx
+  s_d7fe8ef0562bbb::t_6bbe0682196357 11-12,14,25,29-32,35,37,41-53
+i18n/fr/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_e50ec8d412a023 3
+static/img/genesis-world-dark.svg
+  s_d7fe8ef0562bbb::t_52f1afe052f245 1-6
+static/img/genesis-world.svg
+  s_d7fe8ef0562bbb::t_52f1afe052f245 1-6
+i18n/ja/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_e50ec8d412a023 3
+docusaurus.config.ts
+  s_d7fe8ef0562bbb::t_5ad2f12275b50e 165-166,168
+i18n/fr/code.json
+  s_d7fe8ef0562bbb::t_97be407005b4e6 1310-1311
+i18n/ja/code.json
+  s_d7fe8ef0562bbb::t_8a693728c3fe67 1314-1315
+i18n/ko/code.json
+  s_d7fe8ef0562bbb::t_3a72bb1d5eb437 1310-1311
+i18n/zh-Hans/code.json
+  s_d7fe8ef0562bbb::t_a9ae14dd9af787 1314-1315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9208e6d5a1073db360cd88b267cffbf64c3c8592",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
