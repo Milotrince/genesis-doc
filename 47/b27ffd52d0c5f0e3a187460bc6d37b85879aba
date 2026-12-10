@@ -1,0 +1,53 @@
+src/theme/NavbarItem/DropdownNavbarItem/Desktop/styles.module.css
+  s_e7a586cc712e35::t_8fb77512288bd2 1-14
+src/theme/DocBreadcrumbs/index.tsx
+  s_e7a586cc712e35::t_af9b6b7c58a454 1-7,11-14,16-58
+src/theme/Admonition/index.tsx
+  s_e7a586cc712e35::t_7a1d42c1a4c074 1-26
+src/css/custom.css
+  s_e7a586cc712e35::t_9be22f140fa78c 518-519,521,524,528-529,532,534
+  s_e7a586cc712e35::t_447761b3cdb063 2-4
+  s_e7a586cc712e35::t_8fb77512288bd2 103-104,145,147
+  s_e7a586cc712e35::t_a823acfa9fdc93 6-51
+  s_e7a586cc712e35::t_ea352b6d34432c 5
+docusaurus.config.ts
+  s_e7a586cc712e35::t_a823acfa9fdc93 152
+  s_e7a586cc712e35::t_447761b3cdb063 53
+src/theme/Admonition/styles.module.css
+  s_e7a586cc712e35::t_724af6e73c0ee6 15-19
+  s_e7a586cc712e35::t_7a1d42c1a4c074 1-14
+src/theme/MDXComponents.tsx
+  s_e7a586cc712e35::t_9be22f140fa78c 2,26,29-34
+package.json
+  s_e7a586cc712e35::t_8fb77512288bd2 19
+  s_e7a586cc712e35::t_3879136ae5842f 20-21
+src/theme/Footer/index.tsx
+  s_e7a586cc712e35::t_4d01b90e02dfda 5,12,16,20-25,34,54-59,63-66
+src/components/home/HomeHero.tsx
+  s_e7a586cc712e35::t_5bb9bc3e1f89b3 5,25-27,41,309-313
+src/components/home/home.module.css
+  s_e7a586cc712e35::t_5bb9bc3e1f89b3 77
+src/theme/NavbarItem/DropdownNavbarItem/Desktop/index.tsx
+  s_e7a586cc712e35::t_f876a9e9cd21fc 3,16
+  s_e7a586cc712e35::t_8fb77512288bd2 1-2,4-15,17-33
+src/theme/Footer/styles.module.css
+  s_e7a586cc712e35::t_4d01b90e02dfda 20-26,62,74,76
+package-lock.json
+  s_e7a586cc712e35::t_fa534bfc9f8169 13-15,3714-3801,4536-5512,5515,5517-5524,5527-5530,5533-5535,5537-5544,5547-5550,5553,5555-5562,5565-5568,5570-5577,5580-5583,5585-5587,5589-5592,5595-5598,5600-5610,5613-5616,5619,5621-5633,5636-5639,5641-5645,5647-5659,7496-7507,8467-8472,9339-9347,11000-11014,15633-15679,15725-15746,17068-17077,17302-17310,17722-17764
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47b27ffd52d0c5f0e3a187460bc6d37b85879aba",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
