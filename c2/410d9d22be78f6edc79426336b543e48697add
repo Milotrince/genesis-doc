@@ -1,0 +1,55 @@
+src/theme/Footer/index.tsx
+  s_e7a586cc712e35::t_2ba5f077852b08 30,40
+src/css/custom.css
+  s_e7a586cc712e35::t_400cf7ad555939 7-20,30,37,39-48,74,77-78,142-146,525
+src/theme/Footer/styles.module.css
+  s_e7a586cc712e35::t_2ba5f077852b08 8,12-13
+src/components/visual/sensors.module.css
+  s_e7a586cc712e35::t_4b6573259dbc83 14
+src/components/visual/visual.module.css
+  s_e7a586cc712e35::t_4b6573259dbc83 8,74
+src/theme/SearchBar/index.tsx
+  s_e7a586cc712e35::t_4b6573259dbc83 146
+src/css/design-system/COMMIT
+  s_e7a586cc712e35::t_a04e6ac468661f 1
+src/components/home/principles.module.css
+  s_e7a586cc712e35::t_4b6573259dbc83 6
+src/components/home/gallery.module.css
+  s_e7a586cc712e35::t_4b6573259dbc83 6,59
+src/theme/SearchBar/styles.module.css
+  s_e7a586cc712e35::t_4b6573259dbc83 31
+  s_e7a586cc712e35::t_324fab4a69dee8 5-6
+src/components/visual/pipeline.module.css
+  s_e7a586cc712e35::t_4b6573259dbc83 49
+src/css/design-system/css-variables.css
+  s_e7a586cc712e35::t_a04e6ac468661f 98,858-859,1044,1052,1093,1101
+src/theme/Layout/index.tsx
+  s_e7a586cc712e35::t_2ba5f077852b08 1-18
+src/components/home/Principles.tsx
+  s_e7a586cc712e35::t_4b6573259dbc83 99
+src/components/home/Gallery.tsx
+  s_e7a586cc712e35::t_4b6573259dbc83 86
+src/components/visual/FemBeam.tsx
+  s_e7a586cc712e35::t_4b6573259dbc83 264
+src/components/visual/fem.module.css
+  s_e7a586cc712e35::t_4b6573259dbc83 52,56
+src/theme/DocRoot/Layout/Main/index.tsx
+  s_e7a586cc712e35::t_3c87375ce7c880 1-9,11-14
+  s_e7a586cc712e35::t_2356ebdf4a149f 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2410d9d22be78f6edc79426336b543e48697add",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
