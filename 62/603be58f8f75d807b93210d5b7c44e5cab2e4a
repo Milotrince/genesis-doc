@@ -1,0 +1,130 @@
+docs/guides/sensing/custom-sensors/writing-a-sensor.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 7,166,218,316
+docs/concepts/physics/rigid-solver/collision-detection.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 7,114
+docs/guides/robot-control/index.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 7
+docs/concepts/differentiable-simulation.mdx
+  s_e7a586cc712e35::t_93cbfdc4b3f1db 44,47,49,85
+docs/guides/assets/mesh-processing.mdx
+  s_e7a586cc712e35::t_93cbfdc4b3f1db 7,15,31,35,40
+docs/guides/physics/coupling/index.mdx
+  s_e7a586cc712e35::t_93cbfdc4b3f1db 47,57
+docs/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 43
+docs/guides/using-the-api/checkpoints.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 88,170-171,196
+docs/guides/viewer/viewer-plugins.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 84,143,163
+docs/guides/get-started/control-your-robot.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 176
+docs/guides/physics/equality-constraints.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 7,88
+docs/guides/physics/coupling/sap-coupler.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 44,64,79
+docs/guides/rendering/cameras.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 11,74,137
+  s_e7a586cc712e35::t_a2061d18b1708e 186,188-190,196,202,208
+docs/guides/sensing/surface-distance.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 7
+docs/guides/policy-training/examples/index.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 3
+docs/guides/sensing/recorders.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 24,117
+docs/guides/get-started/troubleshooting.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 11
+docs/guides/physics/tuning.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 56,64-66
+docs/guides/policy-training/examples/locomotion.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 118
+  s_e7a586cc712e35::t_ce46b8fd65b844 9,68
+docs/guides/using-the-api/initialization.mdx
+  s_e7a586cc712e35::t_93cbfdc4b3f1db 7,33,57,73,79,105
+docs/guides/robot-control/path-planning.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 55,111,141
+docs/guides/robot-control/advanced-ik.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 13,50
+docs/guides/assets/usd-import.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 116,150,168
+docs/guides/physics/rigid-bodies.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 22
+docs/guides/physics/muscle-actuation.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 97
+docs/guides/policy-training/examples/drone-hover.mdx
+  s_e7a586cc712e35::t_93cbfdc4b3f1db 9
+docs/guides/sensing/contact.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 7,52
+docs/guides/sensing/custom-sensors/sensor-pipeline.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 16,20,44
+docs/concepts/physics/soft-solvers/fem.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 7,82,118
+docs/guides/get-started/hello-genesis-world.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 9,40,123
+docs/guides/physics/force-fields.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 7
+docs/guides/get-started/parallel-simulation.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 21,54
+docs/concepts/physics/soft-solvers/pbd.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 20,62,86,137,148
+docs/guides/physics/coupling/ipc-coupler.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 128
+docs/guides/using-the-api/options-system.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 7
+docs/concepts/index.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 10,22,66,68
+docs/guides/sensing/temperature-grid.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 45
+docs/guides/robot-control/ik-and-motion-planning.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 71
+docs/guides/policy-training/examples/manipulation.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 144,148
+docs/concepts/physics/soft-solvers/sph.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 55,57,106
+docs/concepts/physics/rigid-solver/constraints.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 65,104,110
+docs/concepts/physics/soft-solvers/index.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 18,51
+  s_e7a586cc712e35::t_2efa08197b42e5 50
+docs/guides/policy-training/domain-randomization.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 7,49,53,73
+docs/concepts/physics/soft-solvers/mpm.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 11,146,160
+  s_e7a586cc712e35::t_237802de6e1abd 53,73
+docs/guides/get-started/installation.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 51
+docs/guides/rendering/nyx-renderer.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 9
+docs/guides/performance/multi-gpu.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 11
+docs/guides/physics/deformables-and-fluids.mdx
+  s_e7a586cc712e35::t_277d3a03e529a3 7,68,153
+docs/guides/extending.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 7
+docs/guides/rendering/surfaces-and-textures.mdx
+  s_e7a586cc712e35::t_a7f9d8735f96d2 33,37
+docs/guides/performance/efficient-environments.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 119
+docs/guides/physics/joints-and-actuators.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 11,36
+  s_e7a586cc712e35::t_35bab9ebf6d33a 54
+docs/guides/viewer/interactive-debugging.mdx
+  s_e7a586cc712e35::t_e4c10077488cb6 94,133
+docs/guides/viewer/visualization.mdx
+  s_e7a586cc712e35::t_84e7541151c25e 52,81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62603be58f8f75d807b93210d5b7c44e5cab2e4a",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
