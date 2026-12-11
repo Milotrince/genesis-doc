@@ -1,0 +1,114 @@
+---
+sidebar_position: 1
+source_hash: c2969cd3603f
+---
+
+# ドメインランダム化
+
+1 つの固定されたシミュレーションで学習した方策は、そのシミュレーションの癖を覚えてしまいます。そのため、摩擦、リンクの質量、モーターのゲインがモデルと異なり、しかも時間とともに変化する実機では失敗します。**ドメインランダム化**（domain randomization）は並列環境ごとに異なる物理パラメーターとタスクパラメーターをサンプリングするので、方策はダイナミクスの分布の上で学習し、その分布全体で通用する振る舞いを身に付けます。Genesis World では、環境ごとの値は先頭に `n_envs` 次元を持つテンソルで表し、バッチ対応のセッターに渡します。
+
+ランダム化には 2 種類あり、適用するタイミングが異なります。
+
+- **物理のランダム化**は、ロボットとその接触を記述します。摩擦、質量、重心、PD ゲインです。`scene.build()` の後に 1 回設定すると、各環境は実行全体を通してわずかに異なる物体をシミュレーションします。毎ステップ書き換えると時間がかかるうえ、ソルバーが不安定になることがあります。
+- **タスクのランダム化**は、エピソードを記述します。速度指令、初期姿勢、初期状態です。環境のリセット処理の中で、終了したばかりの環境について再サンプリングします。
+
+## 環境ごとに物理をランダム化する {/* #randomizing-physics-per-environment */}
+
+剛体エンティティ（entity）には、実機への転移で特に重要な各特性についてバッチ対応のセッターがあり、どれも先頭に `n_envs` 次元を持つテンソルを受け取ります。次の抜粋は、Go2 四足歩行ロボットを 8 つの環境にわたってランダム化する [`examples/rigid/domain_randomization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/domain_randomization.py) からのものです。各リンクの摩擦に [0.5, 1.5) の係数を、質量に [0.75, 1.25) の係数を掛け、重心を各軸に沿って最大 5 cm ずらします。
+
+```python title="examples/rigid/domain_randomization.py"
+scene = gs.Scene(
+    # ...
+    rigid_options=gs.options.RigidOptions(
+        # Giving each environment its own masses and centers of mass is what this exists for: without it the
+        # link info is shared, and a per-environment value has nowhere to live.
+        batch_links_info=True,
+        # ...
+    ),
+    # ...
+)
+# ... add the plane and the Go2 ...
+n_envs = 8
+scene.build(n_envs=n_envs)
+
+robot.set_friction_ratio(
+    friction_ratio=0.5 + torch.rand(scene.n_envs, robot.n_links),
+    links_idx_local=np.arange(0, robot.n_links),
+)
+# ...
+robot.set_links_mass(
+    robot.get_links_mass() * (0.75 + 0.5 * torch.rand(scene.n_envs, robot.n_links, device=gs.device))
+)
+# ...
+robot.set_links_COM(
+    com=robot.get_links_COM() + (-0.05 + 0.1 * torch.rand(scene.n_envs, robot.n_links, 3, device=gs.device))
+)
+```
+
+[`set_friction_ratio`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_friction_ratio) は各リンクの摩擦係数に倍率を掛けるので、比率 1.0 ならモデルの摩擦のままです。[`set_links_mass`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_mass) と [`set_links_COM`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_COM) は値そのもの（キログラム、およびリンク座標系でのメートル）を受け取ります。そのため例では、モデルの値を読み戻し、スケールまたはシフトした値を書き込んでいます。`set_links_mass` は慣性をモデルどおりに残し、慣性は `set_links_inertia` で設定します。
+
+摩擦の比率は環境ごとの状態なので、`set_friction_ratio` はどのシーンでも使えます。質量、重心、慣性はモデルに属し、シーンが `batch_links_info=True` を設定しない限り、Genesis World はバッチ全体で 1 つだけ保持します。後述の自由度（dof）の特性と `batch_dofs_info=True` についても同様です。各オプションは、モデルのデータを環境ごとに 1 部ずつ保持します。これらのコピーはメモリと読み込みの帯域を消費し、メモリ律速のカーネルを遅くします。そのため、ランダム化するオプションだけを有効にしてください。
+
+## アクチュエーターのゲインをランダム化する {/* #randomizing-actuator-gains */}
+
+実際のモーターは完璧に調整されているわけでも、互いに同一でもありません。PD ゲインのランダム化はこれをモデル化します。ゲインのセッターは自由度ごとに 1 つの値を受け取り、先頭に `n_envs` 次元を付けると各環境が独自のコントローラーを持ちます。
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        batch_dofs_info=True,  # one set of gains per environment
+    ),
+)
+# ... add the robot and build ...
+
+# Shape (n_envs, len(motors_dof_idx)) each.
+robot.set_dofs_kp(4000 + 1000 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_kv(400 + 100 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_armature(0.01 + 0.02 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+```
+
+`set_dofs_kp` と `set_dofs_kv` は PD コントローラーの位置ゲインと速度ゲインを、`set_dofs_armature` は硬いジョイントを安定させるローター慣性を設定します。2 番目の引数 `dofs_idx_local` は更新する自由度のリストで、ここではジョイント名から求めた駆動される自由度です。
+
+## エピソードごとに指令と状態をランダム化する {/* #randomizing-commands-and-states-per-episode */}
+
+タスクのランダム化はエピソードごとに変わるので、リセット処理の中で行います。[歩行の例](./examples/locomotion.mdx)は、環境がリセットされるか再サンプリングの間隔が経過するたびに、新しい速度指令を引きます。[`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) からの次の抜粋は、バッチ全体について一様にサンプリングし、選択した環境の指令だけを書き込みます。
+
+```python title="examples/locomotion/go2_env.py"
+def gs_rand(lower, upper, batch_shape):
+    assert lower.shape == upper.shape
+    return (upper - lower) * torch.rand(size=(*batch_shape, *lower.shape), dtype=gs.tc_float, device=gs.device) + lower
+
+
+def _resample_commands(self, envs_idx):
+    commands = gs_rand(*self.commands_limits, (self.num_envs,))
+    if envs_idx is None:
+        self.commands.copy_(commands)
+    else:
+        torch.where(envs_idx[:, None], commands, self.commands, out=self.commands)
+```
+
+初期姿勢と初期状態も同じ方法で扱います。ランダム化したテンソルを作り、セッターの `envs_idx` を使って書き込むので、エピソードの途中にある環境は状態を保ちます。たとえば `entity.set_pos(random_pos, envs_idx=envs_idx)` は物体の初期位置をランダム化します。
+
+## セッターのリファレンス {/* #setter-reference */}
+
+| メソッド | 形状 | ランダム化するもの | 必要な設定 |
+|---|---|---|---|
+| `set_friction_ratio` | `(n_envs, n_links)` | 各リンクの摩擦（倍率） | |
+| `set_links_mass` | `(n_envs, n_links)` | 各リンクの質量（kg） | `batch_links_info=True` |
+| `set_links_COM` | `(n_envs, n_links, 3)` | 各リンクの重心（m、リンク座標系） | `batch_links_info=True` |
+| `set_links_inertia` | `(n_envs, n_links, 3, 3)` | 各リンクの慣性（慣性座標系） | `batch_links_info=True` |
+| `set_dofs_kp` | `(n_envs, n_dofs)` | PD の位置ゲイン | `batch_dofs_info=True` |
+| `set_dofs_kv` | `(n_envs, n_dofs)` | PD の速度ゲイン | `batch_dofs_info=True` |
+| `set_dofs_armature` | `(n_envs, n_dofs)` | ローター慣性 | `batch_dofs_info=True` |
+
+`n_dofs` は `dofs_idx_local` に含まれる自由度の数です。どのセッターも、環境の一部を更新するための `envs_idx` を受け取ります。
+
+## ガイドライン {/* #guidelines */}
+
+- **テンソルのサイズはシーンから決めます。** `scene.n_envs` とエンティティの `n_links` または `n_dofs` を使うと、環境の数が変わったときにテンソルの形状がシーンに追従します。
+- **測定できないものをランダム化します。** 各範囲の中心を最良の推定値に置き、不確かさをカバーするように広げます。よくわかっているパラメーターの範囲を広げても、タスクの学習が難しくなるだけです。
+
+## 関連項目 {/* #see-also */}
+
+- [RL による歩行方策の学習](./examples/locomotion.mdx): エピソードごとに指令を再サンプリングする完全なパイプラインです。
+- [効率的な RL 環境の書き方](../performance/efficient-environments.mdx): ランダム化した環境から同期をなくす方法です。

@@ -1,0 +1,19 @@
+---
+sidebar_position: 0
+sidebar_label: Overview
+pagination_label: "Physics"
+---
+
+# Physics
+
+These pages state the models under the API and the options that select them. Read them when a result surprises you, or when you tune a hard contact or coupling problem.
+
+:::tip[Learn the theory]
+For the derivations, [Physics-Based Simulation](https://phys-sim-book.github.io/) (Li, Jiang, et al.) is a free online book on the theory and algorithms.
+:::
+
+<Diagram id="physics-substep" />
+
+A `scene.step()` runs `substeps` substeps. In each one, every active solver advances its entities by `dt / substeps`, and the coupler exchanges forces between entities of different solvers where they touch. The material of an entity decides which solver holds it.
+
+[Coupling](../../guides/physics/coupling/index.mdx) explains how to choose a coupler, and [Differentiable simulation](../differentiable-simulation.mdx) how gradients flow back through a step.

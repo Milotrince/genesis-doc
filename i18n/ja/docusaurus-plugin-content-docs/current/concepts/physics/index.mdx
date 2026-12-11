@@ -1,0 +1,20 @@
+---
+sidebar_position: 0
+sidebar_label: 概要
+pagination_label: "物理"
+source_hash: 4fdebbd50eb3
+---
+
+# 物理
+
+これらのページは、API の下にあるモデルと、それを選択するオプションを説明します。結果が予想と異なるときや、難しい接触やカップリングの問題を調整するときに読んでください。
+
+:::tip[理論を学ぶ]
+導出については、理論とアルゴリズムを扱う無料のオンライン書籍 [Physics-Based Simulation](https://phys-sim-book.github.io/)（Li、Jiang ほか）を参照してください。
+:::
+
+<Diagram id="physics-substep" />
+
+`scene.step()` は `substeps` 回のサブステップを実行します。各サブステップで、有効なすべてのソルバーが自身のエンティティ（entity）を `dt / substeps` だけ進め、カプラーは異なるソルバーのエンティティが接する箇所で、それらの間の力をやり取りします。エンティティがどのソルバーに属するかは、そのマテリアルで決まります。
+
+カプラーの選び方は[カップリング](../../guides/physics/coupling/index.mdx)で、勾配がステップを逆向きにどう流れるかは[微分可能シミュレーション（differentiable simulation）](../differentiable-simulation.mdx)で説明します。

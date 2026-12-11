@@ -1,0 +1,121 @@
+{
+  "width": 300,
+  "height": 414,
+  "alt": {
+    "en": "inverse_kinematics() turns a target pose in the world frame into a goal configuration qpos. plan_path() turns it into collision-free waypoints. control_dofs_position() and scene.step() make the robot move along them.",
+    "ja": "inverse_kinematics() がワールド座標系の目標姿勢を目標の関節配置 qpos に変えます。plan_path() がそれを衝突のない経由点に変えます。control_dofs_position() と scene.step() がロボットを経由点に沿って動かします。",
+    "ko": "inverse_kinematics()가 월드 좌표계의 목표 자세를 목표 구성 qpos로 바꿉니다. plan_path()가 이를 충돌 없는 경유점으로 바꿉니다. control_dofs_position()과 scene.step()이 로봇을 그 경유점을 따라 움직입니다.",
+    "fr": "inverse_kinematics() convertit une pose cible dans le repère monde en une configuration but qpos. plan_path() la convertit en points de passage sans collision. control_dofs_position() et scene.step() font bouger le robot le long de ceux-ci.",
+    "zh-Hans": "inverse_kinematics() 把世界坐标系中的目标位姿转为目标构型 qpos。plan_path() 将其转为无碰撞的路径点。control_dofs_position() 和 scene.step() 让机器人沿路径点运动。"
+  },
+  "nodes": [
+    {
+      "id": "pose",
+      "x": 150,
+      "y": 42,
+      "w": 240,
+      "tone": "accent",
+      "label": {
+        "en": "Target pose",
+        "ja": "目標姿勢",
+        "ko": "목표 자세",
+        "fr": "Pose cible",
+        "zh-Hans": "目标位姿"
+      },
+      "detail": {
+        "en": "world frame",
+        "ja": "ワールド座標系",
+        "ko": "월드 좌표계",
+        "fr": "repère monde",
+        "zh-Hans": "世界坐标系"
+      }
+    },
+    {
+      "id": "qpos",
+      "x": 150,
+      "y": 158,
+      "w": 240,
+      "label": {
+        "en": "Goal configuration",
+        "ja": "目標の関節配置",
+        "ko": "목표 구성",
+        "fr": "Configuration but",
+        "zh-Hans": "目标构型"
+      },
+      "code": "qpos",
+      "href": "/guides/robot-control/ik-and-motion-planning/#solving-inverse-kinematics"
+    },
+    {
+      "id": "waypoints",
+      "x": 150,
+      "y": 273,
+      "w": 240,
+      "label": {
+        "en": "Waypoints",
+        "ja": "経由点",
+        "ko": "경유점",
+        "fr": "Points de passage",
+        "zh-Hans": "路径点"
+      },
+      "detail": {
+        "en": "collision-free",
+        "ja": "衝突なし",
+        "ko": "충돌 없음",
+        "fr": "sans collision",
+        "zh-Hans": "无碰撞"
+      },
+      "href": "/guides/robot-control/path-planning/"
+    },
+    {
+      "id": "moves",
+      "x": 150,
+      "y": 380,
+      "w": 180,
+      "tone": "quiet",
+      "shape": "pill",
+      "label": {
+        "en": "Robot moves",
+        "ja": "ロボットが動く",
+        "ko": "로봇 이동",
+        "fr": "Le robot bouge",
+        "zh-Hans": "机器人运动"
+      },
+      "href": "/guides/get-started/control-your-robot/#pd-and-force-control"
+    }
+  ],
+  "edges": [
+    {
+      "from": "pose",
+      "to": "qpos",
+      "label": {
+        "en": "inverse_kinematics()",
+        "ja": "inverse_kinematics()",
+        "ko": "inverse_kinematics()",
+        "fr": "inverse_kinematics()",
+        "zh-Hans": "inverse_kinematics()"
+      }
+    },
+    {
+      "from": "qpos",
+      "to": "waypoints",
+      "label": {
+        "en": "plan_path()",
+        "ja": "plan_path()",
+        "ko": "plan_path()",
+        "fr": "plan_path()",
+        "zh-Hans": "plan_path()"
+      }
+    },
+    {
+      "from": "waypoints",
+      "to": "moves",
+      "label": {
+        "en": "control_dofs_position(), scene.step()",
+        "ja": "control_dofs_position(), scene.step()",
+        "ko": "control_dofs_position(), scene.step()",
+        "fr": "control_dofs_position(), scene.step()",
+        "zh-Hans": "control_dofs_position(), scene.step()"
+      }
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "width": 576,
+  "height": 332,
+  "alt": {
+    "en": "With coup_type=None, a rigid entity without any dof resolves to ipc_only. One with dofs and a fixed base resolves to external_articulation. One with a free base, whose 6 dofs count, resolves to two_way_soft_constraint, even without joints.",
+    "ja": "coup_type=None のとき、dof をもたない剛体 entity は ipc_only になります。dof をもち固定ベースのものは external_articulation になります。浮遊ベースのものは、その 6 つの dof が数えられるので、ジョイントがなくても two_way_soft_constraint になります。",
+    "ko": "coup_type=None이면 dof가 없는 강체 entity는 ipc_only로 결정됩니다. dof가 있고 베이스가 고정된 entity는 external_articulation으로 결정됩니다. 베이스가 자유로운 entity는 그 6개의 dof가 포함되므로, 조인트가 없어도 two_way_soft_constraint로 결정됩니다.",
+    "fr": "Avec coup_type=None, une entity rigide sans aucun dof se résout en ipc_only. Une entity avec des dofs et une base fixe se résout en external_articulation. Une entity à base libre, dont les 6 dofs comptent, se résout en two_way_soft_constraint, même sans articulation.",
+    "zh-Hans": "coup_type=None 时，没有任何 dof 的刚体 entity 解析为 ipc_only。有 dof 且基座固定的解析为 external_articulation。基座浮动的 entity 的 6 个 dof 也计算在内，因此即使没有关节，也解析为 two_way_soft_constraint。"
+  },
+  "nodes": [
+    {
+      "id": "default",
+      "x": 140,
+      "y": 33.0,
+      "w": 200,
+      "tone": "accent",
+      "shape": "pill",
+      "label": {
+        "en": "coup_type=None",
+        "ja": "coup_type=None",
+        "ko": "coup_type=None",
+        "fr": "coup_type=None",
+        "zh-Hans": "coup_type=None"
+      }
+    },
+    {
+      "id": "dofs",
+      "x": 140,
+      "y": 115.0,
+      "w": 200,
+      "label": {
+        "en": "Any dof?",
+        "ja": "dof はあるか？",
+        "ko": "dof가 있는가?",
+        "fr": "Au moins un dof ?",
+        "zh-Hans": "有 dof？"
+      },
+      "detail": {
+        "en": "a free base has 6",
+        "ja": "浮遊ベースは 6 つ",
+        "ko": "자유 베이스는 6개",
+        "fr": "une base libre en a 6",
+        "zh-Hans": "浮动基座有 6 个"
+      }
+    },
+    {
+      "id": "base",
+      "x": 140,
+      "y": 207.0,
+      "w": 200,
+      "label": {
+        "en": "Fixed base?",
+        "ja": "固定ベースか？",
+        "ko": "고정 베이스?",
+        "fr": "Base fixe ?",
+        "zh-Hans": "固定基座？"
+      }
+    },
+    {
+      "id": "ipc",
+      "x": 440,
+      "y": 115.0,
+      "w": 240,
+      "tone": "quiet",
+      "label": {
+        "en": "ipc_only",
+        "ja": "ipc_only",
+        "ko": "ipc_only",
+        "fr": "ipc_only",
+        "zh-Hans": "ipc_only"
+      },
+      "detail": {
+        "en": "fixed object, no joints",
+        "ja": "固定物体、ジョイントなし",
+        "ko": "고정 물체, 조인트 없음",
+        "fr": "objet fixe, sans articulation",
+        "zh-Hans": "固定物体，无关节"
+      }
+    },
+    {
+      "id": "ext",
+      "x": 440,
+      "y": 207.0,
+      "w": 240,
+      "tone": "quiet",
+      "label": {
+        "en": "external_articulation",
+        "ja": "external_articulation",
+        "ko": "external_articulation",
+        "fr": "external_articulation",
+        "zh-Hans": "external_articulation"
+      },
+      "detail": {
+        "en": "fixed-base robot",
+        "ja": "固定ベースのロボット",
+        "ko": "고정 베이스 로봇",
+        "fr": "robot à base fixe",
+        "zh-Hans": "固定基座机器人"
+      }
+    },
+    {
+      "id": "soft",
+      "x": 140,
+      "y": 299.0,
+      "w": 240,
+      "tone": "quiet",
+      "label": {
+        "en": "two_way_soft_constraint",
+        "ja": "two_way_soft_constraint",
+        "ko": "two_way_soft_constraint",
+        "fr": "two_way_soft_constraint",
+        "zh-Hans": "two_way_soft_constraint"
+      },
+      "detail": {
+        "en": "free robot or free object",
+        "ja": "浮遊ロボットまたは浮遊物体",
+        "ko": "자유 로봇 또는 자유 물체",
+        "fr": "robot ou objet libre",
+        "zh-Hans": "浮动机器人或浮动物体"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "default",
+      "to": "dofs"
+    },
+    {
+      "from": "dofs",
+      "to": "ipc",
+      "label": {
+        "en": "no",
+        "ja": "いいえ",
+        "ko": "아니요",
+        "fr": "non",
+        "zh-Hans": "否"
+      }
+    },
+    {
+      "from": "dofs",
+      "to": "base",
+      "label": {
+        "en": "yes",
+        "ja": "はい",
+        "ko": "예",
+        "fr": "oui",
+        "zh-Hans": "是"
+      }
+    },
+    {
+      "from": "base",
+      "to": "ext",
+      "label": {
+        "en": "yes",
+        "ja": "はい",
+        "ko": "예",
+        "fr": "oui",
+        "zh-Hans": "是"
+      }
+    },
+    {
+      "from": "base",
+      "to": "soft",
+      "label": {
+        "en": "no",
+        "ja": "いいえ",
+        "ko": "아니요",
+        "fr": "non",
+        "zh-Hans": "否"
+      }
+    }
+  ]
+}

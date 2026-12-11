@@ -1,0 +1,212 @@
+---
+sidebar_position: 3
+source_hash: 460bae6f1596
+---
+
+# 控制你的机器人
+
+<Video src="/media/videos/control_your_robot.mp4" label="Franka 机械臂先在直接写入状态时在各个位姿间瞬间跳变，再在 PD 控制下于相同位姿间平滑运动" />
+
+本教程用三种方式驱动[你好，Genesis World](./hello-genesis-world.mdx) 中的 Franka 机械臂：直接写入关节位置、向内置的 [PD 控制器](https://en.wikipedia.org/wiki/Proportional%E2%80%93integral%E2%80%93derivative_controller)发送目标，以及施加力。完整脚本见 [`examples/tutorials/control_your_robot.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/control_your_robot.py)，上面的视频就是它生成的。
+
+每类指令在仿真中的作用位置各不相同：
+
+<Diagram id="control-entry-points" />
+
+## 场景设置 {/* #scene-setup */}
+
+场景与“你好，Genesis World”中的相同，时间步长为 0.01 s，并打开查看器：
+
+```python
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,
+    ),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(0, -3.5, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=30,
+    ),
+    show_viewer=True,
+)
+
+plane = scene.add_entity(
+    gs.morphs.Plane(),
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(
+        file="xml/franka_emika_panda/panda.xml",
+    ),
+)
+scene.build()
+```
+
+下面的所有指令都在构建之后运行。
+
+## 关节与自由度（dof） {/* #joints-and-dofs */}
+
+**关节**把一个连杆连接到它的父连杆，**自由度**是关节的一个独立坐标。转动关节或移动关节有 1 个自由度，球关节有 3 个，自由关节有 6 个。Franka 机械臂有 7 个转动的手臂关节和 2 个移动的手指关节，因此共有 9 个自由度。
+
+所有控制方法都按索引指定自由度，所以先把模型文件中的关节名映射到对应的自由度索引：
+
+```python
+joints_name = (
+    "joint1",
+    "joint2",
+    "joint3",
+    "joint4",
+    "joint5",
+    "joint6",
+    "joint7",
+    "finger_joint1",
+    "finger_joint2",
+)
+motors_dof_idx = [franka.get_joint(name).dofs_idx_local[0] for name in joints_name]
+```
+
+[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) 列出该关节的自由度，索引在实体（entity）内部计数。这里每个关节都只有一个自由度，所以取 `[0]`。[命名与索引](../using-the-api/naming-and-indexing.mdx)讲解了局部索引和全局索引。
+
+## 控制增益 {/* #control-gains */}
+
+PD 控制器根据两个增益计算作用在自由度上的力。`kp`（刚度）按位置误差的比例把自由度拉向目标，`kv`（阻尼）抵抗自由度的速度，防止超调。如果模型文件提供了这两个值，Genesis World 会从文件中读取。请显式设置它们，让行为不依赖于文件：
+
+```python
+franka.set_dofs_kp(
+    kp=np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 100, 100]),
+    dofs_idx_local=motors_dof_idx,
+)
+franka.set_dofs_kv(
+    kv=np.array([450, 450, 350, 350, 200, 200, 200, 10, 10]),
+    dofs_idx_local=motors_dof_idx,
+)
+franka.set_dofs_force_range(
+    lower=np.array([-87, -87, -87, -87, -12, -12, -12, -100, -100]),  # N*m for revolute dofs, N for prismatic
+    upper=np.array([87, 87, 87, 87, 12, 12, 12, 100, 100]),
+    dofs_idx_local=motors_dof_idx,
+)
+```
+
+[`set_dofs_force_range`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_force_range) 限制控制器的输出。这些方法都把一个数值数组与对应的自由度索引逐元素配对，控制 API 的其余部分也遵循同样的模式。[关节与执行器](../physics/joints-and-actuators.mdx)提供了一个可交互的图示，用于调节这两个增益。
+
+## 设置状态，还是控制状态 {/* #set-the-state-or-control-it */}
+
+`set_*` 和 `control_*` 看起来相似，作用却不同：
+
+- **`set_*`** 绕过动力学，直接写入状态。自由度立即取得新值。
+- **`control_*`** 给 PD 控制器一个目标。控制器在力的范围内产生力，经过若干步把自由度推向目标。
+
+用 [`set_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_position) 重置回合，或把机器人放到初始构型，不要在控制循环中使用它。默认情况下，它还会把该实体所有自由度的速度清零，让机器人从静止开始。传入 `zero_velocity=False` 可以保留速度。
+
+```python
+for i in range(150):
+    if i < 50:
+        franka.set_dofs_position(np.array([1, 1, 0, 0, 0, 0, 0, 0.04, 0.04]), motors_dof_idx)
+    elif i < 100:
+        franka.set_dofs_position(np.array([-1, 0.8, 1, -2, 1, 0.5, -0.5, 0.04, 0.04]), motors_dof_idx)
+    else:
+        franka.set_dofs_position(np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]), motors_dof_idx)
+    scene.step()
+```
+
+在查看器中，机械臂每 50 步跳到一个新构型。
+
+## PD 控制与力控制 {/* #pd-and-force-control */}
+
+[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) 通过控制器发送同样的目标。控制器会一直保持该目标，直到你替换它，所以调用一次就够了：
+
+```python
+franka.control_dofs_position(
+    np.array([1, 1, 0, 0, 0, 0, 0, 0.04, 0.04]),
+    motors_dof_idx,
+)
+```
+
+一条指令只作用于它指定的自由度，其他自由度保留之前的指令。因此不同的自由度可以同时处于不同的控制模式。下面第一个自由度跟随速度目标，其余自由度仍处于位置控制：
+
+```python
+# control first dof with velocity, and the rest with position
+franka.control_dofs_position(
+    np.array([0, 0, 0, 0, 0, 0, 0, 0, 0])[1:],
+    motors_dof_idx[1:],
+)
+franka.control_dofs_velocity(
+    np.array([1.0, 0, 0, 0, 0, 0, 0, 0, 0])[:1],
+    motors_dof_idx[:1],
+)
+```
+
+[`control_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_force) 跳过控制器，直接施加力矩（对移动自由度则是力）。力为零时，机械臂只受重力作用，于是下落：
+
+```python
+franka.control_dofs_force(
+    np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    motors_dof_idx,
+)
+```
+
+## 读回力 {/* #read-the-forces-back */}
+
+两个 getter 报告上一步中每个自由度上的力：
+
+```python
+print("control force:", franka.get_dofs_control_force(motors_dof_idx))
+print("internal force:", franka.get_dofs_force(motors_dof_idx))
+```
+
+[`get_dofs_control_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_control_force) 是控制器施加的力，已裁剪到力的范围内。在力控制下，它等于你的指令。[`get_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_force) 在此基础上加上被动阻尼力和刚度力，再减去重力、科里奥利力和离心力产生的偏置力。它不包含约束力、接触力和外力。
+
+两者报告的都是上一步的值，所以之后设置的目标要等下一步才会体现出来。调用 `set_*` 之后，两者都返回 `None`，直到下一步重新计算力。
+
+## 推动一个连杆 {/* #push-a-link */}
+
+`control_*` 方法作用于自由度。如果要在笛卡尔空间中推动或扭转一个连杆，可以用 [`apply_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.apply_external_wrench) 施加**力旋量**（wrench），即同时施加一个力和一个力矩。它适用于推进器、风、拖拽负载，或用于测试控制器恢复能力的扰动。
+
+力旋量只作用一步，然后被清除，所以在希望它生效的每一步都要重新施加：
+
+```python
+hand = franka.get_link("hand")
+
+for i in range(150):
+    # push the hand straight up in the world frame, 50 N
+    hand.apply_external_wrench(force=(0.0, 0.0, 50.0))
+    scene.step()
+```
+
+力的单位为牛顿，力矩的单位为牛·米，二者都可以省略。`apply_external_force` 和 `apply_external_torque` 是只施加其中一个的快捷方法。要在一次调用中推动多个连杆，可以使用 [`RigidEntity.apply_links_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.apply_links_external_wrench)，它接收相同的参数，外加 `links_idx_local`，力和力矩的形状为 `([n_envs,] n_links, 3)`。
+
+三个关键字参数决定力旋量的作用位置，以及你给出它时所用的坐标：
+
+- **[`ref`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.apply_external_wrench)：** 参考坐标系，可以是连杆原点（[`gs.link_ref_frame.link_origin`](api:gs.link_ref_frame)），也可以是连杆质心（`gs.link_ref_frame.link_COM`）。不指定 `pos` 时，力作用在该坐标系的原点。
+- **`local`：** 设置 `local=True` 时，力、力矩和 `pos` 都在参考坐标系的轴上给出，Genesis World 在调用方法时把它们转换到世界坐标系。每步重新施加时，局部力会跟随连杆的朝向。
+- **`pos`：** 力的作用点，它决定了所产生力矩的力臂。设置 `local=True` 时，它是相对参考坐标系原点的偏移，否则是世界坐标系中的位置。
+
+偏离质心施加的力既会推动连杆，也会使它转动。查看器的[鼠标交互插件](../viewer/viewer-plugins.mdx)就是这样工作的：它在你抓取的那个点上施加拉力，于是连杆摆动着跟随光标。
+
+## 用吸盘抓取与放置 {/* #pick-and-place-with-a-suction-cup */}
+
+工业吸盘夹爪在开启时会刚性地吸住物体，因此可以在抓取期间用 weld 把物体固定到夹爪上来建模。刚体求解器的 [`add_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_weld_constraint) 和 [`delete_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_weld_constraint) 接收要连接或断开的两个连杆的索引。可运行的版本见 [`examples/rigid/suction_cup.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/suction_cup.py)：它把手移到立方体上方，用 weld 连接两者，搬运立方体，然后释放。
+
+用[逆运动学（inverse kinematics）](../robot-control/ik-and-motion-planning.mdx)把手移到立方体上方，再用 weld 把立方体的连杆固定到 `hand` 连杆上：
+
+```python title="examples/rigid/suction_cup.py"
+# ... hand moved above the cube with inverse_kinematics and control_dofs_position ...
+rigid = scene.rigid_solver
+link_cube = cube.get_link("box_baselink").idx
+link_franka = franka.get_link("hand").idx
+rigid.add_weld_constraint(link_cube, link_franka)
+```
+
+weld 保持期间，立方体跟随手移动，所以搬运它只需继续发送 IK 目标。一次调用即可释放：
+
+```python title="examples/rigid/suction_cup.py"
+rigid.delete_weld_constraint(link_cube, link_franka)
+```
+
+weld 固定了两个连杆的相对位姿，没有柔顺性，保持力也没有上限。如需符合物理的抓取，请改为让手指夹住物体。[等式约束](../physics/equality-constraints.mdx)介绍了 weld 以及其他运行时约束。
+
+## 另请参阅 {/* #see-also */}
+
+- [关节与执行器](../physics/joints-and-actuators.mdx)：自由度参数与执行器模型。
+- [逆运动学与运动规划](../robot-control/ik-and-motion-planning.mdx)：由期望的末端执行器位姿求关节目标。

@@ -1,0 +1,175 @@
+---
+sidebar_position: 7
+source_hash: 8237f9358150
+---
+
+# 筋肉駆動
+
+<Video src="/media/videos/muscle.mp4" label="MPM の球と FEM の球が、同じ正弦波の駆動で収縮と弛緩を繰り返す" />
+
+筋肉マテリアルは、**筋線維**を埋め込んだ弾性マテリアルです。ステップごとに駆動値を設定すると、筋線維はその向きに沿って、駆動値とマテリアルの剛性に比例する応力を加えます。そのため、物体は筋線維に沿って収縮します。筋肉をシミュレートするソルバーは 2 つあり、どちらも同じ呼び出しを受け付けます。
+
+- [`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle) は物質点法（material point method、MPM）のソルバーを**粒子**ごとに駆動します。
+- [`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle) は有限要素法（finite element method、FEM）のソルバーを四面体**要素**ごとに駆動します。
+
+## 最小の例 {/* #minimal-example */}
+
+[`examples/tutorials/advanced_muscle.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_muscle.py) は、重力のないシーンに MPM の球と FEM の球を置き、上の動画のように両方を正弦波で脈動させます。筋肉には、通常の変形体に加えて 2 つのものが必要です。1 つ目は `Muscle` マテリアルです。
+
+```python title="examples/tutorials/advanced_muscle.py"
+E, nu = 3.0e4, 0.45
+rho = 1000.0
+
+robot_mpm = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.5, 0.2, 0.3),
+        radius=0.1,
+    ),
+    material=gs.materials.MPM.Muscle(
+        E=E,
+        nu=nu,
+        rho=rho,
+        model="neohooken",
+    ),
+)
+
+robot_fem = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.5, -0.2, 0.3),
+        radius=0.1,
+    ),
+    material=gs.materials.FEM.Muscle(
+        E=E,
+        nu=nu,
+        rho=rho,
+        model="stable_neohookean",
+    ),
+)
+```
+
+2 つ目は、ジョイント制御のメソッドの代わりに、各ステップの前に `set_actuation` を呼ぶことです。
+
+```python title="examples/tutorials/advanced_muscle.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+scene.reset()
+for i in range(horizon):
+    actu = [0.2 * (0.5 + np.sin(0.01 * np.pi * i))]
+    robot_mpm.set_actuation(actu)
+    robot_fem.set_actuation(actu)
+    scene.step()
+```
+
+2 つのソルバーでは構成モデルの名前が異なります。MPM は `"corotation"` または `"neohooken"` を、FEM は `"linear"`、`"stable_neohookean"`、`"linear_corotated"` のいずれかを受け付けます。それぞれが計算する応力は [MPM](../../concepts/physics/soft-solvers/mpm.mdx#muscle) と [FEM](../../concepts/physics/soft-solvers/fem.mdx#muscles) のページで説明しています。
+
+## タイムステップと重力 {/* #time-step-and-gravity */}
+
+硬いソフトボディ（soft body）には短い積分間隔が必要です。例では [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions) でシーンのステップを 0.5 ms に、各ソルバーの積分間隔を 0.05 ms に設定しています。そのため、各ソルバーはシーンの 1 ステップあたり `5e-4 / 5e-5 = 10` サブステップを実行します。アクティブなソルバーはすべて同じ数のサブステップを実行するので、各ソルバーに同じ `dt` を設定します。
+
+```python title="examples/tutorials/advanced_muscle.py"
+dt = 5e-4
+substep_dt = 5e-5
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=dt,
+        gravity=(0, 0, 0),
+    ),
+    rigid_options=gs.options.RigidOptions(
+        dt=substep_dt,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        dt=substep_dt,
+        lower_bound=(-1.0, -1.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    fem_options=gs.options.FEMOptions(
+        dt=substep_dt,
+        damping=45.0,
+    ),
+    # ...
+)
+```
+
+`gravity=(0, 0, 0)` によって球は浮いたままになるので、その動きは筋肉だけによるものです。MPM ソルバーは `lower_bound` と `upper_bound` の間の箱の中でシミュレートし、箱の端に達した粒子はそこで止まります。物体の動き全体が収まるように箱の大きさを決めます。
+
+## 筋肉グループと筋線維の向き {/* #muscle-groups-and-fiber-directions */}
+
+<Video src="/media/videos/worm.mp4" label="ミミズ形の MPM の物体が、下側後部の筋肉グループの収縮と弛緩で前へ這い進む" />
+
+分割するまで、筋肉の物体は 1 つのグループ（[`n_groups`](api:genesis.engine.materials.MPM.muscle.Muscle.n_groups) は 1）で、すべての筋線維が +Z を向いています。この場合、1 つの駆動値で物体全体がその軸に沿って収縮するので、球は脈動しますが前には進みません。物体を前に進めるには、物体をグループに分け、各部分に筋線維の向きを与えます。グループの数はマテリアルの `n_groups` で宣言します。
+
+```python title="examples/tutorials/advanced_worm.py"
+worm = scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file="meshes/worm/worm.obj",
+        pos=(0.3, 0.3, 0.001),
+        scale=0.1,
+        euler=(90, 0, 0),
+    ),
+    material=gs.materials.MPM.Muscle(
+        E=5e5,
+        nu=0.45,
+        rho=10000.0,
+        model="neohooken",
+        n_groups=4,
+    ),
+    # ...
+)
+
+scene.build(n_envs=3)
+```
+
+ビルド後、[`set_muscle`](api:genesis.engine.entities.mpm_entity.MPMEntity.set_muscle) で各単位（MPM では粒子、FEM では要素）にグループと筋線維の向きを割り当てます。
+
+- `muscle_group`: 単位ごとに `[0, n_groups)` の整数を 1 つ。
+- `muscle_direction`: 単位ごとに筋線維の向きを 1 つ、またはすべてに共通の 1 つのベクトル。単位ベクトルを渡します。Genesis World は与えられた値をそのまま使い、FEM ソルバーは長さが 1 以外のベクトルで例外を送出します。
+
+[`examples/tutorials/advanced_worm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_worm.py) は粒子の位置によってミミズを上下と前後の 4 つの部分に分け、すべての筋線維を +Y に向けます。
+
+```python title="examples/tutorials/advanced_worm.py"
+if isinstance(worm.material, gs.materials.MPM.Muscle):
+    pos = worm.get_particles_pos()[0]
+    n_units = worm.n_particles
+elif isinstance(worm.material, gs.materials.FEM.Muscle):
+    pos = worm.get_verts_pos()[0, worm.get_el2v()].mean(dim=1)
+    n_units = worm.n_elements
+else:
+    raise NotImplementedError
+pos_max, pos_min = pos.max(dim=0).values, pos.min(dim=0).values
+pos_range = pos_max - pos_min
+
+lu_thr, fh_thr = 0.3, 0.6
+muscle_group = torch.zeros((n_units,), dtype=gs.tc_int, device=gs.device)
+mask_upper = pos[:, 2] > (pos_min[2] + pos_range[2] * lu_thr)
+mask_fore = pos[:, 1] < (pos_min[1] + pos_range[1] * fh_thr)
+muscle_group[mask_upper & mask_fore] = 0  # upper fore body
+muscle_group[mask_upper & ~mask_fore] = 1  # upper hind body
+muscle_group[~mask_upper & mask_fore] = 2  # lower fore body
+muscle_group[~mask_upper & ~mask_fore] = 3  # lower hind body
+
+muscle_direction = (0.0, 1.0, 0.0)
+
+worm.set_muscle(
+    muscle_group=muscle_group,
+    muscle_direction=muscle_direction,
+)
+```
+
+これで `set_actuation` はグループごとに 1 つ、形状 `(n_groups,)` の値を受け取ります。下側後部のグループだけを脈動させると、ミミズは前へ這い進みます。
+
+```python title="examples/tutorials/advanced_worm.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+scene.reset()
+for i in range(horizon):
+    actu = (0.0, 0.0, 0.0, 1.0 * (0.5 + math.sin(0.005 * math.pi * i)))
+    worm.set_actuation(actu)
+    scene.step()
+```
+
+## 剛体の骨格によるソフトボディの駆動 {/* #driving-a-soft-body-with-a-rigid-skeleton */}
+
+筋肉マテリアルは[ハイブリッドエンティティ（entity）](./hybrid-entities.mdx)の外皮にもなります。ハイブリッドエンティティでは、剛体の骨格が制御対象のジョイントを持ち、MPM の外皮がそのリンクに追従します。この場合は `set_actuation` を使わずに、`control_dofs_position`、`control_dofs_velocity`、`control_dofs_force` でジョイントを通して制御します。
+
+## 関連項目 {/* #see-also */}
+
+- [ハイブリッドエンティティ](./hybrid-entities.mdx): 剛体の骨格で動かす柔らかい外皮。
+- [変形体と流体](./deformables-and-fluids.mdx): MPM、FEM、PBD、SPH のソルバーの選び方。

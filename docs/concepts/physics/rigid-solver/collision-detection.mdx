@@ -1,0 +1,127 @@
+---
+sidebar_position: 2
+---
+
+# Collision detection
+
+Collision detection is the second layer of a rigid substep: it finds which geoms touch, computes a contact manifold for each touching pair, and hands the contacts to the [constraint solve](./constraints.mdx). It runs in two phases, a cheap cull over bounding boxes and then an exact test per remaining pair.
+
+## Broad phase
+
+Each geom gets a world-space axis-aligned bounding box (AABB), recomputed every substep because the bodies move. The broad phase reports only the pairs whose boxes overlap, which turns a test of every pair into a near-linear one. It either sweeps and prunes or tests all pairs in parallel, as [`broadphase_traversal`](api:genesis.options.solvers.RigidOptions.broadphase_traversal) on [`RigidOptions`](api:gs.options.RigidOptions) selects. It also drops the pairs that must not collide:
+
+- **Adjacent links:** two geoms of the same link, or of a parent and its child link.
+- **Collision masks:** pairs that their `contype` and `conaffinity` bitmasks exclude.
+- **Static pairs:** two geoms that are both fixed to the world.
+- **Sleeping pairs:** two [hibernating](#contact-islands) bodies, unless one of them is awake.
+
+[`max_collision_pairs`](api:genesis.options.solvers.RigidOptions.max_collision_pairs) times `multiplier_collision_broad_phase` bounds the number of candidate pairs the broad phase can report. A scene that exceeds it raises at the next step, so raise `multiplier_collision_broad_phase` for a scene with dense contact.
+
+## Narrow phase
+
+The narrow phase resolves each remaining pair to an exact contact manifold: a contact normal, a penetration depth, and one or more contact points. The shapes of the pair select the algorithm:
+
+| Geom pair | Algorithm |
+|---|---|
+| Convex against convex, including a plane | Minkowski Portal Refinement (MPR), with GJK and EPA refining a contact that MPR did not converge on, or whose portal is not the minimal one. [`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) selects GJK and EPA throughout. |
+| Plane against box, and box against box with [`box_box_detection=True`](api:genesis.options.solvers.RigidOptions.box_box_detection) | An analytic routine, which keeps a box lying flush on a plane stable. |
+| Any geom against a height-field terrain | A terrain routine that can report several contact points per supporting cell. |
+| A non-convex mesh | Signed distance field (SDF) sampling: vertices against faces first, then edges against edges, keeping the deepest penetration. |
+
+MPR and GJK need only one query from a shape, its support function, described below. GJK also reports the distance between two separated shapes, and it is the path that gradients flow through. It is more stable than MPR and costs more per pair, so we use MPR unless the scene requires gradients, and [`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) overrides that choice.
+
+A single test returns one contact point, while a box resting flat on a table needs several. To capture a flat contact patch, Genesis World tilts one geom by a small angle about axes orthogonal to the first contact normal, runs the test again, and keeps the extra contacts it finds.
+
+To read the contacts and contact forces from a script, see [Contact and force sensors](../../../guides/sensing/contact.mdx).
+
+## Support functions
+
+For a convex shape $S$ and a direction $d$, the **support function** returns the point of $S$ farthest along $d$:
+
+$$
+s_S(d) = \arg\max_{x \in S} \; x \cdot d
+$$
+
+It is the point that a plane with normal $d$ first touches as it slides toward the shape from infinity. GJK (Gilbert-Johnson-Keerthi) tests whether two shapes intersect and finds their closest points, and MPR finds the penetration direction and depth of two overlapping shapes. Both explore the Minkowski difference $A \ominus B$ of the two shapes, whose support function splits into one query per shape:
+
+$$
+s_{A \ominus B}(d) = s_A(d) - s_B(-d)
+$$
+
+Neither algorithm reads faces or edges, so any shape that answers support queries can collide. Each geom type answers in its own way:
+
+| Geom | Support point |
+|---|---|
+| Sphere | The center, offset by the radius along $d$. |
+| Ellipsoid | Closed form, from the direction in the local frame. |
+| Capsule | The endpoint on the side of $d$ along the axis, offset by the radius. |
+| Cylinder | The rim point of the cap on the side of $d$. |
+| Box | The corner given by the sign of $d$ along each local axis. |
+| Terrain | The farthest vertex of the active prism cell. |
+| Convex mesh | A lookup in the precomputed support field. |
+
+A primitive has a formula for its support point. A convex mesh does not, and the direct answer, projecting every vertex onto $d$, costs $O(N)$ per query for $N$ vertices, while GJK and MPR issue many queries per pair and per substep. The support field removes that cost.
+
+## Support field
+
+The support field answers a support query on a convex mesh by a table lookup. Genesis World builds it at `scene.build()`, one table per distinct mesh, shared by every geom of that mesh, and none for height-field terrain.
+
+### Precomputation
+
+Two spherical charts cover the unit sphere of directions, the poles of the second a quarter turn away from those of the first. Each chart stores only the band of directions between 45 and 135 degrees from its own poles. A chart divides the full turn into $n$ steps of longitude, and cell $(i, j)$ of a chart maps to the angles
+
+$$
+\theta = \frac{i}{n}\,2\pi - \pi \in [-\pi, \pi), \qquad
+\phi = \frac{j}{n}\,\pi \in [\pi/4, 3\pi/4),
+$$
+
+and to the direction $d = (\sin\phi\cos\theta,\; \sin\phi\sin\theta,\; \cos\phi)$ in the coordinates of the chart, in radians.
+
+For each cell, Genesis World lists every vertex that supports a direction in the cell. These are the supports of its four corners, the vertices of the hull faces whose normal falls in the cell, and the two vertices of every hull edge whose arc crosses the cell. The first two candidates of a cell go in a record at the index of the cell, and any others in a separate list.
+
+### Query
+
+A query rotates the direction into the local frame of the mesh and hands it to the chart whose poles it is farthest from, which keeps it at least 45 degrees from them. It inverts the mapping of the chart (`theta = atan2(d_y, d_x)`, `phi = acos(d_z)`) to find the cell, keeps the candidate of the cell with the largest dot product, and transforms it back to the world frame. Most cells list at most two candidates, so a query reads a few vertices instead of all of them.
+
+Because a cell lists every vertex that can support its directions, the result is exact, up to the angle error of the binning in single precision. The list also tells GJK how many vertices tie for the maximum. GJK perturbs the query when the support point is ambiguous, which keeps it stable on flat faces and shared edges.
+
+Build time and memory grow with the number of distinct meshes in the scene, since instances of one asset share a single table.
+
+:::note
+
+With [`enable_mujoco_compatibility=True`](api:genesis.options.solvers.RigidOptions.enable_mujoco_compatibility), a mesh query scans every vertex instead, so that its result matches MuJoCo bit for bit.
+
+:::
+
+## Contact islands and hibernation {/* #contact-islands */}
+
+The solver splits the scene into **contact islands**: groups of bodies that interact. Each kinematic tree that has dofs is a node, and contacts and equality constraints join the nodes, so an island is a connected component of that graph. An articulated robot is one island, and an entity made of several free bodies splits into one island per body until they touch. The constraint system of one island does not depend on any other island, so the solver factorizes and solves each island on its own.
+
+**Hibernation** puts an island to sleep once it is at rest. Each substep, the solver compares the largest dof speed of every awake link against [`hibernation_thresh_vel`](api:genesis.options.solvers.RigidOptions.hibernation_thresh_vel), in m/s. It weights each dof speed by the length of the dof, 1 for a translation and the swept radius for a rotation, so one linear speed covers both. A link that stays below the threshold for several consecutive substeps is ready to sleep, and an island sleeps once all of its links are ready, with its dof velocities set to zero.
+
+A sleeping island is skipped by the constraint solve and by the broad phase, so in a scene with many settled bodies, the cost of a step follows the number of awake bodies. An island wakes when a new contact reaches one of its bodies, when one of its links is actuated, or when a coupling force from another solver acts on it. A new contact wakes it before the solve, so the body responds in the same step.
+
+Enable hibernation with [`use_hibernation`](api:genesis.options.solvers.RigidOptions.use_hibernation) on `RigidOptions`:
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        use_hibernation=True,
+    ),
+)
+```
+
+`use_hibernation` and `hibernation_thresh_vel` control the mechanism, and there is no call to put a body to sleep or wake it.
+
+:::note
+
+Hibernation speeds up the CPU backend the most, where skipping a sleeping island directly shortens the serial step. It has no effect in a differentiable scene, because the backward pass needs every body in every step.
+
+:::
+
+To watch the islands form and fall asleep, open the [debug view](../../../guides/viewer/visualization.mdx#debug-view) with [`islands`](api:genesis.options.solvers.RigidVisOptions.islands) and [`hibernation`](api:genesis.options.solvers.RigidVisOptions.hibernation) set on [`RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions): each island takes one color, and its links fade to grey while it sleeps. [`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) sets both, and plots the number of awake bodies next to the step rate.
+
+## See also
+
+- [Contact and force sensors](../../../guides/sensing/contact.mdx): contact and tactile readings at every step.
+- [Profiling simulation performance](../../../guides/performance/profiling.mdx): measuring the step rate.

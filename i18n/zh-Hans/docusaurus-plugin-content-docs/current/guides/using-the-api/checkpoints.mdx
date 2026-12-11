@@ -1,0 +1,203 @@
+---
+sidebar_position: 4
+source_hash: b0651197d355
+---
+
+# 检查点与仿真状态
+
+Genesis World 有四种保存仿真的方式，它们保存的内容和存放位置各不相同。**状态**是求解器每一步推进的那组数值，例如关节位置、速度和粒子场。**场景文件**保存场景本身：它的实体（entity）、这些实体的几何体，以及创建场景时使用的每个选项。**检查点**同时保存这两者，**轨迹**则为每一步保存一个检查点。
+
+| 方式 | 保存内容 | 存放位置 | 用途 |
+|---|---|---|---|
+| [状态](#snapshot-and-restore-in-memory) | 状态 | 内存 | 在回合之间重置环境，回退一段 rollout |
+| [检查点](#checkpointing-a-built-scene) | 场景及一步所读取的全部内容 | 内存，或经 pickle 序列化 | 逐位恢复场景，把场景交给另一个进程 |
+| [场景文件](#sharing-a-scene-as-a-file) | 场景 | 磁盘，`.gscene` | 分享场景，附在 bug 报告中 |
+| [检查点和轨迹文件](#checkpoint-and-trajectory-files) | 场景及其检查点 | 磁盘，`.gstraj` | 在任何机器上恢复、跳转和重放一次运行 |
+
+## 在内存中快照与恢复 {/* #snapshot-and-restore-in-memory */}
+
+[`scene.get_state()`](api:genesis.engine.scene.Scene.get_state) 把当前状态复制到一个 [`SimState`](api:genesis.engine.states.solvers.SimState) 中，[`scene.reset(state=...)`](api:genesis.engine.scene.Scene.reset) 再把它写回。不带参数的 `scene.reset()` 让场景回到初始状态：
+
+```python
+scene.build()
+
+for _ in range(100):
+    scene.step()
+
+state = scene.get_state()  # the state at step 100
+
+for _ in range(50):
+    scene.step()
+
+scene.reset(state=state)  # back to step 100, and the physics continue from there
+```
+
+无论恢复哪个状态，重置都会把所涉及环境的仿真时间清零，因此 [`scene.get_time()`](api:genesis.engine.scene.Scene.get_time) 从上一次重置开始计时。
+
+:::warning
+
+向 `reset()` 传入 `state` 还会把它登记为场景的初始状态，因此之后不带参数的 `scene.reset()` 会回到这个状态，而不是场景在构建时的状态。如果两者都需要，请保留构建时状态的引用。
+
+:::
+
+状态只保存动态量。实体、它们的 morph、求解器选项、环境数量，以及质量和增益等模型参数都不在其中。因此状态只能恢复到其来源场景，或以相同方式构建的场景中。Genesis World 在恢复时不做任何检查，来自其他场景的状态会导致失败，或悄无声息地破坏仿真。
+
+`SimState` 是位于[可微分 rollout](../../concepts/differentiable-simulation.mdx) 的 autograd 图之外的副本。计算损失时，请通过实体和求解器的 getter 读取状态，它们返回带梯度的张量：
+
+```python
+qpos = robot.get_qpos()  # shape ([n_envs,] n_qs)
+particles_pos = scene.mpm_solver.get_particles_pos()  # shape ([n_envs,] n_particles, 3)
+```
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py) 采用这种模式：它调用 `scene.reset()`，让每一轮优化都从相同的初始状态开始，并用 `get_particles_pos()` 计算损失。
+
+### 重置部分环境 {/* #resetting-a-subset-of-environments */}
+
+在[并行仿真](../get-started/parallel-simulation.mdx)中，状态按环境组成批量，`reset()` 接受 `envs_idx`，只重置其中一部分环境，其余环境继续运行。强化学习（reinforcement learning）就是这样在每个环境的回合结束时重置它的：
+
+```python
+scene.build(n_envs=4096)
+
+init_state = scene.get_state()  # the state every environment resets to
+
+for step in range(episode_length):
+    scene.step()
+    obs, reward, done = get_observations()
+
+    if done.any():
+        scene.reset(state=init_state, envs_idx=torch.where(done)[0])
+```
+
+[`scene.reset()`](api:genesis.engine.scene.Scene.reset) 的 `envs_idx` 接受任意类数组的环境索引，`None` 选择所有环境。不带环境构建的场景不接受 `envs_idx`，传入时会报错。
+
+### 状态包含什么 {/* #what-a-state-contains */}
+
+`SimState.solvers` 为每个活动的求解器保存一个 [`SolverCheckpoint`](api:genesis.engine.states.solvers.SolverCheckpoint)，以其类名为键，其 `arrays` 字典以内部名称保存该求解器的数组。列出它们即可查看求解器保存了什么：
+
+```python
+state = scene.get_state()
+print(list(state.solvers))  # e.g. ['RigidSolver', 'MPMSolver', 'LegacyCoupler']
+print(list(state.solvers["RigidSolver"].arrays))
+```
+
+这些数组是下一步在写入之前要读取的数组：构型、速度、控制输入，以及碰撞检测和约束求解的热启动数据。拥有自身状态的耦合器（coupler），例如旧版耦合器或 Semi-Analytic Primal（SAP）耦合器，也会提供它们的数组。
+
+## 为已构建的场景创建检查点 {/* #checkpointing-a-built-scene */}
+
+检查点保存一步到下一步之间读取的全部内容：状态、setter 写入的模型参数，以及上一步推导出的结果，例如接触、约束力以及连杆和 geom 的位姿。因此，从检查点恢复的场景在每个后端上都会与原场景逐位一致地继续步进。
+
+检查点就是场景的 pickle 协议。`scene.__getstate__()` 返回一个 [`SceneCheckpoint`](api:genesis.engine.scene.SceneCheckpoint)：其中包含场景的描述、构建时使用的环境布局，以及每个求解器的数组。它在每个数组所在的设备上复制该数组，因此在同一进程内保存和恢复时数据始终留在设备上。`scene.__setstate__(checkpoint)` 恢复一个由相同描述和布局构建的场景，并拒绝来自其他构建的检查点，同时指出差异所在。对场景做 pickle 会写入相同的记录，反序列化时会先创建并构建场景，再恢复它：
+
+```python
+import pickle
+
+scene.build(n_envs=16)
+for _ in range(100):
+    scene.step()
+
+checkpoint = scene.__getstate__()  # a copy of the scene at step 100, kept on the device
+twin = pickle.loads(pickle.dumps(scene))  # a second built scene, standing at step 100
+
+for _ in range(50):
+    scene.step()
+scene.__setstate__(checkpoint)  # back to step 100, and the next 50 steps land where they did
+```
+
+与重置一样，恢复会重启状态周边的一切：rollout 的 autograd 图、传感器和记录器会忘记此前的运行，查看器会重新绘制。与重置不同的是，恢复会还原每个环境的仿真时间，因为时间是检查点的一部分。可微分场景还会恢复其数组的梯度。每个求解器都支持检查点，但对使用增量势接触（Incremental Potential Contact，IPC）耦合器的场景创建检查点会报错。
+
+## 以文件形式分享场景 {/* #sharing-a-scene-as-a-file */}
+
+[`scene.export(path)`](api:genesis.engine.scene.Scene.export) 写出一个 `.gscene` 文件，保存场景的创作来源及其构建解析出的结果：每个实体的描述（包括几何体、纹理和物理系数），以及创建场景时使用的每个选项。文件中不包含任何文件系统路径，因此可以在一台没有原始网格、模型文件或纹理的机器上打开。[`gs.Scene.load(path)`](api:genesis.engine.scene.Scene.load) 创建该场景，随后即可构建：
+
+```python
+# Wherever the scene was authored.
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+scene.export("franka.gscene")
+```
+
+```python
+# Anywhere else, with no asset on disk.
+scene = gs.Scene.load("franka.gscene")
+scene.build(n_envs=16)
+scene.step()
+```
+
+添加实体时就会解析其描述，因此场景在构建前后都可以导出，而由构建所加载场景的人决定环境数量。请把场景文件附在 bug 报告中：维护者无需你的脚本或资产，就能步进你的场景本身。
+
+文件声明了它所保存的内容，不携带任何要运行的代码。Genesis World 只创建文件所声明的选项、描述和网格，并拒绝与声明类型不符的值，因此打开来自陌生人的场景文件是安全的。加载时还会将文件中每个类的布局与当前布局比较，如果文件写入时某个类的字段不同，就拒绝加载并指出该类。由其他版本的 Genesis World 写入、但类仍然匹配的文件可以加载，同时给出警告，提示其仿真结果可能不同。
+
+创建场景时的所有选项作为一个 [`SceneOptions`](api:genesis.options.scene.SceneOptions) 一起保存，任何场景的 `scene.options` 都返回它，`gs.Scene(options=other.options)` 则用另一个场景的选项创建新场景。加载的场景的物理选项保持录制时的值，因为它们决定了录制的状态所填充的数组的大小。传给 `load` 的查看器和可视化器选项会覆盖录制值中你所设置的字段，传入的渲染器会替换录制的渲染器。因此，以无界面方式录制的场景可以在查看器中打开：
+
+```python
+scene = gs.Scene.load(
+    "franka.gscene",
+    show_viewer=True,
+    viewer_options=gs.options.ViewerOptions(camera_pos=(2.0, 1.5, 1.0), camera_lookat=(0.0, 0.0, 0.3)),
+)
+```
+
+描述只保存影响仿真的内容，`export` 会报告它省略了什么：
+
+- **拒绝，导出时报错：** 发射器和力场。两者都会改变物理，缺少它们的文件会恢复出不同的仿真。
+- **省略，并给出指明对象的警告：** 相机、传感器、Genesis World 每一步调用的回调、从 HDR 或 EXR 文件读取的纹理，以及运行时赋给实体的可视顶点。它们只观察或绘制仿真，请在加载的场景上重新添加。记录器会被省略，且不给出警告。
+
+## 检查点和轨迹文件 {/* #checkpoint-and-trajectory-files */}
+
+[`scene.save_checkpoint(path)`](api:genesis.engine.scene.Scene.save_checkpoint) 写出一个 `.gstraj` 文件，其中包含 `export` 所写的场景以及仿真的每个数组（包括临时缓冲区），从而保留一次失败运行的确切状态以供检查。[`gs.Scene.load_checkpoint(path)`](api:genesis.engine.scene.Scene.load_checkpoint) 创建并构建该场景，然后恢复这一状态：
+
+```python
+scene.save_checkpoint("failing.gstraj")
+```
+
+```python
+scene = gs.Scene.load_checkpoint("failing.gstraj", show_viewer=True)
+scene.step()  # continues from the saved state
+```
+
+轨迹就是每一步一个检查点。在构建之前用 [`scene.start_recording()`](api:genesis.engine.scene.Scene.start_recording) 注册一个 [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile)，此后每一步都会追加一帧，直到调用 `scene.stop_recording()`，它还会记录运行停止时的状态：
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+每一帧都会保留。后台线程负责压缩和写入帧，因此只有当磁盘跟不上时，录制才会拖慢仿真。`mode` 在文件大小和精确性之间权衡：
+
+- **`"exact"`：** 重放逐位一致，仿真可以从任意帧精确地按原样恢复，但录制会拖慢大批量的运行。
+- **`"minimal"`：** 帧只保存最少的状态，因而更小。跳转到某一帧时，会用一次完整的仿真步重新计算其余部分，结果可能在最后几位上有差异，并且休眠（hibernation）连杆的接触取自跳转前的场景。在新加载的场景中从第一帧开始按顺序播放每一帧的重放，与录制一致。
+
+使用 [`mode=None`](api:gs.recorders.TrajectoryFile.mode) 时，记录器在单帧不超过 4 MiB 时选择 exact 模式，超过时选择 minimal 模式。[`hz`](api:gs.recorders.TrajectoryFile.hz) 以更低的频率对步进采样。[`chunk_size`](api:gs.recorders.TrajectoryFile.chunk_size) 设置每个块的帧数：块越大，压缩越好，跳转越慢。[`max_size`](api:gs.recorders.TrajectoryFile.max_size) 限制文件大小。达到上限时，记录器把文件作为有效日志关闭，下一步则会报错，因此忘记停止的录制不会写满磁盘。
+
+[`gs.Scene.load_trajectory(path)`](api:genesis.engine.scene.Scene.load_trajectory) 创建并构建录制的场景，并返回一个在其中播放的 [`Trajectory`](api:genesis.recorders.trajectory.Trajectory)。第 `i` 帧是 `i` 步之后的状态，负索引从末尾开始计数：
+
+```python
+trajectory = gs.Scene.load_trajectory("run.gstraj", show_viewer=True)
+trajectory.seek(500)
+trajectory.scene.step()  # steps on from frame 500 as the recorded run did
+trajectory.play(loop=True)  # replays until the viewer is closed
+```
+
+- **`seek(i)`** 让场景进入第 `i` 帧的状态，包括模型参数。
+- **`play()`** 依次跳转到每一帧，并按录制时的节奏重绘查看器。
+- **`frame(i)`** 按名称返回某一帧的数组，**`time(i)`** 返回每个环境的仿真时间，**`timings(i)`** 返回产生第 `i` 帧的那一步中各阶段的墙钟时间，命名方式与 `scene.timings` 相同。
+
+最后一帧与检查点文件一样，保存除静态配置和常量之外的所有数组（包括求解器临时数据），因此一个依赖平台的故障即使不再复现，也仍然可以研究。轨迹可以在另一台机器、另一个后端或另一种精度下重放，因为决定其帧结构的是选项、描述和环境数量，而其数值会转换为当前会话的精度。以旧版本格式写入的文件会被拒绝，并指出其版本。
+
+在命令行中，`gs replay run.gstraj` 会在查看器中打开录制的场景并循环播放。
+
+## 可复现性 {/* #reproducibility */}
+
+检查点或轨迹帧会检查每个数组的形状，并携带场景描述、其实体和物理选项的摘要。它只会恢复到摘要相同的场景中，而不论该场景的查看器、可视化器和渲染器选项如何。
+
+精度限制了精确性。Genesis World 默认以单精度运行（见[初始化与后端](./initialization.mdx#precision)）。步进加载的场景文件、跳转 minimal 模式的轨迹，或以另一种精度加载文件，都只能在大约单精度的范围内复现一次运行。exact 模式的检查点和轨迹可以逐位恢复。在其他情况下，如需更紧密的一致，请用 `precision="64"` 初始化。
+
+## 另请参阅 {/* #see-also */}
+
+- [并行仿真](../get-started/parallel-simulation.mdx)：状态如何按环境组成批量。
+- [可微分仿真](../../concepts/differentiable-simulation.mdx)：在优化轮次之间重置场景。
+- [记录数据](../sensing/recorders.mdx)：写出轨迹的记录器框架。

@@ -1,0 +1,81 @@
+---
+sidebar_position: 5
+source_hash: 51d7a2f17b9a
+---
+
+# Dépannage
+
+Si le rendu est lent ou ne démarre pas, voir [Plateforme OpenGL](../rendering/cameras.mdx#opengl-platform).
+
+## La simulation lève une erreur {/* #the-simulation-raises-an-error */}
+
+Quand un solveur détecte une erreur pendant un pas, il marque l'environnement, et le `scene.step()` suivant lève une `gs.GenesisException` qui en nomme la cause. Le tableau liste les messages du solveur de corps rigides et ce qu'il faut changer pour chacun :
+
+| Message | Correction |
+|---|---|
+| `Invalid constraint forces causing 'nan'`, ou `Invalid accelerations causing 'nan' or 'inf'` | L'intégration est instable. Réduisez `dt` ou augmentez `substeps` dans [`SimOptions`](api:gs.options.SimOptions), et vérifiez les commandes que vous envoyez aux degrés de liberté (degrees of freedom, dofs). [Réglage des paramètres de simulation](../physics/tuning.mdx) explique comment les choisir. |
+| `Exceeding max number of broad phase candidate contact pairs` | Augmentez `multiplier_collision_broad_phase` dans [`RigidOptions`](api:gs.options.RigidOptions). |
+| `Exceeding max number of candidate contact points` | Augmentez `max_collision_pairs` dans `RigidOptions`. |
+| `Exceeding max number of post-pruning contact points` | Augmentez `max_contacts` dans `RigidOptions`. |
+| `Collision between a non-convex geom and a terrain is not supported` | Fixez `convexify=True` sur le morph, ou excluez la paire avec `contype` et `conaffinity`. |
+| `Collision detection reported a contact whose position, normal or penetration is not finite` | C'est une erreur interne du solveur. Capturez l'exécution et signalez-la. |
+
+## Des objets se traversent ou tremblent {/* #objects-pass-through-each-other-or-jitter */}
+
+- **Des objets fins ou rapides se traversent.** Réduisez `dt` ou augmentez `substeps`, pour qu'un objet se déplace de moins que sa propre épaisseur en un sous-pas.
+- **Des objets au repos tremblent ou glissent lentement.** Vérifiez d'abord la géométrie de collision et le pas de temps. Essayez ensuite `friction_cone=gs.friction_cone.elliptic` dans `RigidOptions`. [Corps rigides](../physics/rigid-bodies.mdx) explique les options de frottement.
+- **Un robot entre en collision avec lui-même au repos.** Lancez `gs launch robot.urdf -c` pour afficher sa géométrie de collision dans la visionneuse.
+
+## La première construction prend plus de temps {/* #the-first-build-takes-longer */}
+
+Genesis World compile ses noyaux la première fois qu'une scène est construite, et les met en cache. Le premier `scene.build()` d'une nouvelle scène prend plus de temps, et les constructions suivantes de la même scène réutilisent le cache et sont plus rapides. [Initialisation et backends](../using-the-api/initialization.mdx) liste les options qui influent sur le temps de compilation.
+
+## Capturer une exécution qui échoue {/* #capture-a-failing-run */}
+
+Joignez le script qui reproduit le problème et un fichier `.gstraj` qui contient la scène et son état. Un fichier `.gstraj` couvre chaque solveur et chaque coupleur (coupler) sauf IPC : pour une scène couplée par IPC, le script seul suffit. [Points de sauvegarde et état de la simulation](../using-the-api/checkpoints.mdx) liste ce que contient le fichier.
+
+### Enregistrer un point de sauvegarde {/* #save-a-checkpoint */}
+
+Enregistrez l'état au moment où l'exécution échoue, par exemple autour de la boucle de pas :
+
+```python
+try:
+    for i in range(10_000):
+        scene.step()
+except gs.GenesisException:
+    scene.save_checkpoint("failing.gstraj")
+    raise
+```
+
+Si le problème s'accumule sur plusieurs pas, enregistrez plutôt une trajectoire, pour que le fichier contienne les pas qui mènent à l'échec. Démarrez l'enregistrement avant `scene.build()` :
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+### Examiner l'enregistrement {/* #inspect-the-recording */}
+
+Rejouez les pas enregistrés dans la visionneuse :
+
+```bash
+gs replay run.gstraj
+```
+
+La relecture montre l'exécution telle qu'elle a été enregistrée. Pour tester un changement des réglages du solveur, de la géométrie ou de la commande, exécutez à nouveau le script de reproduction avec ce changement.
+
+Le fichier exclut les capteurs, les caméras et les callbacks d'avant-pas, et Genesis World journalise un avertissement qui les nomme. Une scène chargée depuis le fichier est déjà construite, et vous ne pouvez donc pas lui ajouter de capteur. Si votre contrôleur lit un capteur, reproduisez plutôt l'échec avec le script d'origine.
+
+## Signaler le bug {/* #report-the-bug */}
+
+Lisez d'abord les [règles de contribution](https://github.com/Genesis-Embodied-AI/genesis-world?tab=contributing-ov-file). Ouvrez ensuite une issue avec le [modèle de rapport de bug](https://github.com/Genesis-Embodied-AI/genesis-world/issues/new/choose), en y incluant :
+
+- Le plus petit script qui reproduit le problème, avec ses fichiers de modèle ou des liens vers eux.
+- Le fichier `.gstraj`, quand la scène le permet.
+- Le journal complet, qui commence par la version de Genesis World et le backend.
+- Ce que vous attendiez, et ce qui s'est passé à la place.
+
+Passez `debug=True` à `gs.init()` quand vous capturez le journal. Cela active la journalisation de débogage et les vérifications de dépassement de bornes dans les noyaux, et sélectionne le backend CPU si vous ne passez aucun backend.

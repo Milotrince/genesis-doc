@@ -1,0 +1,157 @@
+---
+sidebar_position: 5
+source_hash: eac4d003b9c8
+---
+
+# 相机传感器
+
+相机传感器在离屏状态下把场景渲染成 RGB 图像，并像其他[传感器](./index.mdx)一样通过 `read()` 以张量形式返回。它可以固定在世界中，也可以安装在运动的连杆上，并且只在你读取时才渲染。用它提供策略的图像观测，例如腕部相机。
+
+Genesis World 还有另外两种观察场景的方式，选择取决于由谁使用这些像素：
+
+<Diagram id="camera-choice" />
+
+**查看器**是交互式窗口，[可视化](../viewer/visualization.mdx)介绍了它。**可视化相机**按需渲染颜色、深度、分割和表面法线，并能录制视频，[相机](../rendering/cameras.mdx)介绍了它。若需要把深度作为传感器读数，请使用[深度相机射线投射传感器](./raycaster.mdx#depth-cameras)。
+
+完整脚本是 [`examples/sensors/camera_as_sensor.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/camera_as_sensor.py)，它为每种渲染后端添加固定相机和挂载相机，并保存它们的画面。
+
+## 最小示例 {/* #minimal-example */}
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=False)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Sphere(radius=0.5, pos=(0.0, 0.0, 2.0)))
+
+camera = scene.add_sensor(
+    gs.sensors.RasterizerCameraOptions(
+        res=(500, 600),  # (width, height), pixels
+        pos=(3.0, 0.0, 2.0),  # m, world frame for a camera attached to no link
+        lookat=(0.0, 0.0, 1.0),
+        fov=60.0,  # vertical field of view, degrees
+    ),
+)
+
+scene.build()
+scene.step()
+
+data = camera.read()
+data.rgb.shape  # (600, 500, 3)
+```
+
+光栅化器无需额外配置，因此本示例可在所有平台上运行。
+
+## read() 返回什么 {/* #what-read-returns */}
+
+如果场景自上次渲染以来发生了变化，`read()` 会先渲染场景，然后返回一个 [`CameraReturnType`](api:genesis.engine.sensors.camera.CameraReturnType)，这是一个命名元组，唯一的字段 `rgb` 即彩色图像：
+
+```python
+data = camera.read()
+rgb = data.rgb  # uint8, 0 to 255, shape ([n_envs,] H, W, 3)
+```
+
+`res` 是 `(width, height)`，而图像与 NumPy 图像一样按行存储为 `(H, W, 3)`，其中 `H = res[1]`、`W = res[0]`。同一步内的两次读取共用一次渲染。传入 `envs_idx` 可读取部分环境：
+
+```python
+data = camera.read(envs_idx=[0, 2])
+data.rgb.shape  # (2, H, W, 3)
+```
+
+`read()` 返回位于仿真设备上的张量。交给需要 NumPy 的库之前，先用 `tensor_to_array` 转换：
+
+```python
+import matplotlib.pyplot as plt
+
+from genesis.utils.misc import tensor_to_array
+
+plt.imsave("frame.png", tensor_to_array(camera.read().rgb))
+```
+
+相机传感器只通过 `read()` 返回图像。`scene.read_sensors()` 不会渲染它们，它们也不接受 `history_length`、`delay` 和 `jitter`。
+
+## 渲染后端 {/* #rendering-backends */}
+
+选项类决定后端。三者共有 `res`、`pos`、`lookat`、`up`、`fov` 和 `lights`：
+
+| 选项类 | 后端 | 并行环境 | 适用场景 |
+|---|---|---|---|
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL 光栅化器 | 支持 | 在任意平台上快速出图，以及鱼眼镜头 |
+| [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | LuisaRender 路径追踪器 | 最多一个环境 | 照片级离线图像 |
+| [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | Madrona 批量渲染器 | 在 GPU 上一并渲染 | 在大量环境上训练所需的图像，仅支持 CUDA |
+
+光线追踪相机还要求场景使用光线追踪渲染器 `gs.Scene(renderer=gs.renderers.RayTracer(...))`，否则会在构建时报错。对于照片级路径追踪，我们推荐 [Nyx 渲染器](../rendering/nyx-renderer.mdx)。同一场景中的所有批量渲染器相机必须使用相同的分辨率。
+
+每种后端各有其专属选项：光栅化器和批量渲染器有 `near` 与 `far` 裁剪平面，光栅化器有鱼眼 `model` 和 `lens`，光线追踪器有 `spp`、`denoise` 以及薄透镜景深。各选项类列出了全部选项。
+
+## 把相机挂到连杆上 {/* #attaching-a-camera-to-a-link */}
+
+设置 `entity_idx`（若不是第一个连杆，再设置 `link_idx_local`）即可把相机安装到实体（entity）上。此后相机跟随该连杆，`pos`、`lookat` 和 `up` 位于连杆坐标系中：
+
+```python
+camera = scene.add_sensor(
+    gs.sensors.RasterizerCameraOptions(
+        res=(500, 600),
+        pos=(0.0, 0.0, 1.0),  # m, in the link frame
+        lookat=(0.0, 0.0, 0.0),
+        fov=70.0,
+        entity_idx=robot.idx,
+        link_idx_local=0,
+    ),
+)
+```
+
+要改用矩阵给出安装位姿，传入 `offset_T`，即相机在连杆坐标系中的 4×4 齐次变换。它取代 `pos`、`lookat` 和 `up`。相机朝其局部 -Z 轴方向观察。
+
+## 鱼眼相机 {/* #fisheye-cameras */}
+
+设置了 `model="fisheye"` 的光栅化器相机通过鱼眼镜头成像，其视野可以超出前方的半空间。没有标定镜头时，它采用等距投影，`fov` 是图像内切圆所张的角度，最大 360 度：
+
+```python
+gs.sensors.RasterizerCameraOptions(
+    res=(640, 640),
+    model="fisheye",
+    fov=220.0,  # degrees, across the inscribed circle
+)
+```
+
+要匹配真实相机，把 OpenCV 鱼眼模块（Kannala-Brandt 模型）的标定结果作为 [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens) 传入。镜头会选定鱼眼模型并设定视场，因此不要设置 `model` 和 `fov`。标定得到的内参只在标定时的分辨率下成立，因此要随图像一起缩放。下面摘自 [`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py) 的代码以一半的分辨率渲染一台标定过的腕部相机：
+
+```python title="examples/sensors/fisheye_camera_franka.py"
+scale = 0.5
+wrist_camera = scene.add_sensor(
+    RasterizerCameraOptions(
+        res=(int(1600 * scale), int(1200 * scale)),
+        lens=gs.options.FisheyeLens(
+            intrinsics=(
+                (532.684 * scale, 0.0, 821.626 * scale),
+                (0.0, 532.656 * scale, 615.761 * scale),
+                (0.0, 0.0, 1.0),
+            ),
+            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
+        ),
+        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
+    )
+)
+```
+
+光栅化器会渲染相机周围立方体贴图中图像覆盖到的每个面，再把它们重采样为鱼眼图像。因此一张鱼眼图像最多需要渲染场景六次，而针孔图像只需一次。
+
+## 多环境 {/* #multiple-environments */}
+
+以 `n_envs` 构建后，`read()` 为每个环境返回一张图像：
+
+```python
+scene.build(n_envs=4)
+scene.step()
+
+camera.read().rgb.shape  # (4, H, W, 3)
+```
+
+## 另请参阅 {/* #see-also */}
+
+- [相机](../rendering/cameras.mdx)：用可视化相机获取深度、分割和法线图像，以及录制视频。
+- [射线投射传感器](./raycaster.mdx)：由射线得到的深度图像和点云。
+- [记录数据](./recorders.mdx)：用 `VideoFile` 保存相机画面，或用 `MPLImagePlot` 实时显示。

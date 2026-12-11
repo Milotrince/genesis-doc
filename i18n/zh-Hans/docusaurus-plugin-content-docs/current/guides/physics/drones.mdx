@@ -1,0 +1,135 @@
+---
+sidebar_position: 5
+source_hash: 507f82db8ecb
+---
+
+# 无人机
+
+[`DroneEntity`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity) 是一架由四个螺旋桨转速驱动的四旋翼。你以每分钟转数（**RPM**）设置每个螺旋桨的转速，Genesis World 把每个转速转换为该螺旋桨上的推力和偏航力矩。下图用这个模型仿真 Genesis World 自带的 Crazyflie 2.X：
+
+<DroneMixer />
+
+## 螺旋桨 RPM 如何转化为运动 {/* #how-propeller-rpm-becomes-motion */}
+
+每一步，Genesis World 在每个螺旋桨连杆的质心处、沿其局部 +Z 轴施加两种载荷：
+
+- **推力**，即力 `F = KF * rpm²`。
+- **反扭矩**，即偏航力矩 `tau = KM * rpm² * spin`，其中逆时针螺旋桨的 `spin` 为 `+1`，顺时针螺旋桨为 `-1`。
+
+推力系数 `KF` 和力矩系数 `KM` 来自无人机 URDF 的 `<properties>` 标签，实体（entity）以 [`KF`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KF) 和 [`KM`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KM) 暴露它们。对于自带的 `cf2x.urdf`，`KF` 为 `3.16e-10` N/RPM²，`KM` 为 `7.94e-12` N·m/RPM²。推力随 RPM 的平方增长，因此所有螺旋桨转速加倍时升力变为四倍。
+
+螺旋桨位于机体的四角，因此两侧之间的推力差会使无人机倾斜，而顺时针与逆时针两组螺旋桨之间的转速差会留下一个净偏航力矩。下图展示了三种情况：
+
+- **共同 RPM 决定高度。** 转速相同时只产生竖直推力，无人机在 `4 * KF * rpm²` 等于其重量时的 RPM 下悬停：`sqrt(m * g / (4 * KF))`，对于 27 g 的 Crazyflie，在 9.81 m/s² 下约为 14476 RPM。
+- **两侧之间的差决定姿态。** 加快 +y 侧两个螺旋桨的转速会抬起这一侧，于是推力向 -y 倾斜，无人机朝该方向加速。
+- **两组旋向之间的差决定航向。** 加快逆时针一组（螺旋桨 1 和 3）、减慢顺时针一组，会让无人机原地转向。
+
+:::note
+
+无人机与其他刚体实体一样：重力拉动它，螺旋桨推动它，而它的碰撞几何体（随附的 `cf2x.urdf` 中包裹机身的圆柱体）使它能落在地面上，也会与其他实体发生碰撞。
+
+:::
+
+## 悬停 {/* #hovering */}
+
+让无人机保持在空中的最小程序，在每一步把所有螺旋桨设为悬停 RPM：
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01))
+scene.add_entity(gs.morphs.Plane())
+drone = scene.add_entity(gs.morphs.Drone(file="urdf/drones/cf2x.urdf", pos=(0.0, 0.0, 0.5)))
+scene.build()
+
+hover_rpm = 14475.8  # sqrt(m * g / (4 * KF)) for the CF2X under the default 9.81 m/s2 gravity
+for _ in range(1000):
+    drone.set_propellers_rpm([hover_rpm] * 4)
+    scene.step()
+```
+
+悬停 RPM 取决于机型和重力。[`examples/drone/fly.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly.py) 和 `fly_route.py` 使用 14468.43 RPM，即 9.8 m/s² 下的悬停转速，在默认 [`gravity`](api:genesis.options.solvers.SimOptions.gravity) 9.81 m/s² 下产生的推力比重量约小 0.1%。
+
+## 无人机 morph {/* #drone-morph */}
+
+[`gs.morphs.Drone`](api:genesis.options.morphs.Drone) 加载 `file` 指定的 URDF，它的其他选项默认为 Crazyflie 2.X 的值。下面的调用把描述无人机的选项设为其默认值：
+
+```python
+drone = scene.add_entity(
+    gs.morphs.Drone(
+        file="urdf/drones/cf2x.urdf",
+        model="CF2X",  # "CF2X", "CF2P", or "RACE"
+        pos=(0.0, 0.0, 0.5),  # meters
+        euler=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        propellers_link_name=("prop0_link", "prop1_link", "prop2_link", "prop3_link"),
+        propellers_spin=(-1, 1, -1, 1),  # -1 clockwise, +1 counter-clockwise
+    ),
+)
+```
+
+`propellers_link_name` 设置螺旋桨的顺序，`set_propellers_rpm` 按位置把各个值对应到这些连杆。Genesis World 在合并 URDF 的固定连杆时会保留这些连杆，因为每个连杆都承受一个力。`propellers_spin` 设置每个反扭矩的符号，`RACE` 机型会把四个符号全部反转。
+
+| `model` | `file` | 说明 |
+|---|---|---|
+| `CF2X` | `urdf/drones/cf2x.urdf` | Crazyflie 2.X，螺旋桨位于对角线上 |
+| `CF2P` | `urdf/drones/cf2p.urdf` | Crazyflie 2.X，螺旋桨位于 x 轴和 y 轴上 |
+| `RACE` | `urdf/drones/racer.urdf` | 竞速四旋翼 |
+
+## 设置螺旋桨 RPM {/* #setting-propeller-rpm */}
+
+[`set_propellers_rpm`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.set_propellers_rpm) 是唯一的驱动调用。它为每个螺旋桨接收一个 RPM，形状为 `([n_envs,] n_propellers)`，要求值非负但不做检查。
+
+:::warning
+
+每一步调用一次 `set_propellers_rpm`，并在 `scene.step()` 之前调用。同一步内第二次调用会报错，因为每次调用还会推进查看器绘制各螺旋桨时所用的角度。
+
+:::
+
+[`examples/drone/interactive_drone.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/interactive_drone.py) 通过在共同推力上叠加每个螺旋桨各自的偏移量（裁剪到 `[-1, 1]`），用键盘操纵无人机：
+
+```python title="examples/drone/interactive_drone.py"
+clipped_dir = np.clip(self.cur_dir, -1.0, 1.0)
+rpms = self.thrust + clipped_dir * self.rotation_delta
+return np.clip(rpms, 0, 25000)
+```
+
+向上方向键叠加 `(1, 1, -1, -1)`，加快 -y 侧的螺旋桨 0 和 1，于是无人机向 +y 倾斜并飞离相机。向左和向右方向键分别叠加 `(-1, 1, -1, 1)` 及其相反值，改变两组旋向的转速，让无人机原地转向。
+
+## 闭环控制 {/* #closed-loop-control */}
+
+开环的 RPM 序列会漂移。要飞向目标，用 `DroneEntity` 从刚体实体的 getter 方法继承来的状态闭环：
+
+```python
+pos = drone.get_pos()  # shape ([n_envs,] 3), meters
+vel = drone.get_vel()  # shape ([n_envs,] 3), m/s
+quat = drone.get_quat()  # shape ([n_envs,] 4), (w, x, y, z)
+```
+
+[`examples/drone/quadcopter_controller.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/quadcopter_controller.py) 把 PID 控制器按位置、速度、姿态串级，最后一级像图中那样把各项修正混合成四个 RPM：
+
+```python title="examples/drone/quadcopter_controller.py"
+M1 = self.__base_rpm + (thrust - roll - pitch - yaw - x_vel + y_vel)
+M2 = self.__base_rpm + (thrust - roll + pitch + yaw + x_vel + y_vel)
+M3 = self.__base_rpm + (thrust + roll + pitch - yaw + x_vel - y_vel)
+M4 = self.__base_rpm + (thrust + roll - pitch + yaw - x_vel - y_vel)
+```
+
+[`examples/drone/fly_route.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly_route.py) 用这个控制器依次飞过一系列路径点，并在施加之前把每个 RPM 限制在悬停 RPM 的 0.9 到 1.5 倍之间。
+
+## 多个环境 {/* #multiple-environments */}
+
+RPM 控制可以在[并行环境](../get-started/parallel-simulation.mdx)之间批量进行。用 `n_envs` 构建，然后为每个环境传入一行 RPM：
+
+```python
+scene.build(n_envs=32)
+
+rpms = np.tile([hover_rpm] * drone.n_propellers, (32, 1))  # shape (n_envs, n_propellers)
+drone.set_propellers_rpm(rpms)
+```
+
+## 另请参阅 {/* #see-also */}
+
+- [无人机悬停](../policy-training/examples/drone-hover.mdx)：基于该实体构建的强化学习（reinforcement learning）环境。
+- [DroneEntity 参考](../../api/engine/entity/drone-entity.mdx)：完整的类 API。

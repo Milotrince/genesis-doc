@@ -1,0 +1,20 @@
+---
+sidebar_position: 4
+---
+
+# Couplers
+
+A coupler transfers forces and state between the physics solvers so that different material types interact in a shared scene, for example a rigid gripper grasping a soft object. The simulator holds exactly one coupler, selected by the coupler options you pass to the scene. For guidance on choosing between them, see [Coupling](../../../guides/physics/coupling/index.mdx).
+
+## Coupler types
+
+## Base options
+
+Every coupler options class derives from `BaseCouplerOptions`, which defines no fields of its own.
+
+<ApiObject target="genesis.options.solvers.BaseCouplerOptions" />
+
+## See also
+
+- [Coupling](../../../guides/physics/coupling/index.mdx): choosing and configuring a coupler.
+- [Solvers](../solvers/index.mdx): the physics solvers being coupled.

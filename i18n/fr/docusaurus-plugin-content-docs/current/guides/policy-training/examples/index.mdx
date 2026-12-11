@@ -1,0 +1,15 @@
+---
+source_hash: fa0d85acc76a
+---
+
+# Exemples
+
+Chaque exemple d'apprentissage par renforcement (reinforcement learning, RL) livré avec Genesis World est un pipeline complet pour une tâche : un environnement de style gym avec ses observations, ses actions et ses récompenses, un script d'entraînement, et un script d'évaluation qui rejoue la politique dans la visionneuse.
+
+| Exemple | Robot | Actions | Entraînement |
+|---|---|---|---|
+| [Locomotion](./locomotion.mdx) | quadrupède Unitree Go2 | consignes de position articulaire | PPO, 4 096 environnements |
+| [Vol stationnaire d'un drone](./drone-hover.mdx) | quadrirotor Crazyflie | vitesses des rotors | PPO, 8 192 environnements |
+| [Manipulation](./manipulation.mdx) | bras Franka | mouvement de l'effecteur terminal | enseignant PPO, puis un élève visuel par clonage de comportement |
+
+Si l'entraînement de politiques dans Genesis World est nouveau pour vous, commencez par la locomotion, le plus petit des trois.

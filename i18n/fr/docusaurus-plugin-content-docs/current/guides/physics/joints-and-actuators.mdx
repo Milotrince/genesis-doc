@@ -1,0 +1,71 @@
+---
+sidebar_position: 2
+source_hash: 969bff6e97ba
+---
+
+# Articulations et actionneurs
+
+Chaque **degré de liberté** (degree of freedom, **dof**) d'une entité (entity) rigide porte deux jeux de paramètres. Les paramètres passifs agissent que vous commandiez l'articulation ou non : raideur, amortissement, armature, perte par frottement et limites. Les autres sont les gains et la plage de force du contrôleur PD qui le pilote. Genesis World les lit dans le fichier URDF ou MJCF, et une méthode `set_dofs_*` de l'entité remplace n'importe lequel d'entre eux après `scene.build()`. La figure fait avancer une articulation sous contrôle PD en position vers une cible de 1 rad, comme le solveur de corps rigides la fait avancer. Choisissez un pas de temps et un intégrateur pour voir l'effet de chaque valeur avant de la fixer sur un robot :
+
+<PDTuner />
+
+La réponse suit le taux d'amortissement `kv / (2 sqrt(kp I))`, où `I` est l'inertie que l'articulation déplace : en dessous de 1, elle dépasse la cible et oscille, au-dessus de 1, elle met plus de temps à se stabiliser, et à 1, elle se stabilise le plus vite sans dépassement. L'armature s'ajoute à `I`, ce qui abaisse la fréquence propre `sqrt(kp / I)` de l'articulation, si bien qu'un `kp` raide sur un segment léger reste stable à un grand `dt`. L'[`integrator`](api:genesis.options.solvers.RigidOptions.integrator) par défaut, `approximate_implicitfast`, traite le gain en vitesse `kv` de façon implicite, si bien qu'un grand `kv` reste stable à n'importe quel `dt`. Sous `Euler`, il est explicite, et le pas diverge dès que `dt * kv / I` dépasse environ 2.
+
+## Fixer un paramètre {/* #setting-a-parameter */}
+
+Chaque méthode `set_dofs_*` prend une valeur par degré de liberté, associée à `dofs_idx_local`, les indices des degrés de liberté locaux à l'entité, et la méthode `get_dofs_*` correspondante la relit :
+
+```python
+franka.set_dofs_damping(np.full(7, 2.0), dofs_idx_local=np.arange(7))
+print(franka.get_dofs_damping())  # shape (n_dofs,), or ([n_envs,] n_dofs) with batch_dofs_info=True
+```
+
+Les deux lèvent une erreur si elles sont appelées avant `scene.build()`, puisque les paramètres résident dans les tableaux que la construction alloue. [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity) liste les signatures complètes.
+
+## Paramètres passifs {/* #passive-parameters */}
+
+| Paramètre | Setter | Effet | Lu depuis |
+|---|---|---|---|
+| Raideur | [`set_dofs_stiffness`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_stiffness) | Un ressort qui ramène le degré de liberté vers la position zéro, en N·m/rad ou N/m. | `stiffness` de l'articulation MJCF ; 0 pour URDF. |
+| Amortissement | [`set_dofs_damping`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_damping) | Une force opposée à la vitesse du degré de liberté, en N·m·s/rad ou N·s/m. | `<dynamics damping>` URDF, `damping` de l'articulation MJCF. |
+| Armature | [`set_dofs_armature`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_armature) | Une inertie ajoutée au degré de liberté lui-même, comme un rotor de moteur ramené à travers un réducteur, en kg·m² ou kg. | `armature` de l'articulation MJCF, sinon le `default_armature` du morph. |
+| Perte par frottement | [`set_dofs_frictionloss`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_frictionloss) | Le frottement sec dans l'articulation : le degré de liberté reste immobile tant que la force appliquée ne dépasse pas cette valeur. | `<dynamics friction>` URDF, `frictionloss` de l'articulation MJCF. |
+| Limites | [`set_dofs_limit`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_limit) | La plage de position du degré de liberté, imposée comme une contrainte tant que [`RigidOptions.enable_joint_limit`](api:genesis.options.solvers.RigidOptions.enable_joint_limit) est actif. | `<limit>` URDF, `range` de l'articulation MJCF. |
+
+L'amortissement et le gain en vitesse `kv` réduisent tous deux les oscillations, et ils modélisent des choses différentes. Réglez l'amortissement sur la résistance physique de l'articulation, qui agit même quand rien ne la commande, et `kv` sur la réponse que vous attendez du contrôleur.
+
+L'armature modélise une inertie en coordonnées articulaires. Utilisez-la donc pour l'inertie du rotor d'un actionneur à réducteur plutôt que d'ajouter de la masse au segment, ce qui changerait aussi son poids et les forces qu'il exerce au contact. Elle compte surtout pour les segments petits et rapides, comme les doigts et les articulations distales d'un bras : sans elle, l'articulation simulée répond plus vite que le matériel, et un contrôleur à gain élevé devient difficile à intégrer à un grand `dt`. C'est pourquoi les morphs [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) et [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) donnent une armature non nulle, [`default_armature`](api:genesis.options.morphs.URDF.default_armature), à chaque articulation rotoïde ou prismatique dont le fichier n'en indique aucune. Ils s'en abstiennent quand vous activez la compatibilité MuJoCo sur le solveur de corps rigides. Passez `default_armature=None` pour garder l'armature à zéro.
+
+## Paramètres des actionneurs {/* #actuator-parameters */}
+
+[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) et [`control_dofs_velocity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_velocity) pilotent un degré de liberté à travers un contrôleur PD dont la force vaut `kp * (target_pos - pos) - kv * vel` en mode position, écrêtée à la plage de force. Ses paramètres sont aussi des paramètres du degré de liberté :
+
+| Paramètre | Setter | Effet | Lu depuis |
+|---|---|---|---|
+| Gain en position | [`set_dofs_kp`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kp) | Force par unité d'erreur de position. | `<safety_controller k_position>` URDF, sinon 100. Actionneur MJCF, sinon 0. |
+| Gain en vitesse | [`set_dofs_kv`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kv) | Force par unité d'erreur de vitesse. | `<safety_controller k_velocity>` URDF, sinon 10. Actionneur MJCF, sinon 0. |
+| Plage de force | [`set_dofs_force_range`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_force_range) | Bornes inférieure et supérieure de la force de l'actionneur, en N·m ou N. | `<limit effort>` URDF, `forcerange` de l'actionneur MJCF et `actuatorfrcrange` de l'articulation ; sinon non bornée. |
+
+Les valeurs URDF par défaut de 100 et 10 ne conviennent à aucun robot en particulier, et une articulation MJCF sans actionneur n'a aucun gain. Fixez donc les gains de chaque robot que vous contrôlez. [`control_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_force) applique directement une force, sans le contrôleur PD, toujours écrêtée à la plage de force. [Contrôler votre robot](../get-started/control-your-robot.mdx) montre les trois modes côte à côte.
+
+Un actionneur qu'un contrôleur PD ne décrit pas est un actionneur affine : [`set_dofs_act_gain`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_gain) et [`set_dofs_act_bias`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_bias) fixent une force égale au gain fois la commande, plus un biais. Le biais additionne un terme constant, un terme de position et un terme de vitesse. C'est la forme que prend un actionneur MJCF `<general>`. `set_dofs_kp` et `set_dofs_kv` écrivent dans les mêmes gain et biais, si bien qu'appeler `set_dofs_kp` après `set_dofs_act_gain` refait de l'actionneur un contrôleur PD.
+
+## Valeurs différentes par environnement {/* #different-values-per-environment */}
+
+Tant que vous n'activez pas [`batch_dofs_info`](api:genesis.options.solvers.RigidOptions.batch_dofs_info), tous les environnements du lot partagent une valeur par degré de liberté, et un setter lève une erreur sur un tableau par environnement. Pour donner à chaque environnement sa propre valeur, par exemple pour randomiser l'amortissement ou les gains entre les environnements d'entraînement, fixez `batch_dofs_info=True` avant la construction et passez une ligne par environnement :
+
+```python
+scene = gs.Scene(rigid_options=gs.options.RigidOptions(batch_dofs_info=True))
+...
+scene.build(n_envs=1024)
+damping = torch.rand(1024, 7, device=gs.device) * 5.0  # shape (n_envs, n_dofs)
+franka.set_dofs_damping(damping, dofs_idx_local=np.arange(7))
+```
+
+Les paramètres par lot stockent une copie par environnement : ils occupent donc plus de mémoire, et le pas lit plus de données. Une scène hétérogène les active automatiquement. [Randomisation de domaine](../policy-training/domain-randomization.mdx) couvre la démarche.
+
+## Voir aussi {/* #see-also */}
+
+- [Réglage des paramètres de simulation](./tuning.mdx) : lesquels de ces paramètres changer pour un symptôme donné.
+- [Corps rigides](./rigid-bodies.mdx) : la masse des segments, la densité et le frottement de contact.
+- [Contraintes d'égalité](./equality-constraints.mdx) : relier des segments par des contraintes weld et screw.

@@ -1,0 +1,117 @@
+---
+sidebar_position: 1
+source_hash: 83465fd8df14
+---
+
+# 규약
+
+## 좌표계와 회전 {/* #coordinate-system-and-rotations */}
+
+<RotationExplorer />
+
+Genesis World는 오른손 좌표계이며 Z-up인 월드 좌표계를 사용합니다. 그림의 점선 축은 월드 축이며, [기본 뷰어 카메라](api:gs.options.ViewerOptions.camera_pos) 쪽에서 본 모습입니다. 이 카메라는 `+X` 쪽에서 원점을 바라봅니다. `+X`는 보는 사람 쪽을, `+Y`는 그 오른쪽을, `+Z`는 위쪽을 가리킵니다. 중력은 `-Z` 방향으로 향합니다.
+
+회전은 쿼터니언 또는 오일러 각 한 세트로 나타내며, 슬라이더를 끌면 그림이 둘 사이를 변환합니다. 실선 축은 회전된 좌표계입니다.
+
+- **쿼터니언**은 `(w, x, y, z)`입니다. 스칼라가 먼저 오는 해밀턴 규약에 따라 `w`가 스칼라 부분이고 `x, y, z`가 벡터 부분입니다. 쿼터니언을 받거나 반환하는 모든 API가 이 순서를 사용합니다.
+- **오일러 각**은 SciPy를 따르는 외인성 x-y-z 회전이며 단위는 도입니다. 월드 X축, 월드 Y축, 월드 Z축 순으로 회전합니다. morph는 이를 `euler`로 받으며, 둘 다 지정하면 `quat`이 `euler`보다 우선합니다.
+
+```python
+# 90 degrees about +Z, written both ways
+gs.morphs.Box(size=(0.1, 0.1, 0.1), euler=(0, 0, 90))
+gs.morphs.Box(size=(0.1, 0.1, 0.1), quat=(0.7071, 0.0, 0.0, 0.7071))  # (w, x, y, z)
+```
+
+[`gs.euler_to_quat`](api:gs.euler_to_quat)은 이 오일러 각을 쿼터니언으로 변환합니다. 반대 방향으로 변환하려면 같은 규약을 [`gs.quat_to_xyz`](api:gs.quat_to_xyz)에 `gs.quat_to_xyz(quat, rpy=True, degrees=True)`로 전달합니다. 기본 인수로는 라디안 단위의 내인성 각을 반환합니다.
+
+## 중력 {/* #gravity */}
+
+[중력](api:gs.options.SimOptions.gravity)의 기본값은 `(0, 0, -9.81)`, 즉 `-Z` 방향으로 9.81 m/s²입니다. 씬 전체의 중력은 `gs.options.SimOptions(gravity=...)`로, 솔버 하나의 중력은 그 솔버 옵션의 `gravity` 필드로 설정합니다. 실행 중에는 솔버를 통해 바꿉니다. 예를 들면 `scene.rigid_solver.set_gravity(gravity, envs_idx)`입니다. [옵션 시스템](../guides/using-the-api/options-system.mdx#global-and-per-solver-settings)에서 두 수준이 결합되는 방식을 설명합니다.
+
+## 단위 {/* #units */}
+
+Genesis World는 단위를 변환하지 않으며, 제공하는 모든 기본값은 SI 단위입니다. 따라서 모든 값을 SI 단위로 지정합니다.
+
+- **길이**는 미터, **질량**은 킬로그램, **시간**은 초입니다.
+- **각도**는 라디안입니다. 단, morph의 오일러 각은 도 단위입니다.
+- **유도량**도 이를 따릅니다. 밀도는 kg/m³, 힘은 뉴턴, 토크는 뉴턴미터, 가속도는 m/s²입니다.
+
+[타임스텝](api:gs.options.SimOptions.dt)은 초 단위의 시간입니다.
+
+```python
+gs.options.SimOptions(dt=0.01)  # seconds
+```
+
+일부 API는 해당 분야에 더 알맞은 단위를 사용합니다. 드론의 프로펠러는 속도를 RPM으로 받고, 온도 격자 센서는 섭씨 온도를 보고합니다. 해당 페이지와 docstring에 단위가 명시되어 있습니다.
+
+## 텐서 형태와 배치 {/* #tensor-shapes-and-batching */}
+
+`n_envs > 0`으로 빌드한 씬은 그 수만큼의 [병렬 환경](../guides/get-started/parallel-simulation.mdx)을 실행하며, 환경별 값은 모두 맨 앞에 배치 차원이 붙습니다. 이 문서는 배치 차원을 대괄호 안에 넣어 형태를 적습니다.
+
+```text
+distances  # shape ([n_envs,] n_probes)
+points     # shape ([n_envs,] n_probes, 3)
+```
+
+`[n_envs,]`는 씬을 `n_envs > 0`으로 빌드했을 때 이 차원이 있고, 그렇지 않으면 없다는 뜻입니다. `scene.build(n_envs=4096)`으로 빌드한 씬은 맨 앞 차원이 4096인 텐서를 반환합니다. `n_envs` 없이 빌드한 씬에는 배치 차원이 없으며, 이는 크기가 1인 배치 차원과 다릅니다.
+
+## 인덱스 인수 {/* #index-arguments */}
+
+`envs_idx`와 엔티티(entity)의 인덱스 인수(`dofs_idx_local`, `links_idx_local`, `qs_idx_local` 등)는 같은 형식을 받습니다.
+
+- 정수, `range` 또는 `slice`
+- 인덱스로 이루어진 리스트, 튜플, NumPy 배열 또는 PyTorch 텐서
+- 마스크로 쓰이는 불리언 배열 또는 텐서. 선택 대상 차원 전체에 걸쳐 있어야 합니다
+- 모두를 선택하는 `None`. 기본값입니다
+
+음수 인덱스는 Python과 같이 끝에서부터 세므로, `envs_idx=-1`은 마지막 환경입니다. [이름과 인덱싱](../guides/using-the-api/naming-and-indexing.mdx)에서 로컬 인덱스와 전역 인덱스의 차이를 설명합니다.
+
+## 데이터 타입과 정밀도 {/* #data-types-and-precision */}
+
+API는 `gs.init()`이 선택한 장치인 `gs.device` 위의 **PyTorch 텐서**를 반환합니다. dtype은 `gs.init()`의 정밀도를 따릅니다.
+
+- **부동소수점**은 `precision="32"`이면 `float32`, `precision="64"`이면 `float64`입니다.
+- **인덱스**(엔티티, 링크, 자유도(degree of freedom), 환경의 인덱스)는 어느 정밀도에서든 `int32`입니다.
+
+`gs.init()`은 PyTorch의 기본 dtype과 장치를 바꾸지 않습니다. 직접 만드는 텐서는 `dtype=gs.tc_float`(또는 `gs.tc_int`)와 `device=gs.device`로 만듭니다. 그러면 API가 반환하는 텐서와 일치하므로 복사가 필요 없습니다. [초기화와 백엔드](../guides/using-the-api/initialization.mdx)에서 정밀도를 고르는 방법을 설명합니다.
+
+## 가져올 때의 축 변환 {/* #axis-conversion-at-import-time */}
+
+메시 형식마다 위쪽을 가리키는 축이 다르며, OBJ와 STL은 이를 아예 기록하지 않습니다. 파일 morph의 `file_meshes_are_zup` 옵션은 그 메시가 따르는 규약을 지정합니다.
+
+- **`True`:** 메시가 Z-up이며, Genesis World는 좌표를 그대로 불러옵니다.
+- **`False`:** 메시가 Y-up이며, Genesis World는 `(X, Y, Z) → (X, -Z, Y)`로 변환합니다.
+
+[`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh)에서 이 옵션을 설정하지 않으면 형식을 따릅니다. glTF 파일(`.gltf`, `.glb`)은 [사양상 Y-up](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units)이므로 Genesis World가 변환하며, 그 밖의 모든 형식은 Z-up으로 불러옵니다. URDF나 MJCF morph는 `file_meshes_are_zup=False`를 전달하지 않는 한 참조하는 메시를 Z-up으로 불러옵니다. USD 스테이지는 자체적으로 위쪽 축을 기록하므로 [`gs.morphs.USD`](api:genesis.options.morphs.USD)에는 이 옵션이 없습니다.
+
+```python
+obj = scene.add_entity(
+    gs.morphs.Mesh(
+        file="my_obj_file.obj",
+        file_meshes_are_zup=False,  # Y-up mesh, converted to Z-up on import
+    ),
+)
+obj.vgeoms[0].vmesh.metadata["imported_as_zup"]  # False: the Y-up conversion ran
+```
+
+Blender는 내보내기 옵션 **+Y Up**을 해제하면 Z-up glTF를 씁니다. 이 경우 `file_meshes_are_zup=True`를 전달하지 말고, 기본값인 **+Y Up**으로 다시 내보냅니다. glTF 파일에 `file_meshes_are_zup=True`를 주면 Genesis World는 morph의 `offset_quat`에 보정 회전을 더하는 방식으로 이를 따릅니다.
+
+### 단일 Y-up 매핑 {/* #one-y-up-mapping */}
+
+Y-up 메시를 Z-up으로 매핑하는 회전은 여러 가지이며, 어느 축을 앞쪽으로 보느냐가 서로 다릅니다. 따라서 Y-up이라고 표시된 두 메시도 서로 다른 방향으로 들어올 수 있습니다. 저희는 **Y-up, -Z 앞쪽**인 `(X, Y, Z) → (X, -Z, Y)` 매핑 하나를 사용합니다. 이는 로보틱스 에셋에 흔히 쓰이는 도구인 Blender의 내보내기 기본값입니다. 따라서 Blender에서 기본 설정으로 내보낸 메시는 Blender에서 본 방향 그대로 들어옵니다. glTF 파일은 그 자체로 그렇게 되고, OBJ나 STL 파일 또는 URDF가 참조하는 메시는 `file_meshes_are_zup=False`를 주면 그렇게 됩니다.
+
+<Figure src="/media/images/blender_gltf_export.png" alt="+Y Up 변환 옵션이 켜진 Blender glTF 내보내기 패널">
+  기본값인 **+Y Up**이 켜진 Blender의 glTF 내보내기. Genesis World는 가져올 때 파일을 변환하며, 설정할 옵션은 없습니다.
+</Figure>
+
+<Figure src="/media/images/blender_yup_export.png" alt="위쪽 축과 앞쪽 축 설정을 보여 주는 Blender Wavefront OBJ 내보내기 패널">
+  Blender의 OBJ 내보내기는 위쪽 축과 앞쪽 축을 설정합니다. Y-up과 -Z 앞쪽이면 `file_meshes_are_zup=False`로 파일을 불러옵니다. Z-up이면 기본값을 유지합니다.
+</Figure>
+
+Blender 매뉴얼은 [glTF](https://docs.blender.org/manual/en/2.83/addons/import_export/scene_gltf2.html#transform), [OBJ](https://docs.blender.org/manual/en/4.0/files/import_export/obj.html#object-properties), [STL](https://docs.blender.org/manual/fr/3.6/addons/import_export/mesh_stl.html#transform) 내보내기의 변환 설정을 설명합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [물리](./physics/index.mdx): 솔버의 모델과 알고리즘.
+- [에셋 불러오기](../guides/assets/loading-assets.mdx): morph와 모델 파일의 실제 사용.
+- [초기화와 백엔드](../guides/using-the-api/initialization.mdx): 백엔드, 장치, 정밀도.

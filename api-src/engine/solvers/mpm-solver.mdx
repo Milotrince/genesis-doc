@@ -1,0 +1,24 @@
+---
+sidebar_position: 2
+---
+
+# MPMSolver
+
+The `MPMSolver` implements the Material Point Method (MPM) for simulating elastic solids, granular materials, fluids, and phase transitions. It combines Lagrangian particles that track material points with a background Eulerian grid that solves the momentum equations. The materials it supports are listed in [MPM](../material/mpm/index.mdx). For usage, see [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx).
+
+## Options
+
+<ApiObject target="genesis.options.solvers.MPMOptions" />
+
+<ApiObject target="genesis.options.solvers.MPMVisOptions" />
+
+`MPMVisOptions` extends [`ParticleVisOptions`](api:genesis.options.solvers.ParticleVisOptions), documented with the [SPH solver](./sph-solver.mdx).
+
+## MPMSolver
+
+<ApiObject target="genesis.engine.solvers.mpm_solver.MPMSolver" members undocMembers showInheritance />
+
+## See also
+
+- [MPMEntity](../entity/mpm-entity.mdx): MPMEntity.
+- [MPM](../material/mpm/index.mdx): MPM materials.

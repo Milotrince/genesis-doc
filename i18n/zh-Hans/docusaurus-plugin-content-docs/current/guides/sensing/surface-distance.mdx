@@ -1,0 +1,65 @@
+---
+sidebar_position: 6
+source_hash: 0457aeebe23c
+---
+
+# 表面距离
+
+[`gs.sensors.SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe) 报告一个连杆上的一个或多个探针点到一组被跟踪连杆的最近网格表面的距离。探针随其连杆运动，因此传感器在每一步测量机器人的每个点离那些物体有多近。可用于接近与抓取规划，或作为策略的距离观测。
+
+<Video src="/media/videos/proximity.mp4" label="一只 Shadow Hand 的手掌和指尖上装有探针，每个探针用一条线连到鸭子网格上的最近点" />
+
+完整脚本是 [`examples/sensors/surface_distance_shadowhand.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/surface_distance_shadowhand.py)。它在 Shadow Hand 的手掌和指尖上安装探针，在你用键盘移动手时测量它们到一个鸭子网格和一个箱子的距离。
+
+## 最小示例 {/* #minimal-example */}
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/shadow_hand/shadow_hand.urdf"))
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.06, pos=(-0.2, 0.4, 0.6)),
+)
+
+sensor = scene.add_sensor(
+    gs.sensors.SurfaceDistanceProbe(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("palm").idx_local,
+        probe_local_pos=((0.0, 0.0, 0.0),),  # one probe at the origin of the palm link
+        probe_radius=0.5,  # sensing range, m
+        track_link_idx=(duck.base_link_idx,),
+    )
+)
+
+scene.build()
+scene.step()
+
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+```
+
+## 探针与被跟踪的连杆 {/* #probes-and-tracked-links */}
+
+探针是固定在某个连杆坐标系中的一个点。`probe_local_pos` 为每个探针保存一个以米为单位的 `(x, y, z)` 偏移，所有探针都位于实体（entity）`entity_idx` 的连杆 `link_idx_local` 上。像示例那样在指尖和手掌上布置多个探针，可以看出整只手如何接近物体。
+
+`track_link_idx` 列出要测量距离的连杆，使用**全局**连杆索引。从被跟踪的实体中读取这些索引：单连杆网格用 `duck.base_link_idx`，铰接实体的某个连杆用 `entity.get_link(name).idx`。传感器测量到这些连杆上每个网格 geom 的三角形的距离，因此每个距离都是到真实表面的距离。
+
+[`probe_radius`](api:genesis.options.sensors.options.SurfaceDistanceProbe.probe_radius) 是每个探针的感知范围。该范围内没有被跟踪表面的探针读数为 `probe_radius`。
+
+## 读取传感器 {/* #reading-the-sensor */}
+
+`read()` 返回每个探针到最近被跟踪表面的距离。`nearest_points` 属性保存该表面上对应的点（世界坐标系），`nearest_points_ground_truth` 保存真值（ground truth）读取对应的点：
+
+```python
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+points = sensor.nearest_points  # m, world frame, shape (n_envs, n_probes, 3)
+```
+
+在没有并行环境的场景中，`nearest_points` 仍保留前置的环境轴，其长度为 1。Genesis World 在每一步写入它，因此在第一次 `scene.step()` 之前它全为零。范围内没有表面的探针把自身位置报告为最近点。
+
+## 另请参阅 {/* #see-also */}
+
+- [射线投射传感器](./raycaster.mdx)：沿固定射线的距离，而非到最近表面的距离。
+- [传感器](./index.mdx)：测量值与真值读取、历史，以及用 `scene.read_sensors()` 批量读取。

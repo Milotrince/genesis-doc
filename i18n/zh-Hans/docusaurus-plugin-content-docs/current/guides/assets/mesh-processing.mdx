@@ -1,0 +1,111 @@
+---
+sidebar_position: 2
+source_hash: 3f7d47c991af
+---
+
+# 网格处理
+
+你加载的网格承担两项任务。**视觉网格**保留美术制作的每一个三角形，让实体（entity）看起来正确。**碰撞网格**供物理计算使用，而物理计算在简单、封闭、凸的几何上运行得最快也最稳定。来自扫描仪或美术工具的网格很少满足其中任何一点。因此，当网格成为刚体实体时，Genesis World 重建其碰撞几何体，视觉网格保持原样：
+
+<Diagram id="collision-mesh" />
+
+有两个示例以这种方式加载网格：[`examples/rigid/nonconvex_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/nonconvex_mesh.py) 把一个球投入凹形水槽，[`examples/rigid/convex_decomposition.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/convex_decomposition.py) 展示分解后的网格相互碰撞。
+
+## 查看求解器看到的几何 {/* #seeing-what-the-solver-sees */}
+
+通过 [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) 加载网格，并打开[调试视图](../viewer/visualization.mdx#debug-view)检查结果。调试视图用每个刚体实体的碰撞几何体代替其视觉网格进行绘制：
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(debug=True),  # draw collision geometry
+)
+tank = scene.add_entity(
+    gs.morphs.Mesh(
+        file="meshes/tank.obj",
+        scale=5.0,
+        fixed=True,
+        euler=(90, 0, 0),  # extrinsic x-y-z, degrees
+    ),
+)
+```
+
+这条流程只适用于刚体实体。可变形实体以不同方式使用其网格（见[用于可变形体仿真的网格](#meshes-for-deformable-simulation)）。
+
+## 凸化与凸分解 {/* #convexification-and-decomposition */}
+
+对于刚体实体，若你不设置 [`convexify`](api:genesis.options.morphs.Mesh.convexify)，它取 `True`，把每个碰撞网格替换为凸几何。默认的碰撞检测作用于凸形状。单个凸包适合盒子或马克杯，但会填满碗、水槽或带把手工具的凹腔。对于这类形状，Genesis World 用 [CoACD](https://github.com/SarahWeiii/CoACD) 把网格拆分为多个凸块，这些凸块合起来贴合凹形状。
+
+凸分解的开销远高于单个凸包，因此 Genesis World 只在凸包过于粗糙时才运行它。它计算凸包的体积误差 `|V_hull / V_mesh - 1|`，当误差超过阈值时进行分解：
+
+- **[`decompose_object_error_threshold`](api:genesis.options.morphs.Mesh.decompose_object_error_threshold)：** 普通刚性物体的阈值。
+- **[`decompose_robot_error_threshold`](api:genesis.options.morphs.Mesh.decompose_robot_error_threshold)：** 铰接机器人各连杆的阈值。它默认为 `float("inf")`，因此每个连杆得到一个凸包。
+
+把阈值设为 `0.0` 则总是分解，设为 `float("inf")` 则从不分解。
+
+```python
+gs.morphs.Mesh(
+    file="concave.obj",
+    convexify=True,
+    decompose_object_error_threshold=0.0,  # always decompose
+)
+```
+
+设置 `convexify=False` 则保留凹网格。此时它通过有符号距离场（SDF）进行碰撞，而 SDF 要求表面封闭，因此 Genesis World 先对开放或自相交的网格进行**水密化**：用一个封闭表面把它包裹起来。[`watertighten`](api:genesis.options.morphs.Mesh.watertighten) 设置包裹时简化的力度，取值从 0（网格保持原样）到 8，设为 `None` 则跳过包裹。
+
+### 调节 CoACD {/* #tuning-coacd */}
+
+运行凸分解时，[`gs.options.CoacdOptions`](api:genesis.options.misc.CoacdOptions) 在凸块的贴合度与数量之间权衡：
+
+```python
+gs.morphs.Mesh(
+    file="concave.obj",
+    coacd_options=gs.options.CoacdOptions(
+        threshold=0.05,  # concavity tolerance: lower fits tighter, with more hulls
+        max_convex_hull=-1,  # -1 for no cap on the number of hulls
+    ),
+)
+```
+
+当凸包漏掉了对接触有影响的凹陷时，降低 [`threshold`](api:genesis.options.misc.CoacdOptions.threshold)，当碰撞检测耗时过长时，用 [`max_convex_hull`](api:genesis.options.misc.CoacdOptions.max_convex_hull) 限制凸包数量。[`resolution`](api:genesis.options.misc.CoacdOptions.resolution) 设定分解对形状采样的精细程度，[`preprocess_mode`](api:genesis.options.misc.CoacdOptions.preprocess_mode) 设定是否先把输入修复为流形。
+
+[CoACD 文档](https://github.com/SarahWeiii/CoACD)介绍了其他选项。
+
+## 网格简化 {/* #decimation */}
+
+三角形很多的碰撞网格会拖慢碰撞检测，并降低数值稳定性。网格简化把它朝目标三角形数量简化：
+
+```python
+gs.morphs.Mesh(
+    file="high_poly.obj",
+    decimate=True,
+    decimate_face_num=500,  # target triangle count
+    decimate_aggressiveness=2,  # 0 is lossless, 8 reaches the target at any cost
+)
+```
+
+- **[`decimate`](api:genesis.options.morphs.Mesh.decimate)：** 当 `convexify` 为 `True` 时默认为 `True`，否则为 `False`，因为简化会去掉凹碰撞网格本来要保留的表面细节。对于面数超过 5000 且未简化的网格，Genesis World 会记录一条警告。
+- **[`decimate_face_num`](api:genesis.options.morphs.Mesh.decimate_face_num)：** 目标三角形数量。保持在 100 以上，因为更低的目标会丢失过多形状，低于该值时 Genesis World 会给出警告。
+- **[`decimate_aggressiveness`](api:genesis.options.morphs.Mesh.decimate_aggressiveness)：** 0 到 8 的整数。级别 0 无损，2 保留形状的所有特征，5 可能明显改变形状，8 无论保真度如何都要达到目标。
+
+## 用于可变形体仿真的网格 {/* #meshes-for-deformable-simulation */}
+
+可变形实体不走刚体流程。FEM 固体焊接其网格表面并用四面体填充内部，FEM 布料直接仿真表面三角形，PBD 实体则把表面重新划分为边长均匀的网格。Genesis World 在创建实体时完成这些处理：
+
+```python
+entity = scene.add_entity(
+    morph=gs.morphs.Mesh(file="meshes/duck.obj"),
+    material=gs.materials.FEM.Elastic(E=1e5, nu=0.4),  # E in Pa, nu dimensionless
+)
+```
+
+[可变形体与流体](../physics/deformables-and-fluids.mdx)介绍各种材料及其求解器。
+
+## 缓存 {/* #caching */}
+
+对网格进行凸分解或水密化可能需要数秒，因此 Genesis World 把每个结果缓存在 `~/.cache/genesis` 下（在 Linux 上设置了该变量时为 `$XDG_CACHE_HOME/genesis`），以输入几何和生成结果的选项为键。之后以相同输入加载时读取缓存，修改任一选项则会重新处理网格。设置 `GS_CACHE_FILE_PATH` 可把缓存移到其他位置。
+
+## 另请参阅 {/* #see-also */}
+
+- [加载资产](./loading-assets.mdx)：格式、位姿和文件路径。
+- [约定](../../concepts/conventions.mdx)：坐标系和 Y 轴朝上的网格。
+- [碰撞检测](../../concepts/physics/rigid-solver/collision-detection.mdx)：刚体求解器如何使用凸几何和 SDF 几何。

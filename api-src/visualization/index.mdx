@@ -1,0 +1,25 @@
+---
+sidebar_position: 3
+---
+
+# Visualization and rendering
+
+Genesis World turns a simulation into pixels through two independent paths: an interactive **viewer** window for watching a scene as it runs, and **cameras** that render frames and return them as tensors.
+
+## Components
+
+- **Visualizer:** the orchestrator behind `scene.visualizer`. It owns the viewer, the cameras, and the renderer backend, and it refreshes them at every step of the scene and after every change of state.
+- **Viewer:** the interactive window for real-time viewing, with mouse and keyboard camera controls. It always uses the rasterizer backend; configure its look through `gs.options.VisOptions` and its initial pose through `gs.options.ViewerOptions`.
+- **Cameras:** the `Camera` objects added with `scene.add_camera(...)`. They capture RGB, depth, segmentation, and surface-normal images from a chosen viewpoint. Rendering happens through the scene's renderer backend.
+- **Renderers:** the backend those cameras use to produce images. Choose one per scene with `gs.Scene(renderer=...)`; the choice does not affect the viewer.
+- **Lights:** the light sources that illuminate a rendered scene.
+
+For the interactive viewer see [Visualization](../../guides/viewer/visualization.mdx), and for camera rendering and choosing a backend see [Cameras](../../guides/rendering/cameras.mdx).
+
+## Reference
+
+## See also
+
+- [Visualization](../../guides/viewer/visualization.mdx): the interactive viewer and command-line tools.
+- [Cameras](../../guides/rendering/cameras.mdx): cameras, image types, video, and rendering backends.
+- [Camera sensor](../engine/sensors/camera.mdx): the camera sensor, read through the sensor interface.

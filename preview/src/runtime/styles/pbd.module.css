@@ -1,0 +1,9 @@
+.css { --preview-class: 1; }
+.stage { --preview-class: 1; }
+.edge { --preview-class: 1; }
+.edgeStretched { --preview-class: 1; }
+.particle { --preview-class: 1; }
+.pinned { --preview-class: 1; }
+.dragged { --preview-class: 1; }
+.buttons { --preview-class: 1; }
+.hint { --preview-class: 1; }

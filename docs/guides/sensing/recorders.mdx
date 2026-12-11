@@ -1,0 +1,131 @@
+---
+sidebar_position: 8
+---
+
+# Recording data
+
+A **recorder** samples data from the simulation on a schedule and writes it to a file or draws it in a live plot, so your step loop holds no logging code. You describe what to record and how before the build, then step the scene as usual.
+
+<Video src="/media/videos/imu.mp4" label="A Franka arm tracing a circle, beside live line plots of its IMU readings drawn by a recorder" />
+
+The complete script is [`examples/sensors/imu_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/imu_franka.py). It plots an IMU live, as in the video, and saves its readings to an `.npz` file:
+
+```python title="examples/sensors/imu_franka.py"
+scene.add_recorder(
+    data_func=lambda: imu.read()._asdict(),
+    rec_options=gs.recorders.NPZFile(filename="out/imu_data.npz"),
+)
+```
+
+This call captures the IMU readings at every step and writes them to `out/imu_data.npz` when the recording stops.
+
+## How recording works
+
+Each call to [`scene.add_recorder()`](api:gs.Scene.add_recorder) registers one recorder with the [`RecorderManager`](api:genesis.recorders.recorder_manager.RecorderManager) of the scene. A recorder pairs a **data function** with **recorder options** from `gs.recorders`. The data function is a callable without arguments that returns a scalar, an array, or a `dict` of them, and the options say what to do with that data. The manager then drives every recorder through the life of the scene:
+
+1. `scene.build()` builds and starts every recorder: files open and plot windows appear.
+2. Before each `scene.step()`, the manager calls the data function and hands the result to the recorder, at the rate the options set. A sample is therefore the state a step starts from, with the control inputs that step uses, whether a setter or a pre-step callback wrote them.
+3. `scene.stop_recording()`, or the destruction of the scene, records the state the run stopped at, whatever the rate, then every recorder flushes and closes. A reset of the whole scene also records the state it leaves behind.
+
+:::warning
+
+Add every recorder before `scene.build()`. `scene.add_recorder()`, `scene.start_recording()`, and `sensor.start_recording()` raise on a built scene, because recorders open their files and windows during the build.
+
+:::
+
+`NPZFile` and `CSVFile` write on a background thread, and `VideoFile` encodes on a thread of its own encoder, so they add little to the time of a step. The plotters and `TrajectoryFile` run on the thread that steps the scene.
+
+Two related tools record something else. A visualization camera records video with `camera.start_recording()` after the build, outside the recorder manager: see [Cameras](../rendering/cameras.mdx). [`scene.start_recording()`](api:gs.Scene.start_recording) records the whole state of the scene at every step to a trajectory file that replays it: see [Checkpoints and simulation state](../using-the-api/checkpoints.mdx).
+
+## Recording a sensor
+
+For a [sensor](./index.mdx), `sensor.start_recording()` is the shortest form: it uses the `read()` of the sensor as the data function, so you pass only the recorder options.
+
+```python
+imu = scene.add_sensor(gs.sensors.IMU(entity_idx=franka.idx))
+imu.start_recording(gs.recorders.NPZFile(filename="out/imu_data.npz"))
+```
+
+## Recording any data
+
+To record anything else, or to combine or transform sensor readings, pass your own data function to `scene.add_recorder()`, followed by the recorder options. A `dict` becomes one labeled subplot per key in a line plot. This excerpt from the example plots the measured and ground-truth IMU readings side by side:
+
+```python title="examples/sensors/imu_franka.py"
+xyz = ("x", "y", "z")
+labels = {"lin_acc": xyz, "true_lin_acc": xyz, "ang_vel": xyz, "true_ang_vel": xyz}
+
+def data_func():
+    data = imu.read()
+    true_data = imu.read_ground_truth()
+    return {
+        "lin_acc": data.lin_acc,
+        "true_lin_acc": true_data.lin_acc,
+        "ang_vel": data.ang_vel,
+        "true_ang_vel": true_data.ang_vel,
+    }
+
+# ...
+scene.add_recorder(
+    data_func,
+    gs.recorders.MPLLinePlot(labels=labels, title="IMU Ground Truth Data"),
+)
+```
+
+## Available recorders
+
+Pass any of these, from `gs.recorders`, as the recorder options. **File writers** save the data to disk:
+
+| Recorder | Writes | Notes |
+|---|---|---|
+| [`NPZFile`](api:genesis.options.recorders.NPZFile) | `.npz` | Keeps every sample in memory and writes once at the stop. Takes arrays and dicts of arrays. |
+| [`CSVFile`](api:genesis.options.recorders.CSVFile) | `.csv` | One row per sample. `header` names the columns, and `save_every_write=True` flushes after each row. |
+| [`VideoFile`](api:genesis.options.recorders.VideoFile) | `.mp4` | Encodes the frames as they arrive, with PyAV. Each sample is a `uint8` image of shape `(H, W)` or `(H, W, 3)`. |
+| [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile) | `.gstraj` | The state of the scene, one frame per step, for `gs.Scene.load_trajectory()` to seek and replay. Register it with `scene.start_recording()`, since the scene is the data source. |
+
+**Plotters** draw the data live, and save the animation when you set `save_to_filename`:
+
+| Recorder | Shows | Data |
+|---|---|---|
+| [`PyQtLinePlot`](api:genesis.options.recorders.PyQtLinePlot) | Live line plot, with PyQtGraph | scalars, tuples, or dicts of them |
+| [`MPLLinePlot`](api:genesis.options.recorders.MPLLinePlot) | Live line plot, with Matplotlib | scalars, tuples, or dicts of them |
+| [`MPLImagePlot`](api:genesis.options.recorders.MPLImagePlot) | Live image | `(H, W)`, or `(H, W, C)` with 1, 3, or 4 channels |
+| [`MPLVectorFieldPlot`](api:genesis.options.recorders.MPLVectorFieldPlot) | 3D vectors projected on a plane, colored by magnitude | `(N, 3)` at fixed `positions` |
+
+PyQtGraph and Matplotlib are optional dependencies. The example uses `PyQtLinePlot` when PyQtGraph is installed, falls back to `MPLLinePlot`, and skips the live plot when neither is installed. It decides with `IS_PYQTGRAPH_AVAILABLE` and `IS_MATPLOTLIB_AVAILABLE` from `genesis.recorders.plotters`.
+
+Other examples show more recorders: camera images and video in [`examples/manipulation/grasp_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_env.py), joint torques in [`examples/sensors/joint_torque_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/joint_torque_franka.py), and tactile vector fields in [`examples/sensors/tactile_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/tactile_franka.py).
+
+## Sampling rate and buffering
+
+Every recorder takes the same three timing options:
+
+- [`hz`](api:genesis.options.recorders.RecorderOptions.hz) is the sampling rate in samples per second. Without it, the recorder samples every step. Genesis World adjusts `hz` so that one sample spans a whole number of steps, and warns when it does.
+- [`buffer_size`](api:genesis.options.recorders.RecorderOptions.buffer_size) bounds the queue of a recorder that runs on a background thread, and 0 leaves it unbounded.
+- [`buffer_full_wait_time`](api:genesis.options.recorders.RecorderOptions.buffer_full_wait_time) is how long, in seconds, a full queue waits for room before it drops its oldest sample.
+
+```python
+scene.add_recorder(
+    data_func=lambda: franka.get_qpos(),
+    rec_options=gs.recorders.NPZFile(filename="qpos.npz", hz=50),
+)
+```
+
+## Errors and resets
+
+A failure inside a recorder, such as a write to a full disk, is raised on the thread that steps the scene. A recorder on that thread raises at once from `scene.step()`, and one on a background thread raises at a later step. The recorder that failed records nothing more, a reset of the scene restarts the others, and `scene.stop_recording()` still flushes what was written.
+
+After a reset of the scene, every recorder keeps writing to the same file.
+
+## Stopping the recording
+
+A recording still running when the program ends stops and flushes without recording a final sample, so a short script needs no teardown. Call [`scene.stop_recording()`](api:gs.Scene.stop_recording) to stop and flush every recorder earlier, for example to finish a file before the script goes on:
+
+```python
+scene.stop_recording()  # flushes the files and closes the plot windows
+```
+
+## See also
+
+- [Recording API reference](../../api/recording/index.mdx): the recorder manager, the recorders, and every recorder options class.
+- [Sensors](./index.mdx): the sensors you can record from.
+- [Camera sensors](./camera-sensors.mdx): RGB images, which pair with `VideoFile` and `MPLImagePlot`.

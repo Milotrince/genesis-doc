@@ -1,0 +1,24 @@
+---
+sidebar_position: 4
+---
+
+# PBDSolver
+
+The `PBDSolver` implements Position Based Dynamics for simulating cloth, soft bodies, and particle systems with fast, stable steps. The materials it supports are listed in [PBD](../material/pbd/index.mdx). For the algorithm, its constraint groups, and usage, see [Soft solvers](../../../concepts/physics/soft-solvers/index.mdx) and [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx).
+
+## Options
+
+<ApiObject target="genesis.options.solvers.PBDOptions" />
+
+<ApiObject target="genesis.options.solvers.PBDVisOptions" />
+
+`PBDVisOptions` extends [`ParticleVisOptions`](api:genesis.options.solvers.ParticleVisOptions), documented with the [SPH solver](./sph-solver.mdx).
+
+## PBDSolver
+
+<ApiObject target="genesis.engine.solvers.pbd_solver.PBDSolver" members undocMembers showInheritance />
+
+## See also
+
+- [PBD entities](../entity/pbd-entity/index.mdx): PBD entities.
+- [PBD](../material/pbd/index.mdx): PBD materials.

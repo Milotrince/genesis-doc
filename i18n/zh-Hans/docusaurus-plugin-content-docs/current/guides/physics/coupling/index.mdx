@@ -1,0 +1,74 @@
+---
+source_hash: 6fb1a51f4f1f
+---
+
+# 耦合
+
+每个求解器只推进自己的实体（entity），因此如果没有**耦合器**（coupler），刚性夹爪和有限元法（finite element method，FEM）块会彼此穿过。耦合器处理分属不同求解器的实体之间的接触，并交换使它们保持一致的动量。整个场景使用同一个耦合器，由 `coupler_options` 的类型选定：
+
+```python
+import genesis as gs
+
+scene = gs.Scene(
+    coupler_options=gs.options.SAPCouplerOptions(),  # omit for the default legacy coupler
+)
+```
+
+## 耦合器在何处运行 {/* #where-the-coupler-runs */}
+
+Genesis World 把每次 `scene.step()` 划分为若干子步，耦合器在每个子步中运行一次，位于每个求解器更新的前后两半之间：
+
+<Diagram id="coupler-substep" />
+
+每个求解器先独立推进自己的实体，耦合器随后在两个求解器的实体相接触处修正速度，每个求解器再从修正后的状态完成该子步。旧版耦合器把每次修正作为冲量同时施加到双方，因此推动流体的刚性连杆也会感受到流体的反推。
+
+## 选择耦合器 {/* #choosing-a-coupler */}
+
+Genesis World 有三种耦合器，均通过 [`BaseCouplerOptions`](api:genesis.options.solvers.BaseCouplerOptions) 的子类配置。未指定 [`coupler_options`](api:genesis.engine.scene.Scene) 构建的场景使用旧版耦合器。它是默认值，因为它覆盖的求解器组合最多，每步开销最低。
+
+| 耦合器 | 接触模型 | 适用场景 | 要求 |
+|---|---|---|---|
+| **旧版**（默认） | 针对每个刚体 geom 的有符号距离场施加速度冲量 | 刚体与物质点法（material point method，MPM）、光滑粒子流体动力学（smoothed particle hydrodynamics，SPH）、基于位置的动力学（position-based dynamics，PBD）或 FEM 的组合，以及所有粒子求解器之间的组合 | 无 |
+| **[SAP](./sap-coupler.mdx)** | Semi-Analytic Primal（SAP），来自 [Drake](https://drake.mit.edu/) 的凸接触求解 | 持续载荷下的刚体与 FEM 接触，例如抓取可变形体 | 隐式 FEM 求解器 |
+| **[IPC](./ipc-coupler.mdx)** | 增量势接触（incremental potential contact，IPC），基于障碍势（barrier） | 绝不能相互穿插的布料和大变形软体（soft body） | `pyuipc` 包 |
+
+<CouplingMatrix />
+
+SAP 和 IPC 替换的不只是跨求解器的接触。SAP 还在同一个求解中处理刚体求解器的刚体-刚体接触和等式约束。IPC 则把每个参与耦合的刚体作为仿射体（affine body）移入它自己的世界。SAP 和 IPC 都不耦合 MPM、SPH 或 PBD 实体，因此含有粒子的场景仍使用旧版耦合器。
+
+## 调节旧版耦合器 {/* #tuning-the-legacy-coupler */}
+
+旧版耦合器从每个刚体实体的 [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) 材料中读取三个系数：
+
+- [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness) 决定刚体表面对其附近粒子的作用能延伸多远，推力按 `exp(-distance / coup_softness)` 衰减。增大它，推力会从离表面更远处开始，并且更柔和。
+- [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction) 限制粒子沿表面的切向滑移。如果粒子应当附着在表面上而不是滑走，请增大它。
+- [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution) 让粒子从表面弹回。除非需要回弹，否则请保持为零，因为任何其他值都可能使耦合失稳，Genesis World 也会为此记录一条警告。
+
+刚体与 SPH 液体之间的接触不读取这三个系数中的任何一个，因为旧版耦合器把刚体表面建模为液体的边界。
+
+## 启用和禁用求解器组合 {/* #enabling-and-disabling-solver-pairs */}
+
+当两个求解器都持有实体，且 [`LegacyCouplerOptions`](api:genesis.options.solvers.LegacyCouplerOptions) 上该组合的标志已设置时，旧版耦合器会激活这一组合。每个标志默认为 `True`，因此只需列出要禁用的组合：
+
+```python
+scene = gs.Scene(
+    coupler_options=gs.options.LegacyCouplerOptions(
+        rigid_mpm=False,  # MPM particles pass through rigid bodies
+    ),
+)
+```
+
+这些标志是 `rigid_mpm`、`rigid_sph`、`rigid_pbd`、`rigid_fem`、`mpm_sph`、`mpm_pbd`、`fem_mpm` 和 `fem_sph`。禁用不需要的组合，让耦合器在每个子步省去它的接触计算。要让某个刚体实体不参与任何耦合，请在它的材料上传入 `needs_coup=False`。
+
+:::note
+
+FEM 与刚体、MPM 和 SPH 实体之间的耦合不传递梯度，因此只要其中之一处于激活状态，设置了 `requires_grad=True` 的场景在构建时就会报错。把 `rigid_fem`、`fem_mpm` 或 `fem_sph` 设为 `False`，即可在可微分场景中保留 FEM 实体。SAP 和 IPC 完全不传递梯度。
+
+:::
+
+## 另请参阅 {/* #see-also */}
+
+- [SAP 耦合器](./sap-coupler.mdx)和 [IPC 耦合器](./ipc-coupler.mdx)：两种专用耦合器的设置和参数。
+- [可变形体与流体](../deformables-and-fluids.mdx)：耦合器所连接的求解器。
+- [非刚体求解器](../../../concepts/physics/soft-solvers/index.mdx)：这些求解器所积分的模型。
+- [`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling)：每种跨求解器组合的可运行脚本。

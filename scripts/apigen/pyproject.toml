@@ -1,0 +1,15 @@
+[project]
+name = "apigen"
+version = "0.0.0"
+description = "Generate the API reference pages of the Genesis World docs from the genesis-world source."
+requires-python = ">=3.12"
+dependencies = [
+    "griffe>=2.4",
+    "griffe-pydantic>=1.3",
+    "markdown-it-py>=4.0",
+    "mdit-py-plugins>=0.5",
+    "pygments>=2.19",
+]
+
+[tool.uv]
+package = false

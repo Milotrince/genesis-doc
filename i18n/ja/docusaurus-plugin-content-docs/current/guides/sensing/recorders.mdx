@@ -1,0 +1,132 @@
+---
+sidebar_position: 8
+source_hash: a93d9e8ea8b7
+---
+
+# データの記録
+
+**レコーダー**は、決まったスケジュールでシミュレーションからデータをサンプリングし、ファイルに書き込むか、ライブプロットに描画します。そのため、ステップのループにログ用のコードは要りません。何をどう記録するかをビルドの前に記述し、あとは通常どおりシーンのステップを進めます。
+
+<Video src="/media/videos/imu.mp4" label="円を描く Franka アームと、その横でレコーダーが描画する IMU の読み取り値のライブ折れ線プロット" />
+
+完全なスクリプトは [`examples/sensors/imu_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/imu_franka.py) です。動画のように IMU をライブでプロットし、その読み取り値を `.npz` ファイルに保存します。
+
+```python title="examples/sensors/imu_franka.py"
+scene.add_recorder(
+    data_func=lambda: imu.read()._asdict(),
+    rec_options=gs.recorders.NPZFile(filename="out/imu_data.npz"),
+)
+```
+
+この呼び出しは、毎ステップ IMU の読み取り値を取得し、記録が停止したときに `out/imu_data.npz` に書き込みます。
+
+## 記録の仕組み {/* #how-recording-works */}
+
+[`scene.add_recorder()`](api:gs.Scene.add_recorder) を 1 回呼び出すたびに、シーンの [`RecorderManager`](api:genesis.recorders.recorder_manager.RecorderManager) にレコーダーが 1 つ登録されます。レコーダーは、**データ関数**と `gs.recorders` の**レコーダーオプション**を組み合わせたものです。データ関数は引数を取らず、スカラー、配列、またはそれらの `dict` を返す呼び出し可能オブジェクトです。オプションは、そのデータをどう扱うかを指定します。マネージャーは、シーンの生存期間を通じてすべてのレコーダーを駆動します。
+
+1. `scene.build()` はすべてのレコーダーをビルドして開始します。ファイルが開き、プロットのウィンドウが表示されます。
+2. 各 `scene.step()` の前に、マネージャーはオプションが設定するレートでデータ関数を呼び出し、その結果をレコーダーに渡します。したがって、サンプルはステップの開始時点の状態と、そのステップが使う制御入力です。制御入力をセッターが書いたか、ステップ前のコールバックが書いたかは問いません。
+3. `scene.stop_recording()` またはシーンの破棄は、レートにかかわらず実行が停止した時点の状態を記録し、その後すべてのレコーダーがフラッシュして閉じます。シーン全体のリセットも、リセット後の状態を記録します。
+
+:::warning
+
+すべてのレコーダーは `scene.build()` の前に追加してください。レコーダーはビルド中にファイルとウィンドウを開くため、ビルド済みのシーンでは `scene.add_recorder()`、`scene.start_recording()`、`sensor.start_recording()` が例外を送出します。
+
+:::
+
+`NPZFile` と `CSVFile` はバックグラウンドスレッドで書き込み、`VideoFile` はエンコーダー自身のスレッドでエンコードするため、ステップの時間をほとんど増やしません。プロッターと `TrajectoryFile` は、シーンのステップを進めるスレッドで動作します。
+
+別のものを記録する関連ツールが 2 つあります。可視化カメラは、ビルド後に `camera.start_recording()` で、レコーダーマネージャーとは別に動画を記録します。[カメラ](../rendering/cameras.mdx)を参照してください。[`scene.start_recording()`](api:gs.Scene.start_recording) は、シーンの全状態を毎ステップ記録し、それを再生できる軌跡ファイルに書き込みます。[チェックポイントとシミュレーション状態](../using-the-api/checkpoints.mdx)を参照してください。
+
+## センサーの記録 {/* #recording-a-sensor */}
+
+[センサー](./index.mdx)には、`sensor.start_recording()` が最も短い書き方です。センサーの `read()` をデータ関数として使うため、渡すのはレコーダーオプションだけです。
+
+```python
+imu = scene.add_sensor(gs.sensors.IMU(entity_idx=franka.idx))
+imu.start_recording(gs.recorders.NPZFile(filename="out/imu_data.npz"))
+```
+
+## 任意のデータの記録 {/* #recording-any-data */}
+
+それ以外のものを記録する場合や、センサーの読み取り値を組み合わせたり変換したりする場合は、独自のデータ関数と、それに続くレコーダーオプションを `scene.add_recorder()` に渡します。折れ線プロットでは、`dict` はキーごとにラベル付きのサブプロット 1 つになります。例からの次の抜粋は、IMU の測定値と真値（ground truth）を並べてプロットします。
+
+```python title="examples/sensors/imu_franka.py"
+xyz = ("x", "y", "z")
+labels = {"lin_acc": xyz, "true_lin_acc": xyz, "ang_vel": xyz, "true_ang_vel": xyz}
+
+def data_func():
+    data = imu.read()
+    true_data = imu.read_ground_truth()
+    return {
+        "lin_acc": data.lin_acc,
+        "true_lin_acc": true_data.lin_acc,
+        "ang_vel": data.ang_vel,
+        "true_ang_vel": true_data.ang_vel,
+    }
+
+# ...
+scene.add_recorder(
+    data_func,
+    gs.recorders.MPLLinePlot(labels=labels, title="IMU Ground Truth Data"),
+)
+```
+
+## 利用できるレコーダー {/* #available-recorders */}
+
+`gs.recorders` の次のいずれかを、レコーダーオプションとして渡します。**ファイルライター**は、データをディスクに保存します。
+
+| レコーダー | 書き込むもの | 備考 |
+|---|---|---|
+| [`NPZFile`](api:genesis.options.recorders.NPZFile) | `.npz` | すべてのサンプルをメモリに保持し、停止時に 1 回書き込みます。配列と配列の dict を受け付けます。 |
+| [`CSVFile`](api:genesis.options.recorders.CSVFile) | `.csv` | サンプルごとに 1 行。`header` は列の名前を指定し、`save_every_write=True` は各行の後にフラッシュします。 |
+| [`VideoFile`](api:genesis.options.recorders.VideoFile) | `.mp4` | フレームが届くたびに PyAV でエンコードします。各サンプルは形状 `(H, W)` または `(H, W, 3)` の `uint8` 画像です。 |
+| [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile) | `.gstraj` | シーンの状態をステップごとに 1 フレーム記録し、`gs.Scene.load_trajectory()` がそれをシークして再生します。データ源がシーンなので、`scene.start_recording()` で登録します。 |
+
+**プロッター**はデータをライブで描画し、`save_to_filename` を設定するとアニメーションを保存します。
+
+| レコーダー | 表示するもの | データ |
+|---|---|---|
+| [`PyQtLinePlot`](api:genesis.options.recorders.PyQtLinePlot) | PyQtGraph によるライブ折れ線プロット | スカラー、タプル、またはそれらの dict |
+| [`MPLLinePlot`](api:genesis.options.recorders.MPLLinePlot) | Matplotlib によるライブ折れ線プロット | スカラー、タプル、またはそれらの dict |
+| [`MPLImagePlot`](api:genesis.options.recorders.MPLImagePlot) | ライブ画像 | `(H, W)`、またはチャンネル数 1、3、4 の `(H, W, C)` |
+| [`MPLVectorFieldPlot`](api:genesis.options.recorders.MPLVectorFieldPlot) | 平面に投影し、大きさで色付けした 3D ベクトル | 固定の `positions` における `(N, 3)` |
+
+PyQtGraph と Matplotlib は任意の依存関係です。この例は、PyQtGraph がインストールされていれば `PyQtLinePlot` を使い、なければ `MPLLinePlot` に切り替え、どちらもなければライブプロットを省略します。この判定には、`genesis.recorders.plotters` の `IS_PYQTGRAPH_AVAILABLE` と `IS_MATPLOTLIB_AVAILABLE` を使います。
+
+他の例は、さらに別のレコーダーを示します。カメラの画像と動画は [`examples/manipulation/grasp_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_env.py)、ジョイントトルクは [`examples/sensors/joint_torque_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/joint_torque_franka.py)、触覚のベクトル場は [`examples/sensors/tactile_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/tactile_franka.py) にあります。
+
+## サンプリングレートとバッファリング {/* #sampling-rate-and-buffering */}
+
+すべてのレコーダーは、同じ 3 つのタイミングオプションを受け取ります。
+
+- [`hz`](api:genesis.options.recorders.RecorderOptions.hz) は、1 秒あたりのサンプル数で表したサンプリングレートです。指定しない場合、レコーダーは毎ステップサンプリングします。Genesis World は 1 サンプルが整数個のステップにわたるように `hz` を調整し、調整したときに警告を出します。
+- [`buffer_size`](api:genesis.options.recorders.RecorderOptions.buffer_size) は、バックグラウンドスレッドで動作するレコーダーのキューの上限です。0 では上限がありません。
+- [`buffer_full_wait_time`](api:genesis.options.recorders.RecorderOptions.buffer_full_wait_time) は、満杯のキューが空きを待つ秒数です。この時間を過ぎると、キューは最も古いサンプルを破棄します。
+
+```python
+scene.add_recorder(
+    data_func=lambda: franka.get_qpos(),
+    rec_options=gs.recorders.NPZFile(filename="qpos.npz", hz=50),
+)
+```
+
+## エラーとリセット {/* #errors-and-resets */}
+
+満杯のディスクへの書き込みのような、レコーダー内部での失敗は、シーンのステップを進めるスレッドで送出されます。そのスレッドで動作するレコーダーは `scene.step()` からすぐに送出し、バックグラウンドスレッドのレコーダーは後のステップで送出します。失敗したレコーダーはそれ以上何も記録せず、シーンのリセットは他のレコーダーを再開します。`scene.stop_recording()` は、それまでに書き込んだものを引き続きフラッシュします。
+
+シーンのリセット後も、すべてのレコーダーは同じファイルへの書き込みを続けます。
+
+## 記録の停止 {/* #stopping-the-recording */}
+
+プログラムの終了時にまだ実行中の記録は、最後のサンプルを記録せずに停止してフラッシュするため、短いスクリプトに後始末は要りません。すべてのレコーダーをそれより早く停止してフラッシュするには、[`scene.stop_recording()`](api:gs.Scene.stop_recording) を呼び出します。たとえば、スクリプトを続ける前にファイルを書き終える場合です。
+
+```python
+scene.stop_recording()  # flushes the files and closes the plot windows
+```
+
+## 関連項目 {/* #see-also */}
+
+- [記録 API リファレンス](../../api/recording/index.mdx): レコーダーマネージャー、レコーダー、すべてのレコーダーオプションクラス。
+- [センサー](./index.mdx): 記録元にできるセンサー。
+- [カメラセンサー](./camera-sensors.mdx): `VideoFile` や `MPLImagePlot` と組み合わせる RGB 画像。

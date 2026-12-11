@@ -1,0 +1,144 @@
+---
+sidebar_position: 3
+source_hash: 80f4de933a15
+---
+
+# 路径规划
+
+[`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) 在机器人的关节空间中寻找一条从当前构型到目标构型的无碰撞路径。它是一个运动学规划器：它检查哪些关节构型会与场景发生碰撞，而不考虑力和动力学。
+
+<Diagram id="path-plan" />
+
+## 最小示例 {/* #minimal-example */}
+
+为目标位姿求解逆运动学（inverse kinematics），规划到达该构型的路径，然后驱动机器人沿路径运动：
+
+```python
+end_effector = franka.get_link("hand")
+
+qpos_goal = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),  # m, world frame
+    quat=np.array([0, 1, 0, 0]),  # (w, x, y, z), the gripper points down
+)
+
+path = franka.plan_path(
+    qpos_goal=qpos_goal,
+    num_waypoints=200,  # 200 steps at dt = 0.01 s: 2 s of motion
+)
+
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+
+# Let the PD controller reach the last waypoint
+for i in range(100):
+    scene.step()
+```
+
+每一步发送一个路径点时，这些路径点构成时长为 `num_waypoints * dt` 秒的运动。每个路径点都是一个完整的构型，因此在没有并行环境的场景中，`path` 的形状为 `(num_waypoints, n_qs)`。位置控制器总是滞后于目标，所以循环在最后一个路径点之后多步进一段时间，再开始下一阶段。
+
+要在执行路径之前检查它，可以在查看器中绘制它：
+
+```python
+path_debug = scene.draw_debug_path(path, franka)
+# ... execute the path ...
+scene.clear_debug_object(path_debug)
+```
+
+## 在构型空间中规划 {/* #planning-in-configuration-space */}
+
+规划器在**构型空间**（configuration space）中工作，其中的一个点是一个完整的关节构型 `qpos`，而不是世界中的一个位姿。它搜索一个从起点到目标的构型序列，其中没有任何构型使机器人发生碰撞。由此得出两点：
+
+- **先做逆运动学。** 任务通常给出末端执行器在世界中的位姿，而规划器接受的是关节构型，因此把[逆运动学](./ik-and-motion-planning.mdx#solving-inverse-kinematics)的输出作为 `qpos_goal` 传入。
+- **规划本身不移动任何东西。** `plan_path()` 返回路径点，只有当你把它们发送给控制器并步进场景时，机器人才会运动。
+
+`plan_path()` 的两种规划器都是基于采样的随机算法。只要节点和时间足够，存在路径时它们总能找到。但同一问题的两次运行可能返回不同的路径，困难的问题也可能在节点、时间和重试次数的预算内失败。
+
+## 规划器与选项 {/* #planners-and-options */}
+
+[`planner`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) 从两种规划器中选择一种：
+
+| 规划器 | 搜索方式 |
+|---|---|
+| `"RRTConnect"` | 从起点和目标各生长一棵树，并将二者连接。通常更快找到路径。 |
+| `"RRT"` | 从起点生长一棵树，朝目标延伸。 |
+
+其他选项控制搜索过程和输出：
+
+| 选项 | 含义 |
+|---|---|
+| `qpos_start` | 起始构型。为 `None` 时从机器人的当前构型开始。 |
+| `resolution` | 关节空间中相邻两个被检查构型之间的步长，对转动关节而言单位为弧度。步长越小，能发现越薄的障碍物，但检查次数也越多。 |
+| `max_nodes` | 一次尝试中树的最大规模。 |
+| `timeout` | 一次尝试的真实时间预算，单位为秒，在迭代之间检查。 |
+| `max_retry` | 一次尝试失败后，为失败的环境额外尝试的次数。 |
+| `smooth_path` | 在重采样之前缩短找到的路径。 |
+| `num_waypoints` | 返回路径中的路径点数量。 |
+| `ignore_collision` | 跳过碰撞检查，包括树生长过程中和重采样后的路径上。 |
+
+各选项的默认值见 [`plan_path()` 参考文档](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path)。
+
+:::warning
+
+当一条路径看似有效却穿过了障碍物时，减小 `resolution`。规划器沿每段路径每隔 `resolution` 检查一个构型，因此在关节空间中比这个步长更薄的障碍物可能落在两次检查之间。
+
+:::
+
+## 持物时的规划 {/* #planning-while-carrying-an-object */}
+
+机器人一旦抓住物体，物体就会随手部扫过空间，因此规划器也必须检查它的碰撞。指定持物的连杆，并传入该物体：
+
+```python
+path = franka.plan_path(
+    qpos_goal=place_qpos,
+    ee_link_name="hand",
+    with_entity=cube,
+)
+```
+
+规划器在搜索过程中让物体随该连杆刚性运动，不会向仿真添加任何约束。该物体必须是只有一个连杆的实体（entity）。若要在仿真本身中把连杆焊接在一起，参见[动态等式约束](../physics/equality-constraints.mdx)。
+
+## 检查规划是否成功 {/* #checking-whether-planning-succeeded */}
+
+传入 `return_valid_mask=True` 还会返回规划是否成功。在没有并行环境的场景中，该标志是单个布尔值：
+
+```python
+path, is_valid = franka.plan_path(qpos_goal=qpos_goal, return_valid_mask=True)
+if not is_valid:
+    print("no collision-free path found within the budget")
+```
+
+在发送路径点之前检查该标志。失败的规划仍然返回一个具有路径形状的张量，但该张量不是可用的路径。当所有环境都失败时，该张量全为零。
+
+## 跨并行环境的规划 {/* #planning-across-parallel-environments */}
+
+在[批量场景](../get-started/parallel-simulation.mdx)中，`plan_path()` 一次为所有环境规划。路径会在路径点轴与关节轴之间多出一个环境轴：
+
+```python
+scene.build(n_envs=16)
+
+path = franka.plan_path(qpos_goal=qpos_goal)
+path.shape  # (num_waypoints, 16, n_qs)
+```
+
+传入 `envs_idx` 可以只为部分环境规划，此时环境轴上每个索引对应一项。随机规划器可能在一些环境中成功、在另一些环境中失败，因此将 `envs_idx` 与 `return_valid_mask` 结合使用，查看哪些环境成功了：
+
+```python
+path, valid = franka.plan_path(
+    qpos_goal=qpos_goal,
+    envs_idx=[0, 5, 10],
+    return_valid_mask=True,
+)  # path: (num_waypoints, 3, n_qs), valid: (3,)
+```
+
+## 局限 {/* #limitations */}
+
+- **自由关节与球关节：** 对于带有自由关节或球关节的实体，规划器会抛出异常，因此它无法为以自由关节建模的移动底盘做规划。
+- **不检查碰撞的规划：** `ignore_collision=True` 仍然会生长一棵随机树，因此得到的路径在关节空间中并不是直线。只有在确知空间中没有障碍时才使用它。
+
+## 另请参阅 {/* #see-also */}
+
+- [逆运动学与运动规划（motion planning）](./ik-and-motion-planning.mdx)：在一个抓取放置任务中结合逆运动学、规划和夹爪控制，见 [`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py)。
+- [高级与并行 IK](./advanced-ik.mdx)：为多个连杆或一次为所有环境求解目标构型。
+- [控制你的机器人](../get-started/control-your-robot.mdx)：执行路径点的控制器。

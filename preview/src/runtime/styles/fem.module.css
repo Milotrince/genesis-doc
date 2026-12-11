@@ -1,0 +1,13 @@
+.css { --preview-class: 1; }
+.canvas { --preview-class: 1; }
+.tri { --preview-class: 1; }
+.rest { --preview-class: 1; }
+.hatch { --preview-class: 1; }
+.arrow { --preview-class: 1; }
+.arrowHead { --preview-class: 1; }
+.buttons { --preview-class: 1; }
+.legend { --preview-class: 1; }
+.swatch { --preview-class: 1; }
+.swatchGrow { --preview-class: 1; }
+.swatchShrink { --preview-class: 1; }
+.swatchRest { --preview-class: 1; }

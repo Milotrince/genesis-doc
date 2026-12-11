@@ -1,0 +1,20 @@
+---
+sidebar_position: 0
+sidebar_label: Vue d'ensemble
+pagination_label: "Physique"
+source_hash: 4fdebbd50eb3
+---
+
+# Physique
+
+Ces pages décrivent les modèles sous l'API et les options qui les sélectionnent. Lisez-les quand un résultat vous surprend, ou quand vous réglez un problème difficile de contact ou de couplage.
+
+:::tip[Apprendre la théorie]
+Pour les démonstrations, [Physics-Based Simulation](https://phys-sim-book.github.io/) (Li, Jiang, et al.) est un livre gratuit en ligne sur la théorie et les algorithmes.
+:::
+
+<Diagram id="physics-substep" />
+
+Un `scene.step()` exécute `substeps` sous-pas. Dans chacun d'eux, chaque solveur actif fait avancer ses entités (entities) de `dt / substeps`, et le coupleur (coupler) échange des forces entre les entités de solveurs différents là où elles se touchent. Le matériau d'une entité décide quel solveur la prend en charge.
+
+[Couplage](../../guides/physics/coupling/index.mdx) explique comment choisir un coupleur, et [Simulation différentiable](../differentiable-simulation.mdx) (differentiable simulation) comment les gradients remontent à travers un pas.

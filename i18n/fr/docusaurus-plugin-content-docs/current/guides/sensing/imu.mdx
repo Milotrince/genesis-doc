@@ -1,0 +1,100 @@
+---
+sidebar_position: 1
+source_hash: f95689130ad7
+---
+
+# IMU
+
+Une **centrale inertielle (IMU)** rapporte le mouvement d'un segment d'une entité (entity) rigide comme le ferait un capteur embarqué : l'accélération linéaire mesurée par un accéléromètre, la vitesse angulaire mesurée par un gyroscope et le champ magnétique local mesuré par un magnétomètre. Utilisez-la pour alimenter des estimateurs d'état, pour entraîner des politiques sur une proprioception réaliste ou pour enregistrer la dynamique d'un segment.
+
+<Video src="/media/videos/imu.mp4" label="Un bras Franka qui trace un cercle avec une IMU sur sa main, à côté de tracés en direct des lectures de l'accéléromètre, vérité terrain (ground truth) et mesurées" />
+
+Le script complet est [`examples/sensors/imu_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/imu_franka.py). Il déplace une main Franka en cercle et trace en direct les lectures de son IMU.
+
+## Exemple minimal {/* #minimal-example */}
+
+Attachez l'IMU à un segment avec [`gs.sensors.IMU`](api:genesis.options.sensors.options.IMU), en désignant l'entité par son `idx` et le segment par son `idx_local` :
+
+```python
+end_effector = franka.get_link("hand")
+
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+    )
+)
+
+scene.build()
+
+for _ in range(1000):
+    scene.step()
+    data = imu.read()
+    acc = data.lin_acc  # m/s^2, shape ([n_envs,] 3)
+```
+
+`read()` renvoie un tuple nommé [`IMUReturnType`](api:genesis.engine.sensors.imu.IMUReturnType) avec les champs `lin_acc` (m/s²), `ang_vel` (rad/s) et `mag`. Chaque champ a la forme `([n_envs,] 3)` et s'exprime dans le repère du capteur.
+
+## Ce que mesure l'IMU {/* #what-the-imu-measures */}
+
+Le repère du capteur est le repère de son segment, déplacé de `pos_offset` et tourné de `euler_offset`, si bien que les trois lectures tournent avec le segment.
+
+L'accéléromètre rapporte la **force spécifique** : l'accélération du capteur moins la gravité. Une IMU au repos lit donc environ `(0, 0, 9.81)` m/s² le long de son axe vertical local, comme un vrai accéléromètre.
+
+Quand `pos_offset` éloigne le capteur de l'origine du segment, Genesis World ajoute les termes tangentiel et centripète `α × r` et `ω × (ω × r)`, si bien qu'un segment en rotation lit l'accélération que ressentirait une IMU placée à ce décalage.
+
+Le magnétomètre lit un champ uniforme, [`magnetic_field`](api:genesis.options.sensors.options.IMU.magnetic_field), donné dans le repère du monde, et le rapporte dans le repère du capteur. Réglez-le sur le champ du site que vous modélisez quand une estimation de cap en dépend.
+
+## Monter le capteur {/* #mounting-the-sensor */}
+
+`pos_offset` et `euler_offset` placent le capteur par rapport au repère de son segment. Avec `draw_debug=True`, la visionneuse dessine trois flèches au niveau du capteur : rouge pour l'accélération, verte pour la vitesse angulaire et bleue pour le champ magnétique.
+
+```python
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+        pos_offset=(0.0, 0.0, 0.15),  # meters, in the link frame
+        euler_offset=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        draw_debug=True,
+    )
+)
+```
+
+## Modéliser les imperfections du capteur {/* #modeling-sensor-imperfections */}
+
+L'IMU reste idéale tant que vous ne lui donnez pas d'imperfections. Chacun de ses trois canaux prend son propre jeu de paramètres par axe, nommés avec le préfixe `acc_`, `gyro_` ou `mag_`, que vous relevez dans la fiche technique de l'IMU que vous modélisez :
+
+- [`acc_noise`](api:genesis.options.sensors.options.IMU.acc_noise), `gyro_noise`, `mag_noise` : le bruit blanc de chaque lecture.
+- [`acc_bias`](api:genesis.options.sensors.options.IMU.acc_bias), `gyro_bias`, `mag_bias` : un décalage constant, comme en présente un capteur avant étalonnage.
+- [`acc_random_walk`](api:genesis.options.sensors.options.IMU.acc_random_walk), `gyro_random_walk`, `mag_random_walk` : une dérive qui s'accumule au fil des pas, qu'un estimateur doit suivre.
+- [`acc_resolution`](api:genesis.options.sensors.options.IMU.acc_resolution), `gyro_resolution`, `mag_resolution` : la quantification d'une sortie numérique.
+- [`acc_cross_axis_coupling`](api:genesis.options.sensors.options.IMU.acc_cross_axis_coupling), `gyro_cross_axis_coupling`, `mag_cross_axis_coupling` : le désalignement entre les axes.
+
+Le [`delay`](api:genesis.options.sensors.options.IMU.delay) et le [`jitter`](api:genesis.options.sensors.options.IMU.jitter) de lecture s'appliquent aux trois canaux. Cet extrait de l'exemple définit le bruit, la dérive et le désalignement à partir d'une spécification de type fiche technique :
+
+```python title="examples/sensors/imu_franka.py"
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+        pos_offset=(0.0, 0.0, 0.15),
+        acc_cross_axis_coupling=(0.0, 0.01, 0.02),
+        gyro_cross_axis_coupling=(0.03, 0.04, 0.05),
+        acc_noise=(0.01, 0.01, 0.01),
+        gyro_noise=(0.01, 0.01, 0.01),
+        acc_random_walk=(0.001, 0.001, 0.001),
+        gyro_random_walk=(0.001, 0.001, 0.001),
+        delay=0.01,
+        jitter=0.01,
+        draw_debug=True,
+    )
+)
+```
+
+`read()` renvoie les lectures avec ces imperfections, et `read_ground_truth()` les renvoie sans, avec la même forme. Les deux acceptent un `envs_idx` facultatif pour sélectionner des environnements. La [référence de l'IMU](../../api/engine/sensors/imu.mdx) liste tous les paramètres.
+
+## Voir aussi {/* #see-also */}
+
+- [Enregistrer des données](./recorders.mdx) : enregistrer les lectures de l'IMU dans un fichier ou les tracer en direct, comme le fait l'exemple.
+- [Capteurs](./index.mdx) : historique, lectures en lot avec `scene.read_sensors()`, et combinaison du retard et du bruit.

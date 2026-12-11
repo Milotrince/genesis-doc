@@ -1,0 +1,92 @@
+---
+sidebar_position: 3
+---
+
+# Differentiable simulation
+
+In differentiable mode, every step, setter call, and getter call of a Genesis World scene is a node of the PyTorch autograd graph, so `loss.backward()` propagates a loss computed from the simulation back to the inputs that produced it. Use it to optimize control signals, fit physical parameters, or train a policy through the dynamics.
+
+<Diagram id="autodiff-graph" />
+
+## Minimal example
+
+Enable differentiable mode with `requires_grad=True` on [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions), run the simulation forward from an input that requires gradients, then call `backward()` on a loss. Here the loss measures how far a falling box lands from a target, and the gradient tells how to change its initial velocity to land closer:
+
+```python
+import torch
+
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,  # seconds
+        requires_grad=True,
+    ),
+)
+box = scene.add_entity(gs.morphs.Box(pos=(0.0, 0.0, 1.0), size=(0.1, 0.1, 0.1)))
+scene.build()
+
+vel = torch.zeros(box.n_dofs, dtype=gs.tc_float, device=gs.device, requires_grad=True)
+box.set_dofs_velocity(vel)
+for _ in range(100):
+    scene.step()
+
+target = torch.tensor([0.5, 0.0, 1.0], dtype=gs.tc_float, device=gs.device)
+loss = ((box.get_pos() - target) ** 2).sum()
+loss.backward()  # propagates through every step back to vel
+print(vel.grad)
+```
+
+## How gradients flow
+
+- **One flag on the scene.** [`requires_grad=True`](api:gs.options.SimOptions.requires_grad) on `SimOptions` makes each step save the state it starts from, so that its backward pass replays the step from there and reverses the kernels it ran. Leave it off in a scene that needs no gradients (see [Limitations](#limitations)).
+- **Queried states carry gradients.** The entity getters (`get_pos()`, `get_qpos()`, `get_dofs_position()`, `get_dofs_velocity()`, `get_links_pos()`, `get_dofs_control_force()`, `get_dofs_force()`, `get_particles_pos()`, and the others) return plain `torch.Tensor`s that track gradients. A query inside `torch.no_grad()`, for logging for example, returns values without them. [`scene.get_state()`](api:genesis.engine.scene.Scene.get_state) returns a copy outside the graph, for restoring the scene rather than for a loss.
+- **Inputs are any torch tensors.** Control forces, PD targets (`control_dofs_position`, `control_dofs_velocity`, `control_dofs_position_velocity`), and the positions and velocities passed to setters can be leaf tensors created with `requires_grad=True`, or the output of a torch computation such as a policy network.
+- **Both autograd entry points work.** `loss.backward()` and `torch.autograd.grad(loss, params)` differentiate through the physics, down to whatever produced each input, in a single pass.
+
+The rollout behaves like a tensor that the simulator modifies in place. Pass `retain_graph=True` to run backward through the same rollout more than once. Each of the following makes a later backward pass through the rollout raise an error, so call backward before it: `scene.reset()`, a change to the model (such as `set_dofs_kv`), or a setter call inside `torch.no_grad()`. Then reset the scene before the next forward pass, typically once per optimization step.
+
+[`scene.backward(loss)`](api:genesis.engine.scene.Scene.backward) runs the backward pass and then restores the physics state the scene stood in before it, so the rollout can continue from there. A gradient that is not finite raises an error during the backward pass, naming the step where it appeared.
+
+## Training a policy through the dynamics
+
+An input may depend on states queried earlier in the same rollout, which closes the loop between a policy and the simulation. The gradient reaches the policy parameters through every step, and an action penalty can share the loss with the states without `retain_graph=True`. Here `robot` is a rigid entity, and the scene was built with `scene.build(n_envs=16)`, so the actions have one row per environment:
+
+```python
+n_qs, n_dofs = robot.n_qs, robot.n_dofs
+policy = torch.nn.Linear(n_qs + n_dofs, n_dofs).to(device=gs.device, dtype=gs.tc_float)
+optimizer = torch.optim.Adam(policy.parameters(), lr=1e-3)
+target_qpos = robot.get_qpos().detach() + 0.1
+
+for _ in range(100):  # optimization iterations
+    scene.reset()
+    loss = 0.0
+    for _ in range(50):  # horizon
+        force = policy(torch.cat((robot.get_qpos(), robot.get_dofs_velocity()), dim=-1))
+        robot.control_dofs_force(force)
+        scene.step()
+        loss = loss + 1e-4 * (force**2).sum()
+    loss = loss + ((robot.get_qpos() - target_qpos) ** 2).sum()
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+An input given after the last state the loss reads cannot affect the loss, so its gradient stays `None`, as for any tensor that does not contribute to a PyTorch loss. Call `detach()` on a queried state to stop gradients from flowing back through it.
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py) optimizes the per-step velocity of a rigid stick that pushes two MPM objects, with a loss on their particle positions.
+
+## Limitations
+
+- **Supported solvers.** The rigid and kinematic solvers, the MPM solver without CPIC, and the FEM solver, explicit or implicit, support gradients. The PBD and SPH solvers do not. `scene.build()` raises an error naming each unsupported component.
+- **Supported couplers.** The legacy coupler, which a scene uses unless you pass [`coupler_options`](api:gs.options.SceneOptions.coupler), carries gradients, except for the coupling of FEM entities with rigid, MPM, or SPH entities. The SAP and IPC couplers carry none. See [Coupling](../guides/physics/coupling/index.mdx).
+- **Rigid solver options.** With `requires_grad=True`, the elliptic friction cone, `box_box_detection=True`, noslip, torsional and rolling friction, screw constraints, and integrators other than `approximate_implicitfast` raise an error. Hibernation has no effect. When gradients are required, [`use_gjk_collision`](api:gs.options.RigidOptions.use_gjk_collision) resolves to GJK collision detection (see [Collision detection](./physics/rigid-solver/collision-detection.mdx) and [Constraint model](./physics/rigid-solver/constraints.mdx)).
+- **Memory grows with the horizon.** Each step saves the state it starts from, so a rollout of `n` steps holds `n` saved states until its backward pass.
+- **Long horizons.** Gradients backpropagated through many steps can vanish or explode, as through any long recurrent computation.
+
+## See also
+
+- [Checkpoints and simulation state](../guides/using-the-api/checkpoints.mdx): resetting the scene between optimization passes.
+- [Coupling](../guides/physics/coupling/index.mdx): which coupler to use with gradients.

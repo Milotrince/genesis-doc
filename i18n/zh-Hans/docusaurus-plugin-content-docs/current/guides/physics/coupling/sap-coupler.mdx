@@ -1,0 +1,109 @@
+---
+sidebar_position: 1
+source_hash: 8a580287e8ae
+---
+
+# SAP 耦合器
+
+Semi-Analytic Primal（SAP）耦合器（coupler）使用 [Drake](https://drake.mit.edu/) 的凸接触求解器（[论文](https://arxiv.org/abs/2110.10107)）处理刚体与有限元法（finite element method，FEM）软体（soft body）之间的接触。当刚体机器人抓取、按压或抬起一个中等可变形的体积物体，且接触力必须在持续载荷下保持稳定时，请使用它。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu, precision="64")  # SAP also runs in 32-bit
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=1 / 60, substeps=2),
+    fem_options=gs.options.FEMOptions(use_implicit_solver=True),  # SAP requires the implicit FEM solver
+    coupler_options=gs.options.SAPCouplerOptions(),
+)
+```
+
+把 [`SAPCouplerOptions`](api:genesis.options.solvers.SAPCouplerOptions) 作为 `coupler_options` 传入以选择该耦合器，并在 [`FEMOptions`](api:genesis.options.solvers.FEMOptions) 上设置 `use_implicit_solver=True`：否则构建时会报错。完整脚本是 [`examples/sap_coupling/fem_sphere_and_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/fem_sphere_and_cube.py)，它让一个 FEM 立方体落到一个静置在地面上的 FEM 球体上：
+
+```python title="examples/sap_coupling/fem_sphere_and_cube.py"
+scene.add_entity(
+    gs.morphs.Plane(),
+)
+sphere = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.0, 0.0, 0.1),
+        radius=0.1,
+    ),
+    material=gs.materials.FEM.Elastic(
+        E=1e5,
+        nu=0.4,
+        model="linear_corotated",
+    ),
+)
+```
+
+## SAP 求解什么 {/* #what-sap-solves */}
+
+SAP 接管刚体求解器和 FEM 求解器的所有接触和约束，并在每个子步中把它们作为一个凸问题一起求解一次。
+
+使用 SAP 时，刚体求解器跳过自己的约束求解，因此场景中的刚体-刚体接触和[等式约束](../equality-constraints.mdx)也交由 SAP 处理。SAP 只耦合刚体求解器和 FEM 求解器，因此物质点法（material point method，MPM）、光滑粒子流体动力学（smoothed particle hydrodynamics，SPH）和基于位置的动力学（position-based dynamics，PBD）实体（entity）与它们之间没有接触。使用 SAP 时无法进行可微分仿真（differentiable simulation），设置了 `requires_grad=True` 的场景在构建时会报错。这两种情况请使用[旧版耦合器](./index.mdx)，布料和大变形请使用 [IPC 耦合器](./ipc-coupler.mdx)。
+
+SAP 把接触建模为柔性接触：接触压力随重叠深度增大。为了计算它，Genesis World 在构建时把每个可能与其他刚体 geom 接触的刚体 geom 剖分为四面体。`hydroelastic_stiffness` 和 `sap_beta` 设置这些接触的刚度。
+
+## 地面与摩擦 {/* #floor-and-friction */}
+
+地面是场景中用 `gs.morphs.Plane()` 添加的刚体地平面。SAP 支持单个朝上的固定平面，遇到地形、第二个平面，或倾斜、可移动的平面时会在构建时报错。没有地平面的场景不存在地面接触。
+
+每种接触都从两侧的材料中读取摩擦系数：
+
+| 接触 | 系数 |
+|---|---|
+| FEM - 地面 | FEM 材料的 `friction_mu` |
+| FEM - FEM | 两个 `friction_mu` 的几何平均 |
+| 刚体 - 地面 | 刚体材料的 `coup_friction` |
+| 刚体 - FEM | `coup_friction` 与 `friction_mu` 的几何平均 |
+| 刚体 - 刚体 | 两个 `friction` 的几何平均 |
+
+## 精度与收敛 {/* #precision-and-convergence */}
+
+SAP 在两种精度下都能运行。每个子步运行若干次牛顿迭代。每次迭代用预条件共轭梯度法（PCG）求解，并用线搜索细化。每个循环一旦收敛就停止，因此下面的迭代次数是上限，而非固定开销。容差 [`sap_convergence_rtol`](api:genesis.options.solvers.SAPCouplerOptions.sap_convergence_rtol) 的默认值取决于精度。使用默认值的单精度运行最快，而双精度求解接触更精确，代价是更多的牛顿迭代。
+
+当静止接触打滑或抓取发生漂移时，请降低 `sap_convergence_rtol`。求解的其他选项作用如下：
+
+- [`sap_beta`](api:genesis.options.solvers.SAPCouplerOptions.sap_beta) 设置刚体接触的刚度。当物体相互陷入或在推力下晃动时请减小它，当求解需要过多迭代时请增大它。
+- [`enable_lagged_friction`](api:genesis.options.solvers.SAPCouplerOptions.enable_lagged_friction) 让滑动的物体保持在其滑动的表面上，并让受载的静摩擦接触缓慢蠕动。当被握住的物体发生蠕动时，请减小 [`stiction_tolerance`](api:genesis.options.solvers.SAPCouplerOptions.stiction_tolerance)，代价是更多的牛顿迭代。
+- [`sap_convergence_atol`](api:genesis.options.solvers.SAPCouplerOptions.sap_convergence_atol) 在相对容差之上叠加一个绝对容差，让缓慢运动的场景更早结束求解，代价是静止附近的精度。
+- [`n_sap_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_sap_iterations)、[`n_pcg_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_pcg_iterations) 和 [`n_linesearch_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_linesearch_iterations) 是这三个循环的上限。只有为了限制每个子步的开销才降低上限，因为提前停止的求解无法满足接触。
+
+[`SAPCouplerOptions`](api:genesis.options.solvers.SAPCouplerOptions) 记录了其余选项，包括 `pcg_threshold`、线搜索容差、`sap_taud` 和 `sap_sigma`。
+
+## 接触容量与自碰撞 {/* #contact-capacity-and-self-collision */}
+
+SAP 预先分配其接触缓冲区。[`max_collision_pairs`](api:genesis.options.solvers.SAPCouplerOptions.max_collision_pairs) 和 [`max_contacts`](api:genesis.options.solvers.SAPCouplerOptions.max_contacts) 限制每个环境中每种接触的碰撞对数和接触点数。运行时超出任一上限，仿真都会停止，并报错指出相应选项。对于大的或网格精细的接触区域，请提高该值，内存开销与该值和环境数量成正比。
+
+[`enable_fem_self_collision`](api:genesis.options.solvers.SAPCouplerOptions.enable_fem_self_collision) 让同一个 FEM 实体中相距较远的部分发生碰撞，例如一个长物体折叠到自身上，而不同的 FEM 实体之间总会碰撞。如果没有 FEM 实体会折叠到自身上，请禁用它以省去这部分接触搜索。启用 [`enable_fem_neutral_collision`](api:genesis.options.solvers.SAPCouplerOptions.enable_fem_neutral_collision) 还会让静止形状中相邻的部分发生碰撞，适用于表面会被压到一起的薄物体。它会使精细网格的碰撞对数成倍增加，因此通常需要大得多的 `max_collision_pairs`。
+
+## 抓取可变形物体 {/* #grasping-a-deformable-object */}
+
+[`examples/sap_coupling/franka_grasp_fem_sphere.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/franka_grasp_fem_sphere.py) 让 Franka 机械臂抓取并抬起一个 FEM 球体，使用默认容差。该场景禁用了机械臂的自碰撞，使手指能够完全闭合：
+
+```python title="examples/sap_coupling/franka_grasp_fem_sphere.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=1.0 / 60,
+        substeps=2,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        enable_self_collision=False,
+    ),
+    fem_options=gs.options.FEMOptions(
+        use_implicit_solver=True,
+    ),
+    coupler_options=gs.options.SAPCouplerOptions(),
+    # ...
+)
+```
+
+[`franka_grasp_rigid_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/franka_grasp_rigid_cube.py) 改为抓取一个刚体立方体，借助的是 SAP 的刚体-刚体接触。要把 FEM 顶点固定在目标位置，[`fem_fixed_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/fem_fixed_constraint.py) 调用了 [`set_vertex_constraints`](api:genesis.engine.entities.fem_entity.FEMEntity.set_vertex_constraints)。[`FEMOptions.max_vertex_constraints`](api:genesis.options.solvers.FEMOptions.max_vertex_constraints) 限制每个环境中受约束的顶点数，超出上限再约束一个顶点就会报错。
+
+## 另请参阅 {/* #see-also */}
+
+- [IPC 耦合器](./ipc-coupler.mdx)：用于布料和高度可变形物体的基于障碍势（barrier）的接触。
+- [耦合](./index.mdx)：如何在旧版、SAP 和 IPC 耦合器之间选择。
+- [FEM 求解器选项](../../../api/engine/solvers/fem-solver.mdx)和 [FEM 弹性材料](../../../api/engine/material/fem/elastic.mdx)：配置 SAP 所耦合的可变形体。

@@ -1,0 +1,160 @@
+---
+sidebar_position: 3
+source_hash: a1c50d4dfbad
+---
+
+# PBD
+
+基于位置的动力学（position-based dynamics，PBD）把布料、软固体和粒子液体仿真为粒子：它直接移动粒子以满足约束，然后赋予每个粒子与其移动距离相符的速度。
+
+PBD 不计算应力。[MPM 和 FEM](./index.mdx#deformation-and-stress) 从应变能推导力，而 PBD 把材料的每种属性表述为粒子位置上的一个约束 $C(\mathbf x) = 0$，并修正位置直到约束成立。刚度以它的倒数，即**柔度**，进入计算，因此柔度为 `0.0` 表示要求一个永不松动的约束。这使 PBD 在大子步下也快速而稳定，代价是物理精度：材料表现出的刚度不仅取决于它的柔度，还取决于迭代次数和子步。
+
+## 一个子步 {/* #one-substep */}
+
+子步从粒子的位置 $\mathbf x_0$ 和速度出发，把它们推进 $\Delta t$。$\Delta t$ 等于 [`SimOptions`](api:gs.options.SimOptions) 的 `dt / substeps`，除非 [`PBDOptions`](api:gs.options.PBDOptions) 设置了自己的 [`dt`](api:genesis.options.solvers.PBDOptions.dt)。
+
+1. **预测。** 每个自由粒子受到重力、场景的力场，以及（对布料而言）二次空气阻力 $-c_\text{air}\lVert\mathbf v\rVert\mathbf v / m$，其中 `air_resistance` 设置 $c_\text{air}$。然后每个粒子移动 $\Delta t\,\mathbf v$。
+2. **投影拓扑约束。** 拉伸约束、弯曲约束和体积约束把粒子推向它们的静止长度、平直角度和静止体积。这些约束连接固定的粒子集合，因此不需要邻居搜索。
+3. **投影邻域约束。** 求解器把粒子分配到空间哈希网格中，然后投影液体的密度和黏度，以及粒子之间的碰撞。
+4. **更新速度。** 每个粒子取 $\mathbf v = (\mathbf x - \mathbf x_0)/\Delta t$，因此位置的修正在下一个子步中成为速度的变化。这一步取代了其他求解器的力积分。
+
+然后耦合器（coupler）求解与其他求解器的接触。由 `PBDOptions` 的 [`lower_bound`](api:genesis.options.solvers.PBDOptions.lower_bound) 和 [`upper_bound`](api:genesis.options.solvers.PBDOptions.upper_bound) 界定的长方体把每个粒子限制在内部，并使压向壁面的粒子速度归零。
+
+用 [`fix_particles`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.fix_particles) 固定的粒子取零逆质量：投影从不移动它，每个约束中的其他粒子承担全部修正。[`fix_particles_to_link`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.fix_particles_to_link) 把它固定到一个带动它的刚体连杆上，[`release_particles`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.release_particles) 再次释放它。
+
+## 约束投影 {/* #constraint-projection */}
+
+每个拓扑约束都采用相同的投影。对于粒子 $j$ 上的约束 $C$，其中每个粒子 $i$ 移动
+
+$$
+\Delta\mathbf x_i = -\,s\,\frac{C}{\sum_j w_j \lVert\nabla_j C\rVert^2 + \alpha}\,w_i\,\nabla_i C,
+\qquad
+\alpha = \frac{\text{compliance}}{\Delta t^2},
+$$
+
+其中 $w_i = 1/m_i$ 是逆质量（固定粒子为零），$s$ 是约束的**松弛系数**。按时间缩放的柔度 $\alpha$ 来自扩展的基于位置的动力学（extended position-based dynamics，XPBD）：当 $\alpha = 0$ 且松弛系数为 1 时，修正抵消一个约束的线性化违反量，$\alpha$ 越大，抵消的部分越小。
+
+Genesis World 以 Jacobi 迭代的方式一起求解同一类型的约束：它把每个约束的修正相加，然后应用这个和，每次迭代一次。被多个约束共享的粒子会收到多个修正，每个修正都假设其他约束不存在，因此它们的和会过冲，低于 1 的松弛系数把它缩小，使迭代保持稳定。每次迭代只根据当前的违反量计算修正，不沿用上一次迭代的乘子，因此无论约束是否有柔度，更多的迭代都会让每个约束更硬。
+
+下图在简化到 2D 的布料上运行这一投影。拖动一个粒子来拉扯布料。在正视图中，把 `stretch_compliance` 设为最小值 `0`，在 4 次迭代和 10 个子步下，最长的边仍拉伸约 1.3%，在 1 次迭代下约 6%，因为 Jacobi 迭代尚未收敛。更多的迭代或更多的子步会让这一拉伸趋近于零，而高于约 `1e-4` 的柔度会让边拉伸得更多。在侧视图中，布料以侧面朝向观察者、一端固定，`bending_compliance` 和子步决定它下垂的程度。
+
+<PbdCloth />
+
+## 约束类型 {/* #constraint-types */}
+
+### 拉伸 {/* #stretch */}
+
+拉伸约束把每条边保持在它的静止长度 $L$：
+
+$$
+C = \lVert\mathbf x_1 - \mathbf x_2\rVert - L,
+$$
+
+并沿边移动两个粒子。布料在它的三角形网格的每条边上放置一个拉伸约束，弹性固体则在它的四面体的每条边上放置一个。`stretch_compliance`（单位 m/N）和 `stretch_relaxation` 按材料设置它，[`max_stretch_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_stretch_solver_iterations) 设置求解器每个子步投影它的次数。
+
+### 弯曲 {/* #bending */}
+
+弯曲约束作用于共享一条边的两个三角形，即一条**内边**的四个粒子：共享边的两个端点，以及与它相对的两个顶点。它把两个面之间的二面角 $\theta$ 保持在平直薄片的角度 $\pi$：
+
+$$
+C = \theta - \pi, \qquad \theta = \arccos(\mathbf n_1 \cdot \mathbf n_2),
+$$
+
+其中 $\mathbf n_1$ 和 $\mathbf n_2$ 是两个面的法向量。无论网格在静止时是什么形状，静止角度都是平直的，因此由弯曲网格构建的布料倾向于变平。投影采用 Müller 等人的弯曲约束，并在分母中加入 $\alpha$：$\alpha$ 与和 $\sum_j w_j \lVert\nabla_j(\mathbf n_1\cdot\mathbf n_2)\rVert^2$ 相互竞争，而这个和随薄片变平而趋于零，因此有柔度的薄片对小弯曲抵抗较弱，对大弯曲抵抗较强。`bending_compliance`（单位 rad/N）和 `bending_relaxation` 设置它，[`max_bending_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_bending_solver_iterations) 设置它的迭代次数。
+
+### 体积 {/* #volume */}
+
+体积约束把弹性固体的每个四面体保持在它的静止体积 $V_0$：
+
+$$
+C = V(\mathbf x_1, \mathbf x_2, \mathbf x_3, \mathbf x_4) - V_0,
+$$
+
+它沿体积的梯度移动每个角点，该梯度垂直于相对的面。只有边约束时，固体可能被剪切成扁平形状，体积约束防止固体在这种情况下塌缩或膨胀。`volume_compliance`（单位 m³/N）和 `volume_relaxation` 设置它，[`max_volume_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_volume_solver_iterations) 设置它的迭代次数。
+
+### 密度与黏度 {/* #density-and-viscosity */}
+
+液体没有拓扑，因此它的约束作用于每个粒子在 1.25 倍 [`particle_size`](api:genesis.options.solvers.PBDOptions.particle_size) 核半径内的邻居。密度约束采用基于位置的流体方法：它用 poly6 核函数估计每个粒子的密度 $\rho_i$，并把它保持在静止密度，
+
+$$
+C_i = \frac{\rho_i}{\rho_0} - 1,
+$$
+
+它的投影分母中用一个正则化项代替柔度，并用一个人工压力项防止粒子在自由表面聚集。`density_relaxation` 缩放它的修正。随后黏度步骤把每个粒子在子步内的位移拉向其邻居的位移，用 poly6 核函数加权，并由 `viscosity_relaxation` 缩放。[`max_density_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_density_solver_iterations) 和 [`max_viscosity_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_viscosity_solver_iterations) 设置它们的迭代次数。
+
+### 粒子之间的碰撞 {/* #collisions-between-particles */}
+
+距离小于 `particle_size` 的两个粒子相互推开直到接触，较轻的粒子承担较大份额的修正。求解器跳过静止时距离就小于 `particle_size` 的粒子对，这排除了实体（entity）网格上的大多数相邻粒子，因此布料和软固体会与自身以及彼此碰撞。两个液体粒子从不碰撞，因为密度约束已经让它们保持间距。摩擦根据两个粒子在子步内的位移计算：短于静摩擦系数乘以穿透深度的切向滑移被抵消，更长的滑移则减去动摩擦系数乘以该深度的量。粒子对取两种材料系数中较大的一个。
+
+## 材料 {/* #materials */}
+
+实体的材料决定哪些约束作用于它的粒子：
+
+| 材料 | 实体 | 粒子 | 约束 |
+|---|---|---|---|
+| [`PBD.Cloth`](api:genesis.engine.materials.PBD.cloth.Cloth) | `PBD2DEntity` | 表面网格的顶点 | 拉伸、弯曲、碰撞 |
+| [`PBD.Elastic`](api:genesis.engine.materials.PBD.elastic.Elastic) | `PBD3DEntity` | 四面体剖分后体积的顶点 | 拉伸、体积、碰撞 |
+| [`PBD.Liquid`](api:genesis.engine.materials.PBD.liquid.Liquid) | `PBDParticleEntity` | 在 morph 内部采样 | 密度、黏度、与非液体粒子的碰撞 |
+| [`PBD.Particle`](api:genesis.engine.materials.PBD.particle.Particle) | `PBDFreeParticleEntity` | 在 morph 内部采样 | 无 |
+
+**布料。** Genesis World 对 morph 的表面重新划分网格，使它的边长为 `particle_size`，并在每个顶点上放置一个粒子。它的 [`rho`](api:genesis.engine.materials.PBD.cloth.Cloth.rho) 是面密度，单位为 kg/m²，因此实体的质量等于 `rho` 乘以网格的面积，由它的粒子平均分担。[`air_resistance`](api:genesis.engine.materials.PBD.cloth.Cloth.air_resistance) 设置预测步骤中的二次阻力。
+
+**弹性体。** Genesis World 以 `particle_size` 对表面重新划分网格，用四面体填充它，并在每个顶点上放置一个粒子。它的 [`rho`](api:genesis.engine.materials.PBD.elastic.Elastic.rho) 是体密度，单位为 kg/m³。弹性实体有拉伸约束和体积约束，没有弯曲约束，因此它的 [`bending_compliance`](api:genesis.engine.materials.PBD.elastic.Elastic.bending_compliance) 和 [`bending_relaxation`](api:genesis.engine.materials.PBD.elastic.Elastic.bending_relaxation) 不影响仿真。当所有柔度都取默认值零时，固体的硬度达到迭代次数和子步允许的上限，大于零的柔度会使它变软。
+
+**液体。** Genesis World 用 [`sampler`](api:genesis.engine.materials.PBD.liquid.Liquid.sampler) 选择的方法在 morph 内部采样粒子，并用密度约束把它们保持在静止密度 [`rho`](api:genesis.engine.materials.PBD.liquid.Liquid.rho)，不做压力求解。更大的 `density_relaxation` 使液体在每次迭代中更不可压缩，更大的 `viscosity_relaxation` 使它更黏稠。
+
+**粒子。** 这些粒子受到重力和力场，不受任何约束的修正，因此没有东西推动它们，而其他 PBD 材料的粒子仍会与它们碰撞。可将它们用于基于粒子的动画。
+
+## 求解器选项 {/* #solver-options */}
+
+[`gs.options.PBDOptions`](api:gs.options.PBDOptions) 以 `pbd_options` 传给 `gs.Scene`，保存场景中所有 PBD 实体共用的设置：
+
+```python
+# ... gs.init() as in examples/tutorials/pbd_cloth.py ...
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=4e-3,
+        substeps=10,
+    ),
+    pbd_options=gs.options.PBDOptions(
+        particle_size=1e-2,  # meters
+        max_stretch_solver_iterations=8,
+    ),
+)
+cloth = scene.add_entity(
+    material=gs.materials.PBD.Cloth(
+        stretch_compliance=1e-7,  # m/N
+        bending_compliance=1e-5,  # rad/N
+    ),
+    morph=gs.morphs.Mesh(file="meshes/cloth.obj"),
+)
+```
+
+- **迭代次数：** `max_stretch_solver_iterations` 默认为 4，弯曲、体积、密度和黏度的迭代次数默认为 1。核函数在编译时展开迭代，因此修改次数会使它们重新编译。
+- **`particle_size`：** 粒子的直径，单位为 m。它设置重新划分后的布料网格和弹性体网格的边长，从而决定粒子数量，也决定粒子之间的接触距离和液体的核半径。把它减半，布料的粒子数约乘以 4，固体或液体的粒子数约乘以 8。
+- **哈希网格：** [`hash_grid_cell_size`](api:genesis.options.solvers.PBDOptions.hash_grid_cell_size) 必须至少为 1.25 倍 `particle_size`（即它的默认值），使邻居搜索能找到核半径内的每个粒子。[`hash_grid_res`](api:genesis.options.solvers.PBDOptions.hash_grid_res) 默认为区域除以单元尺寸，每个轴最多 150 个单元。
+- **区域：** `lower_bound` 和 `upper_bound` 界定限制粒子的长方体。
+
+要让布料或固体更硬，请先增加子步，因为这会让每个约束都变硬：迭代未收敛而留下的拉伸随子步的平方减小，如图所示。只有某一类约束太软时，增加该类约束的迭代次数。只有在迭代收敛之后才降低柔度，因为远低于未收敛拉伸的柔度不会带来任何变化。一个子步的开销随每类约束的迭代次数线性增长。
+
+## 参考文献 {/* #references */}
+
+- Müller, M., Heidelberger, B., Hennix, M., Ratcliff, J. "Position Based Dynamics." Journal of Visual Communication and Image Representation, 2007.
+- Macklin, M., Müller, M., Chentanez, N. "XPBD: Position-Based Simulation of Compliant Constrained Dynamics." Motion in Games (MIG), 2016.
+- Macklin, M., Müller, M. "Position Based Fluids." ACM Transactions on Graphics (SIGGRAPH), 2013.
+- Macklin, M., Müller, M., Chentanez, N., Kim, T.-Y. "Unified Particle Physics for Real-Time Applications." ACM Transactions on Graphics (SIGGRAPH), 2014.
+
+## 延伸阅读 {/* #further-reading */}
+
+免费书籍 [Physics-Based Simulation](https://phys-sim-book.github.io/) 用四章介绍基于位置的方法：
+
+- [Position Based Dynamics](https://phys-sim-book.github.io/position-based-simulations/position-based-dynamics-pbd/position_based_dynamics.html)：投影循环，以及关于[刚度与阻尼](https://phys-sim-book.github.io/position-based-simulations/position-based-dynamics-pbd/stiffness_damping.html)的一节。
+- [Case study: cloth simulation](https://phys-sim-book.github.io/position-based-simulations/case-study-cloth-simulation/cloth_pbd.html)，以及其中的[弯曲约束](https://phys-sim-book.github.io/position-based-simulations/case-study-cloth-simulation/bending_constraints.html)。
+- [Case study: mesh simulation](https://phys-sim-book.github.io/position-based-simulations/case-study-mesh-simulation/mesh_pbd.html)：固体的体积约束和边约束。
+- [Case study: position based fluids](https://phys-sim-book.github.io/position-based-simulations/case-study-position-based-fluids/fluids_pbd.html)：密度约束。
+
+## 另请参阅 {/* #see-also */}
+
+- [可变形体与流体](../../../guides/physics/deformables-and-fluids.mdx#pbd-cloth-and-topology-preserving-deformables)：构建 PBD 布料场景并固定它的角点。
+- [耦合](../../../guides/physics/coupling/index.mdx)：PBD 实体如何与刚体实体和 MPM 实体接触。
+- [PBDSolver](../../../api/engine/solvers/pbd-solver.mdx)：`PBDOptions` 与求解器 API。

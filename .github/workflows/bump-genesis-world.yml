@@ -1,0 +1,61 @@
+name: Bump genesis-world
+
+# The docs document the genesis-world commit genesis-world.ref pins. Each week this moves the pin to the head of
+# genesis-world main, builds the site against it, and opens a pull request: a change of genesis-world that breaks the
+# docs surfaces there, instead of in an unrelated docs pull request.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  head:
+    name: head
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.head.outputs.ref }}
+    steps:
+      - name: Read the head of genesis-world main
+        id: head
+        run: |
+          ref=$(git ls-remote https://github.com/Genesis-Embodied-AI/genesis-world refs/heads/main | cut -f1)
+          # An empty answer would fall back on the old pin, and propose an empty one.
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "No commit at genesis-world main: '$ref'"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build
+    needs: head
+    uses: ./.github/workflows/docs.yml
+    with:
+      genesis-world-ref: ${{ needs.head.outputs.ref }}
+
+  propose:
+    name: propose
+    needs: [head, build]
+    # The pull request opens whether or not the build passed, so that a breaking change is seen and fixed there.
+    if: always() && needs.head.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the docs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Move the pin
+        run: echo "${{ needs.head.outputs.ref }}" > genesis-world.ref
+
+      - name: Open the pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          branch: bump-genesis-world
+          title: Document genesis-world ${{ needs.head.outputs.ref }}.
+          commit-message: Document genesis-world ${{ needs.head.outputs.ref }}.
+          body: |
+            Moves `genesis-world.ref` to the head of genesis-world `main`.
+
+            The site build against it: **${{ needs.build.result }}**. On a failure, the run of this workflow names the
+            pages, API entries or links that broke, which a commit on this branch fixes.

@@ -1,0 +1,182 @@
+---
+sidebar_position: 1
+source_hash: d01ec2938d82
+---
+
+# MPM
+
+物质点法（material point method，MPM）同时用两种表示仿真连续介质材料：粒子携带材料的质量、速度和变形，背景网格求解它们之间的力。每个子步都把状态从粒子传到网格，再传回粒子：
+
+<Diagram id="mpm-substep" />
+
+网格不保留任何记忆：Genesis World 在每个子步之后清空它，因此粒子持有全部状态。由于力由网格计算，不同材料的粒子通过网格相互作用，无需任何接触检测，材料也可以自由地断裂、流动或合并。因此一个 MPM 求解器可以同时运行弹性固体、塑性材料、沙、雪、液体和肌肉。[变形与应力](./index.mdx#deformation-and-stress)介绍变形梯度 $\mathbf F$、它的行列式 $J$、拉梅系数 $\mu$ 和 $\lambda$，以及奇异值分解 $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$。
+
+## 粒子与网格 {/* #particles-and-grid */}
+
+添加一个使用 MPM 材料的实体（entity）时，求解器用间距约为 `particle_size` 的粒子填充它的 morph，粒子的位置由材料的 `sampler` 决定。每个粒子 $p$ 代表体积 $V_p$（等于 `particle_size` 的立方），质量为 $m_p = \rho V_p$。它的状态包括：
+
+- **位置和速度：** $\mathbf x_p$ 和 $\mathbf v_p$。
+- **仿射速度场：** $\mathbf C_p$，一个 3×3 矩阵，近似描述速度在粒子周围如何变化。它把邻域的旋转和剪切从一个子步带到下一个子步，而每个粒子只有一个速度时这些信息会丢失。
+- **变形梯度：** $\mathbf F_p$，从邻域的静止形状到当前形状的映射。
+- **塑性体积比：** $J^P_p$，供雪和沙的模型读取。
+
+网格是覆盖仿真区域、单元尺寸为 $\Delta x$ 的规则点阵。一个粒子与它周围的 3×3×3 个节点交换数据，权重是它到每个节点 $i$ 的距离的二次 B 样条 $w_{ip}$。权重之和为 1，并随粒子移动平滑变化，因此穿过单元边界的粒子不会引起力的跳变。
+
+## 一个子步 {/* #one-substep */}
+
+Genesis World 实现的是移动最小二乘 MPM（moving least squares MPM，MLS-MPM）。它用 $\mathbf C_p$ 在粒子与网格之间传递速度场（与仿射粒子网格法（affine particle-in-cell，APIC）相同），同时也用它离散应力。
+
+### 变形与应力 {/* #deformation-and-stress */}
+
+子步首先用每个粒子的仿射速度场平流它的变形梯度：
+
+$$\mathbf F^\text{trial}_p = (\mathbf I + \Delta t\, \mathbf C_p)\, \mathbf F_p.$$
+
+然后粒子的材料执行它的返回映射，把 $\mathbf F^\text{trial}_p$ 变为新的 $\mathbf F_p$，并更新 $J^P_p$。弹性材料保持 $\mathbf F^\text{trial}_p$ 不变，塑性材料则把它投影回屈服面之内。最后，材料给出粒子的 Kirchhoff 应力 $\boldsymbol\tau_p$。当场景中没有材料读取奇异值分解且场景不可微时，求解器跳过该分解，并从 $\mathbf F^\text{trial}_p$ 的行列式取得 $J$。
+
+### 粒子到网格 {/* #particle-to-grid */}
+
+每个粒子把它的质量和动量分散到它的模板内的节点上。应力以粒子在子步内加入的动量的形式进入：
+
+$$
+m_i = \sum_p w_{ip}\, m_p, \qquad
+(m\mathbf v)_i = \sum_p w_{ip} \Big[ m_p \mathbf v_p + \big( m_p \mathbf C_p - \Delta t\, V_p \tfrac{4}{\Delta x^2}\, \boldsymbol\tau_p \big)(\mathbf x_i - \mathbf x_p) \Big].
+$$
+
+### 网格更新 {/* #grid-update */}
+
+每个有质量的节点把它的动量转换为速度并加上重力，$\mathbf v_i = (m\mathbf v)_i / m_i + \Delta t\, \mathbf g$，然后加上所有[力场](../../../guides/physics/force-fields.mdx)。默认的旧版耦合器（coupler）运行这一更新，因为 MPM 在网格上与其他求解器交换动量：
+
+- **刚体 geom：** 靠近一个参与耦合的刚体 geom 的节点取碰撞速度。相对于该 geom，耦合器把指向 geom 内部的速度反射回来，并乘以 [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution)，把切向速度减小 [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction) 乘以该法向速度的量，并把相反的动量变化施加到连杆上。geom 的影响随到它表面的有符号距离 $d$ 按 $\min(e^{-d/s}, 1)$ 衰减，其中 $s$ 是 [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness)。
+- **SPH 粒子和 PBD 粒子：** 节点与单元内的粒子交换动量。
+- **壁面：** 指向区域壁面的速度分量设为零，沿壁面的分量保持不变。
+
+[`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions) 的 [`rigid_mpm`](api:gs.options.LegacyCouplerOptions.rigid_mpm)、[`mpm_sph`](api:gs.options.LegacyCouplerOptions.mpm_sph)、[`mpm_pbd`](api:gs.options.LegacyCouplerOptions.mpm_pbd) 和 [`fem_mpm`](api:gs.options.LegacyCouplerOptions.fem_mpm) 分别启用各项交换。[耦合](../../../guides/physics/coupling/index.mdx)从用户的角度介绍它们。
+
+### 网格到粒子 {/* #grid-to-particle */}
+
+每个粒子从它的模板收集新的速度和仿射场，然后移动：
+
+$$
+\mathbf v_p = \sum_i w_{ip}\, \mathbf v_i, \qquad
+\mathbf C_p = \tfrac{4}{\Delta x^2} \sum_i w_{ip}\, \mathbf v_i (\mathbf x_i - \mathbf x_p)^\top, \qquad
+\mathbf x_p \leftarrow \mathbf x_p + \Delta t\, \mathbf v_p.
+$$
+
+到达壁面的粒子停在那里。非有限的速度会标记它所在的环境，该环境保留子步之前的状态，下一次 `scene.step()` 会报错，要求缩短子步或更换材料参数。
+
+## 材料 {/* #materials */}
+
+每种 MPM 材料由一个返回映射和一个应力组成。下图在 2D 中对一个落到刚性地面上的方块运行相同的子步和相同的模型，其中体积项的系数 3 变为 2。在方块运动时修改参数，可以看到它们的效果。加长子步，可以看到显式积分在何处发散：
+
+<MpmPlayground />
+
+所有材料都接受杨氏模量 `E`、泊松比 `nu` 和密度 `rho`，Genesis World 由它们推导出 $\mu$ 和 $\lambda$。你也可以直接给出 `mu` 和 `lam`。
+
+### 弹性 {/* #elastic */}
+
+[`gs.materials.MPM.Elastic`](api:genesis.engine.materials.MPM.elastic.Elastic) 保持 $\mathbf F^\text{trial}$ 不变，并用 [`model`](api:genesis.engine.materials.MPM.elastic.Elastic.model) 选择它的应力：
+
+- **`"corotation"`：** 固定共旋模型，$\psi = \mu\lVert \mathbf F - \mathbf R\rVert_F^2 + \tfrac{\lambda}{2}(J-1)^2$，其中旋转 $\mathbf R = \mathbf U \mathbf V^\top$。该能量度量到最近旋转的距离，因此只旋转而不变形的物体不承受应力。
+- **`"neohooken"`：** Neo-Hookean 模型，$\psi = \tfrac{\mu}{2}(\operatorname{tr}(\mathbf F^\top \mathbf F) - 3) - \mu \ln J + \tfrac{\lambda}{2}(\ln J)^2$。它只读取 $\mathbf F$ 和 $J$，不需要奇异值分解，因此每个粒子的开销更低。当 $J \to 0$ 时它的能量无界增长，从而抵抗强烈压缩。对于翻转的粒子，它没有定义。
+
+求解器计算的 Kirchhoff 应力为：
+
+$$
+\boldsymbol\tau_\text{corot} = 2\mu(\mathbf F - \mathbf R)\mathbf F^\top + \lambda J(J-1)\,\mathbf I,
+\qquad
+\boldsymbol\tau_\text{NH} = \mu\,\mathbf F \mathbf F^\top + (\lambda \ln J - \mu)\,\mathbf I.
+$$
+
+弹性体的模型中没有阻尼，因此落下的方块会持续弹跳和振动，如图所示。
+
+### 弹塑性 {/* #elasto-plastic */}
+
+[`gs.materials.MPM.ElastoPlastic`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic) 对 $\mathbf F^\text{trial}$ 的奇异值执行返回映射，然后对投影后的 $\mathbf F$ 使用固定共旋应力，其体积项保留 $\mathbf F^\text{trial}$ 的 $J$。[`use_von_mises`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic.use_von_mises) 选择屈服准则：
+
+- **von Mises**（`use_von_mises=True`）：返回映射读取 Hencky 应变 $\boldsymbol\varepsilon = \ln \boldsymbol\Sigma$（每个奇异值的下界为 0.05）及其偏量部分 $\hat{\boldsymbol\varepsilon} = \boldsymbol\varepsilon - \tfrac{1}{3}\operatorname{tr}(\boldsymbol\varepsilon)$。一旦 $\Delta\gamma = \lVert\hat{\boldsymbol\varepsilon}\rVert - \tau_Y / (2\mu)$ 为正（$\tau_Y$ 为 [`von_mises_yield_stress`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic.von_mises_yield_stress)），它就把应变移回屈服面，$\boldsymbol\varepsilon \leftarrow \boldsymbol\varepsilon - \Delta\gamma\, \hat{\boldsymbol\varepsilon} / \lVert\hat{\boldsymbol\varepsilon}\rVert$。该投影只改变形状，因此体积保持弹性，物体像黏土或金属一样凹陷。
+- **截断奇异值**（`use_von_mises=False`）：每个奇异值被截断到 $[1 - \texttt{yield\_lower},\ 1 + \texttt{yield\_higher}]$，从而限制弹性压缩和拉伸。超出这些界限的变形都会成为永久变形。
+
+### 沙 {/* #sand */}
+
+[`gs.materials.MPM.Sand`](api:genesis.engine.materials.MPM.sand.Sand) 是用于无黏聚力颗粒介质的 Drucker-Prager 模型。它的应力是 Hencky 应变下的 St. Venant-Kirchhoff 应力，$\boldsymbol\tau = \mathbf U\,\big(2\mu \ln\boldsymbol\Sigma + \lambda \operatorname{tr}(\ln\boldsymbol\Sigma)\,\mathbf I\big)\,\mathbf U^\top$。返回映射把体积应变 $\operatorname{tr}\boldsymbol\varepsilon$ 与粒子在之前的子步中增加的体积（保存在 $J^P$ 中）相加：
+
+- **膨胀**（和为正）：粒子与邻居分离。它的奇异值重置为 1，因此不承受应力，$J^P$ 保存增加的体积。
+- **压缩：** 粒子抵抗剪切，直到一个斜率随压力增大的锥面。求解器用 $\Delta\gamma = \lVert\hat{\boldsymbol\varepsilon}\rVert + \tfrac{3\lambda + 2\mu}{2\mu}\, \operatorname{tr}(\boldsymbol\varepsilon)\, \alpha$ 把应变投影到锥面上，$J^P$ 归零。
+
+斜率 $\alpha = \sqrt{2/3}\; 2\sin\phi / (3 - \sin\phi)$ 由 [`friction_angle`](api:genesis.engine.materials.MPM.sand.Sand.friction_angle) $\phi$（单位为度）得出。角度越大，沙堆越陡。角度很小时，沙几乎像液体一样流动。
+
+### 雪 {/* #snow */}
+
+[`gs.materials.MPM.Snow`](api:genesis.engine.materials.MPM.snow.Snow) 是采用截断奇异值的弹塑性材料，它在压实时变硬。截断按它去除的体积缩放 $J^P$，$J^P \leftarrow J^P \prod_k \sigma_k / \hat\sigma_k$，其中 $\hat\sigma_k$ 是截断后的奇异值，应力则把 $\mu$ 和 $\lambda$ 乘以
+
+$$h = e^{10(1 - J^P)}.$$
+
+受压缩的粒子满足 $J^P < 1$ 并变得更硬，因此雪被压成能保持形状的固体，而被拉伸的雪变软并碎裂。`Snow(use_von_mises=True)` 会报错。
+
+### 液体 {/* #liquid */}
+
+[`gs.materials.MPM.Liquid`](api:genesis.engine.materials.MPM.liquid.Liquid) 是弱可压缩的。它的返回映射丢弃 $\mathbf F$ 的形状部分，只保留体积，$\mathbf F \leftarrow J^{1/3}\, \mathbf I$，因此剪切不会从一个子步累积到下一个子步。压力来自 $\lambda J(J-1)$，所以 `E` 和 `nu` 决定液体在自重下压缩的程度：更硬的液体压缩更少，但需要更短的子步。
+
+[`viscous`](api:genesis.engine.materials.MPM.liquid.Liquid.viscous) 选择剪切项。默认的 `viscous=False` 使材料设定 $\mu = 0$。设置 `viscous=True` 时，材料保留一个子步内变形的共旋项 $2\mu(\mathbf F^\text{trial} - \mathbf R)\mathbf F^{\text{trial}\top}$。该项像黏度一样抵抗剪切速率，液体流动得更慢。
+
+### 肌肉 {/* #muscle */}
+
+[`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle) 在弹性应力之上，沿每个粒子的纤维方向 $\mathbf m$ 加入主动应力。弹性应力与 `Elastic` 一样由 [`model`](api:genesis.engine.materials.MPM.muscle.Muscle.model) 选择：
+
+$$\boldsymbol\tau = \boldsymbol\tau_\text{elastic} + E\, a\, \mathbf F \mathbf m \mathbf m^\top \mathbf F^\top,$$
+
+其中 $a$ 是粒子的驱动量，你在每一步为 [`n_groups`](api:genesis.engine.materials.MPM.muscle.Muscle.n_groups) 个纤维组中的每一组设置它。[肌肉驱动](../../../guides/physics/muscle-actuation.mdx)介绍控制循环。
+
+## 求解器选项 {/* #solver-options */}
+
+[`gs.options.MPMOptions`](api:gs.options.MPMOptions) 的选项设置网格的分辨率、范围和耦合。以 `mpm_options` 把它们传给场景：
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=1e-2, substeps=32),
+    mpm_options=gs.options.MPMOptions(
+        lower_bound=(-0.5, -0.5, 0.0),  # meters
+        upper_bound=(0.5, 0.5, 1.0),
+    ),
+)
+```
+
+### 网格密度与粒子尺寸 {/* #grid-density-and-particle-size */}
+
+[`grid_density`](api:gs.options.MPMOptions.grid_density) 是每米的单元数，因此 $\Delta x = 1/\texttt{grid\_density}$。[`particle_size`](api:gs.options.MPMOptions.particle_size) 默认为 $0.01 \cdot 64 / \texttt{grid\_density}$ m，即沿每个轴每个单元约 1.6 个粒子：在默认密度 64 下，是 1.56 cm 的单元中 1 cm 的粒子。更细的网格能分辨更薄的特征和更清晰的接触。它也会让单元数和粒子数都乘以细化倍数的立方，并缩短稳定的子步。
+
+### 区域 {/* #domain */}
+
+[`lower_bound`](api:gs.options.MPMOptions.lower_bound) 和 [`upper_bound`](api:gs.options.MPMOptions.upper_bound) 界定网格覆盖的长方体，单位为 m，并取整到整数个单元。粒子停留在它内部三个单元以内，在那里粒子的模板仍位于网格中，因此粒子遇到的壁面略在你给出的边界之内。网格为整个长方体占用内存，网格更新在每个子步中访问它的每个单元，因此请让长方体在运动允许的范围内尽量紧凑。超过 $10^9$ 个单元的网格会报错。
+
+### 子步 {/* #substep */}
+
+MPM 显式积分应力，因此子步必须短于弹性波穿过一个单元所需的时间。构建时，当子步超过 $2\times10^{-2}\,\Delta x$ s 时求解器发出警告，在默认网格密度下这个值为 0.31 ms。于是默认 10 ms 的 `dt` 需要 32 个子步，如上例所示。更硬的材料、更大的 `nu` 或已经变硬的雪需要更短的子步，过长的子步会使速度在几步之内发散，如图所示。
+
+子步等于 [`gs.options.SimOptions`](api:gs.options.SimOptions) 的 [`dt`](api:gs.options.SimOptions.dt) 除以 [`substeps`](api:gs.options.SimOptions.substeps)。[`MPMOptions.dt`](api:gs.options.MPMOptions.dt) 直接为 MPM 求解器设置子步，此时它必须能整除一步。[调整仿真参数](../../../guides/physics/tuning.mdx)介绍如何选择这两者。
+
+### CPIC {/* #cpic */}
+
+比单元更薄的刚体 geom（例如刀刃）会让网格动量穿过它：刀刃两侧的节点从相同的粒子获取动量。[`enable_CPIC`](api:gs.options.MPMOptions.enable_CPIC) 启用兼容粒子网格法（compatible particle-in-cell，CPIC），把它们分开。每个粒子记住它位于每个参与耦合的 geom 的哪一侧。位于 geom 另一侧的节点既不从该粒子接收动量，也不给它速度。粒子转而取它与该 geom 的碰撞速度，连杆承受反作用力。CPIC 的开销是对每个模板的每个节点和每个参与耦合的 geom 做一次有符号距离查询，并且使用 CPIC 的场景不可微：同时设置 [`requires_grad=True`](api:gs.options.SimOptions.requires_grad) 和 `enable_CPIC=True` 会报错。
+
+## 延伸阅读 {/* #further-reading */}
+
+免费书籍 [Physics-Based Simulation](https://phys-sim-book.github.io/) 逐步推导了该方法：
+
+- [Spatial and temporal discretization](https://phys-sim-book.github.io/material-point-method/spatial-and-temporal-discretization/mpm_disc.html)：粒子、网格、传递过程与变形梯度的更新。
+- [Beyond elasticity: plasticity and viscosity](https://phys-sim-book.github.io/material-point-method/beyond-elasticity-plasticity-and-viscosity/mpm_plasticity.html)：返回映射与屈服条件。
+- [Drucker-Prager elastoplasticity](https://phys-sim-book.github.io/material-point-method/case-study-plastic-material-models/drucker_prager.html)：沙的模型，附代码。
+
+## 参考文献 {/* #references */}
+
+- Stomakhin, A. et al. "A Material Point Method for Snow Simulation." SIGGRAPH 2013.
+- Jiang, C. et al. "The Affine Particle-In-Cell Method." SIGGRAPH 2015.
+- Klár, G. et al. "Drucker-Prager Elastoplasticity for Sand Animation." SIGGRAPH 2016.
+- Hu, Y. et al. "A Moving Least Squares Material Point Method with Displacement Discontinuity and Two-Way Rigid Body Coupling." SIGGRAPH 2018.
+
+## 另请参阅 {/* #see-also */}
+
+- [可变形体与流体](../../../guides/physics/deformables-and-fluids.mdx)：构建并运行包含 MPM 实体的场景，这是下一步。
+- [耦合](../../../guides/physics/coupling/index.mdx)：MPM 如何与刚体求解器及其他软体（soft body）求解器交换力。
+- [MPMSolver](../../../api/engine/solvers/mpm-solver.mdx)：`MPMOptions` 的参考。

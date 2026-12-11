@@ -1,0 +1,112 @@
+---
+sidebar_position: 3
+source_hash: 202da234d9f4
+---
+
+# 이름과 인덱스
+
+Genesis World는 두 개의 별도 체계로 대상에 번호를 붙입니다. **식별자**(`name`, `uid`)는 어떤 엔티티(entity)를 가리키는지를 나타내고, **인덱스**(`*_idx_local`, `*_idx`)는 호출이 솔버 배열의 어느 항목을 읽거나 쓰는지를 나타냅니다. 둘 다 어디서나 유효해 보이는 정수나 문자열이므로, 한쪽이 들어갈 자리에 다른 쪽을 전달해도 오류 없이 실행되고 잘못된 데이터를 가리킵니다.
+
+<Diagram id="naming-indexing" />
+
+## 엔티티(엔티티) 식별 {/* #identify-an-entity */}
+
+모든 엔티티에는 식별 속성이 세 개 있습니다.
+
+| 속성 | 타입 | 지정 주체 | 용도 |
+|---|---|---|---|
+| `name` | `str` | 사용자, 또는 morph 타입과 uid로 생성 | 씬에서 엔티티 찾기 |
+| `uid` | UID 객체 | Genesis World, 생성 시 | `uid.short()`로 엔티티를 로그와 대조하기 |
+| `idx` | `int` | Genesis World, 엔티티를 추가한 순서대로 | Genesis World 내부에서 엔티티의 데이터 참조하기 |
+
+이름을 정하려면 `scene.add_entity`에 `name`을 전달합니다. 이름은 씬 안에서 고유하므로, 직접 정한 이름은 엔티티를 다시 찾는 가장 읽기 쉬운 방법입니다. 로그는 uid의 짧은 형태인 처음 7자를 출력하므로, 로그 메시지가 언급하는 엔티티를 찾을 때는 uid를 사용합니다. 이름 튜토리얼 [`examples/tutorials/entity_name.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/entity_name.py)는 세 가지를 모두 보여 줍니다.
+
+```python title="examples/tutorials/entity_name.py"
+box = scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(0, 0, 0.5),
+        size=(0.2, 0.2, 0.2),
+    ),
+)
+# ...
+ground = scene.add_entity(
+    morph=gs.morphs.Plane(),
+    name="ground",
+)
+# ...
+# Lookup by name
+retrieved = scene.get_entity(name="ground")
+# ...
+# Lookup by short UID (7-character prefix shown in terminal)
+short_uid = box.uid.short()
+retrieved = scene.get_entity(uid=short_uid)
+# ...
+# List all entity names
+print(f"All entity names: {scene.entity_names}")
+```
+
+[`scene.get_entity`](api:gs.Scene.get_entity)는 일치하는 엔티티가 없으면 오류를 발생시킵니다. 강체 엔티티 안에서는 링크와 조인트에도 이름이 있으며, [`entity.get_link(name=...)`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_link)와 [`entity.get_joint(name=...)`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_joint)로 찾습니다.
+
+## API의 로컬 인덱스와 전역 인덱스 {/* #local-and-global-indices-in-the-api */}
+
+[로컬 인덱싱과 전역 인덱싱](../../concepts/index.mdx#local-and-global-indexing)은 각 엔티티가 솔버의 전역 번호에서 오프셋만큼 이동한, 자기 항목들의 로컬 번호를 갖는 이유를 설명합니다. 강체 엔티티의 오프셋은 자유도(degree of freedom)에 대해 `dof_start`, 링크에 대해 `link_start`, 위치 좌표에 대해 `q_start`입니다. 조인트의 두 인덱스 속성이 이 이동을 보여 줍니다.
+
+```python
+joint.dofs_idx  # range(joint.dof_start, joint.dof_end): global
+joint.dofs_idx_local  # the same range minus entity.dof_start: local
+```
+
+인수의 이름이 어떤 번호 체계를 기대하는지 알려 줍니다.
+
+- **엔티티 메서드는 로컬 인덱스를 받습니다.** 인수 이름은 `dofs_idx_local`, `links_idx_local`, `qs_idx_local`입니다. `None`은 엔티티의 모든 항목을 선택합니다.
+- **솔버 메서드는 전역 인덱스를 받습니다.** 인수 이름은 `dofs_idx`, `links_idx` 등입니다. 한 번의 호출로 여러 엔티티에 작용할 때 사용합니다.
+- **`envs_idx`의 번호 체계는 하나입니다.** 엔티티 메서드와 솔버 메서드 모두에서 씬 전체에 걸쳐 환경을 선택합니다. [병렬 시뮬레이션](../get-started/parallel-simulation.mdx)을 참고합니다.
+
+```python
+franka.set_dofs_position(position, dofs_idx_local=motors_dof_idx)
+franka.get_links_pos(links_idx_local=[0, 1])
+scene.rigid_solver.get_dofs_position(dofs_idx=[franka.dof_start + 2])
+```
+
+:::note
+
+`_local` 접미사가 없는 인덱스 속성은 전역입니다. 조인트의 `dof_start`, 링크의 `idx`, 엔티티의 `idx`가 그렇습니다.
+
+:::
+
+인덱스 인수가 받는 형태는 [규약](../../concepts/conventions.mdx#index-arguments)에 나열되어 있습니다. 정수, range, 슬라이스, 시퀀스, 배열, 텐서, 불리언 마스크입니다.
+
+## 솔버 소스의 이름 {/* #naming-in-the-solver-source */}
+
+이 페이지의 나머지 부분은 [`genesis/engine/solvers/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/solvers) 아래의 솔버를 읽을 때 만나는 이름을 정리합니다. 공개 API를 사용하는 데는 이 내용이 전혀 필요하지 않습니다.
+
+**데이터 구조**는 솔버의 배열을 항목의 종류와 데이터의 역할별로 묶습니다. 클래스 이름은 `<Items><Role>` 형태이며, 항목 종류는 복수형입니다. `DofsState`, `LinksInfo`, `GeomsInfo`가 그 예입니다. 강체 솔버는 이들을 `dyn_state`와 `dyn_info`에 모으므로, 각 자유도의 속도는 `dyn_state.dofs.vel`이고 각 자유도의 감쇠는 `dyn_info.dofs.damping`입니다. 각 배열은 자신의 역할을 선언합니다.
+
+| 역할 | 담는 내용 | 예 |
+|---|---|---|
+| `STATE` | 다음 스텝의 출발점: 위치, 속도, 명령 | `dyn_state.dofs.ctrl_mode` |
+| `INFO` | setter가 쓰는 모델 매개변수: 질량, 마찰, 게인, 제한 | `dyn_info.dofs.damping` |
+| `DERIVED` | 스텝이 상태와 모델에서 다시 계산하는 값: 링크 자세, 접촉 | `dyn_state.links.pos` |
+| `CONSTANT` | 빌드 시 한 번 계산되는 값 | 콜라이더의 서포트 테이블 |
+| `SCRATCH` | 스텝이 읽기 전에 쓰는 임시 배열 | SPH 솔버의 `particles_reordered` |
+
+커널의 **루프 변수**는 인덱싱하는 항목에 따라 `i_<letter>`로 이름 붙입니다. 이들은 전역 인덱스입니다.
+
+| 변수 | 인덱싱 대상 |
+|---|---|
+| `i_b` | 환경(배치) |
+| `i_e` | 엔티티 |
+| `i_l` | 링크 |
+| `i_j` | 조인트 |
+| `i_d` | 자유도 |
+| `i_g` | geom, 충돌 쌍의 두 geom에는 `i_ga`와 `i_gb` |
+| `i_v` | 정점 |
+| `i_p` | 입자 |
+
+[`rigid_solver.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/solvers/rigid/rigid_solver.py), 그 데이터 구조가 있는 [`rigid/data.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/solvers/rigid/data.py), 그리고 [`genesis/engine/entities/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/entities) 아래의 엔티티 클래스부터 읽기 시작합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [규약](../../concepts/conventions.mdx): 축, 회전, 단위, 텐서 형태.
+- [로봇 제어하기](../get-started/control-your-robot.mdx): 제어 루프에서의 로컬 자유도 인덱스.
+- [RigidEntity](../../api/engine/entity/rigid-entity/rigid-entity-class.mdx)와 [RigidJoint](../../api/engine/entity/rigid-entity/rigid-joint.mdx): `*_idx_local` 메서드와 인덱스 속성.

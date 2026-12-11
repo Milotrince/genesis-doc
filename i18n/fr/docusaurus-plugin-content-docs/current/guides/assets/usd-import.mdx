@@ -1,0 +1,177 @@
+---
+sidebar_position: 3
+source_hash: 03bb2e6a32f1
+---
+
+# Importer des assets USD
+
+Genesis World importe les fichiers [Universal Scene Description (USD)](https://openusd.org/) (`.usd`, `.usda`, `.usdc`, `.usdz`) avec [`gs.morphs.USD`](api:genesis.options.morphs.USD). Il lit la géométrie, les matériaux et les articulations `UsdPhysics` du stage : un même fichier peut donc contenir un robot articulé, un objet seul ou toute une pièce d'entités (entities), tels qu'Isaac Sim et des outils similaires les exportent.
+
+Deux exemples chargent des fichiers USD : [`examples/usd/import_stage.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/usd/import_stage.py) charge un réfrigérateur articulé et anime ses articulations, et [`examples/usd/kitchen.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/usd/kitchen.py) charge une cuisine composée de nombreuses entités.
+
+## Installation {/* #installation */}
+
+L'analyse de USD demande les extras `usd`, qui installent `usd-core` :
+
+```bash
+pip install "genesis-world[usd]"
+```
+
+`usd-core` lit les fichiers USD et leurs matériaux `UsdPreviewSurface`. Les matériaux construits sur d'autres shaders demandent un [précalcul des matériaux](#material-baking).
+
+## Exemple minimal {/* #minimal-example */}
+
+Cet extrait de `examples/usd/import_stage.py` télécharge le réfrigérateur depuis le dépôt d'assets de Genesis World sur Hugging Face lors de la première exécution, puis le charge :
+
+```python title="examples/usd/import_stage.py"
+asset_path = snapshot_download(
+    repo_type="dataset",
+    repo_id="Genesis-Intelligence/assets",
+    revision="c50bfe3e354e105b221ef4eb9a79504650709dd2",
+    allow_patterns="usd/Refrigerator055/*",
+    max_workers=1,
+)
+
+# ...
+entities = scene.add_stage(
+    morph=gs.morphs.USD(
+        file=f"{asset_path}/usd/Refrigerator055/Refrigerator055.usd",
+        pos=(0, 0, 0.9),
+        euler=(0, 0, 180),
+    ),
+)
+
+scene.build()
+```
+
+`pos` est en mètres, et `euler` contient des angles extrinsèques x-y-z en degrés.
+
+[`scene.add_stage()`](api:genesis.engine.scene.Scene.add_stage) renvoie une liste avec une [entité](../../api/engine/entity/index.mdx) par système articulé ou par corps rigide libre du fichier. Le réfrigérateur est un seul système articulé, la liste a donc un seul élément, et une pièce en renvoie beaucoup.
+
+## Charger un stage ou une seule entité {/* #loading-a-stage-or-one-entity */}
+
+Les deux points d'entrée prennent le même morph `gs.morphs.USD`, si bien que chaque option de cette page s'applique aux deux :
+
+- **`scene.add_stage(morph=gs.morphs.USD(...))`** charge chaque entité du fichier et les renvoie sous forme de liste. Utilisez-le pour des scènes entières, et pour tout fichier dont vous préférez ne pas lister le contenu à la main.
+- **`scene.add_entity(gs.morphs.USD(...))`** charge une seule entité et la renvoie. Il lit la prim à `prim_path`, ou la prim par défaut du stage quand `prim_path` vaut `None`, et lève une erreur si le stage ne déclare aucune prim par défaut.
+
+## Systèmes articulés et corps rigides {/* #articulations-and-rigid-bodies */}
+
+Genesis World transforme les articulations `UsdPhysics` du stage en un arbre cinématique. Des corps rigides reliés par des articulations deviennent un seul système articulé, et un corps rigide sans articulation devient une entité libre.
+
+| Schéma USD | Articulation Genesis World | Degrés de liberté |
+|---|---|---|
+| `UsdPhysics.RevoluteJoint` | rotoïde | 1 en rotation, avec limites |
+| `UsdPhysics.PrismaticJoint` | prismatique | 1 en translation, avec limites |
+| `UsdPhysics.SphericalJoint` | sphérique | 3 en rotation |
+| `UsdPhysics.FixedJoint` | fixe | 0 |
+| `UsdPhysics.Joint` | lue depuis ses `DriveAPI` et `LimitAPI` par axe : fixe, rotoïde, prismatique, sphérique ou libre | 0 à 6, libre quand aucun axe n'est défini |
+
+La base de chaque système articulé est fixe ou flottante, comme l'asset la déclare. `fixed=True` soude chaque base au monde, `fixed=False` libère chaque base, et [`fixed=None`](api:genesis.options.morphs.USD.fixed) garde l'état défini dans l'asset. `kitchen.py` passe `fixed=False` pour que les appareils déclarés fixes, comme le lave-vaisselle, tombent sur le sol et puissent être déplacés à la souris.
+
+Les stages USD portent leur propre axe vertical (`upAxis`) et leur propre unité (`metersPerUnit`), et Genesis World s'en sert pour convertir l'asset dans son monde direct, axe Z vers le haut, en mètres. `gs.morphs.USD` refuse donc `file_meshes_are_zup`. [Conventions](../../concepts/conventions.mdx) présente les règles d'axes et d'unités.
+
+## Géométrie de collision {/* #collision-geometry */}
+
+Genesis World construit la géométrie de collision à partir des maillages de l'asset comme pour tout maillage, si bien que les options de [Traitement des maillages](./mesh-processing.mdx) s'appliquent à tout le stage :
+
+```python
+gs.morphs.USD(
+    file=usd_file,
+    convexify=False,  # keep concave collision geometry
+    decimate=True,  # still simplify it
+    align=False,  # keep the authored frames of the root links
+)
+```
+
+Une prim de maillage dont `UsdPhysics.MeshCollisionAPI` définit une `approximation` remplace ces options pour ce maillage :
+
+| `approximation` | Géométrie de collision |
+|---|---|
+| `convexHull` | une seule enveloppe convexe, jamais décomposée |
+| `convexDecomposition` | des morceaux convexes, décomposés selon le seuil du morph |
+| `none` | le maillage de triangles brut, par un champ de distance signée |
+| `meshSimplification` | le maillage de triangles décimé, par un champ de distance signée |
+| `sdf` | le maillage de triangles, par un champ de distance signée |
+| `boundingCube`, `boundingSphere` | une boîte ou une sphère ajustée au maillage |
+
+Un collisionneur lié à un matériau `UsdPhysics` prend son frottement dynamique, ou son frottement statique quand seul celui-ci est défini, et sa densité fixe la masse du segment. Les groupes de collision et les paires filtrées définis sur le stage désactivent le contact entre les géométries qu'ils désignent.
+
+`align` replace le repère du segment racine d'un objet libre en son centre de masse, selon ses axes principaux d'inertie. Avec [`align=None`](api:genesis.options.morphs.USD.align), Genesis World aligne les objets rigides libres sans articulation et garde les modèles articulés dans les repères définis dans l'asset. Vérifiez le résultat dans la [vue de débogage](../viewer/visualization.mdx#debug-view), qui dessine la géométrie de collision à la place des maillages visuels.
+
+### Prims visuelles et de collision {/* #visual-and-collision-prims */}
+
+Genesis World décide d'après son nom si une prim de maillage est une géométrie visuelle, une géométrie de collision ou les deux, en le comparant avec `re.match` à deux listes de motifs, [`collision_mesh_prim_patterns`](api:genesis.options.morphs.USD.collision_mesh_prim_patterns) et [`visual_mesh_prim_patterns`](api:genesis.options.morphs.USD.visual_mesh_prim_patterns) :
+
+```python
+gs.morphs.USD(
+    file="robot.usd",
+    collision_mesh_prim_patterns=[r"^([cC]ollision).*"],  # collision-only geometry
+    visual_mesh_prim_patterns=[r"^([vV]isual).*"],  # visual-only geometry
+)
+```
+
+Ce sont les motifs par défaut, qui correspondent aux noms des prims des assets d'Isaac Sim. L'analyseur les applique ainsi :
+
+1. Il parcourt la hiérarchie des prims depuis le sommet, et une prim qui correspond à un motif transmet sa classification à tout son sous-arbre.
+2. Une prim qui correspond seulement aux motifs visuels est uniquement visuelle, et une prim qui correspond seulement aux motifs de collision est uniquement de collision. Une prim qui correspond aux deux ou à aucun est à la fois une géométrie visuelle et de collision, ce qui couvre les assets composés uniquement de maillages, sans convention de nommage.
+3. L'analyseur ignore les prims invisibles. Une prim avec `purpose = "guide"` reste hors des visuels et peut toujours servir de géométrie de collision.
+
+## Dynamique des articulations {/* #joint-dynamics */}
+
+Le schéma physique de base de USD n'a aucun attribut pour le frottement, l'armature, ni la raideur et l'amortissement passifs d'une articulation, si bien que chaque exportateur les stocke sous ses propres noms. Isaac Sim écrit par exemple `physxJoint:jointFriction` et `physxLimit:angular:stiffness`. Pour chaque propriété, Genesis World essaie dans l'ordre une liste de noms d'attributs candidats et lit le premier qui existe, et la valeur reste 0 quand aucun n'existe :
+
+```python
+gs.morphs.USD(
+    file="robot.usd",
+    joint_friction_attr_candidates=[
+        "physxJoint:jointFriction",  # Isaac Sim
+        "physics:jointFriction",
+        "jointFriction",
+        "friction",
+    ],
+)
+```
+
+Les listes par défaut couvrent Isaac Sim et les noms courants de la communauté : ne remplacez une liste que si votre exportateur utilise un nom qu'elle ne contient pas.
+
+| Option du morph | Remplit | Signification |
+|---|---|---|
+| `joint_friction_attr_candidates` | `dofs_frictionloss` | frottement passif de l'articulation |
+| `joint_armature_attr_candidates` | `dofs_armature` | inertie du rotor |
+| `revolute_joint_stiffness_attr_candidates` | `dofs_stiffness` | raideur passive d'une articulation rotoïde, couple par degré |
+| `revolute_joint_damping_attr_candidates` | `dofs_damping` | amortissement passif d'une articulation rotoïde, couple × s par degré |
+| `prismatic_joint_stiffness_attr_candidates` | `dofs_stiffness` | raideur passive d'une articulation prismatique |
+| `prismatic_joint_damping_attr_candidates` | `dofs_damping` | amortissement passif d'une articulation prismatique |
+
+Une articulation rotoïde ou prismatique dont le fichier laisse l'armature à zéro prend [`default_armature`](api:genesis.options.morphs.USD.default_armature), qui stabilise le solveur. Passez `default_armature=None` pour garder zéro. Les gains PD d'un `UsdPhysics.DriveAPI` (`drive:<axis>:physics:stiffness` et `drive:<axis>:physics:damping`) fixent les `kp` et `kv` de l'articulation, que `get_dofs_kp()` et `get_dofs_kv()` relisent.
+
+## Précalcul des matériaux {/* #material-baking */}
+
+Genesis World précalcule en `UsdPreviewSurface` les matériaux construits sur d'autres réseaux de shaders avec NVIDIA Omniverse Kit, qui demande un GPU CUDA et Omniverse Kit 107 ou ultérieur. Sans Kit, Genesis World analyse seulement `UsdPreviewSurface`, et se rabat sur la `displayColor` de chaque prim qui n'a aucun matériau lisible.
+
+1. Installez Omniverse Kit :
+
+   ```bash
+   pip install --extra-index-url https://pypi.nvidia.com/ omniverse-kit
+   ```
+
+2. Acceptez une fois le CLUF d'Omniverse, de façon non interactive :
+
+   ```bash
+   export OMNI_KIT_ACCEPT_EULA=yes
+   ```
+
+Genesis World met en cache le stage précalculé dans son répertoire de cache (voir [Traitement des maillages](./mesh-processing.mdx#caching)) et le lit lors des chargements suivants.
+
+:::note
+
+Un avertissement `Baking process failed: ...` a trois causes habituelles. Le CLUF n'est pas accepté : définissez `OMNI_KIT_ACCEPT_EULA=yes`. Le premier lancement a expiré pendant qu'il installait des dépendances : relancez le programme une fois l'installation terminée. Plusieurs environnements Python partagent des extensions Kit en conflit : supprimez le dossier d'extensions partagé (`~/.local/share/ov/data/ext` sous Linux) et réessayez.
+
+:::
+
+## Voir aussi {/* #see-also */}
+
+- [Traitement des maillages](./mesh-processing.mdx) : comment la géométrie de collision est construite, et les options qui la contrôlent.
+- [Contrôler votre robot](../get-started/control-your-robot.mdx) : piloter les articulations d'un système articulé chargé.
+- [Morph](../../api/engine/entity/morph/index.mdx) : chaque option de `gs.morphs.USD`.

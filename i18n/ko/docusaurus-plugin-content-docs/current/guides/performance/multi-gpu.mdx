@@ -1,0 +1,143 @@
+---
+sidebar_position: 3
+source_hash: 43e43c1e43cb
+---
+
+# 다중 GPU 시뮬레이션과 학습
+
+Genesis World는 두 축으로 확장됩니다. GPU 하나에서는 씬이 같은 월드의 여러 사본을 배치 [병렬 환경](../get-started/parallel-simulation.mdx)으로 동시에 실행합니다. 여러 GPU에 걸쳐서는 장치마다 프로세스 하나가 자체 씬을 실행하며, 환경 변수로 그 장치에 고정됩니다.
+
+<Diagram id="multi-gpu-processes" />
+
+두 번째 GPU를 추가하기 전에 첫 번째 GPU를 채웁니다. GPU 하나는 수천 개의 환경을 실행하며, 더 큰 배치가 프로세스 경계보다 간단하고 빠릅니다. GPU 하나에 담을 수 있는 것보다 많은 환경이 필요하거나, 데이터 병렬 학습이 장치마다 워커 하나를 실행할 때 확장합니다. 두 예제가 이 패턴을 보여 줍니다.
+
+- [`examples/rigid/multi_gpu.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/multi_gpu.py)는 `multiprocessing`으로 GPU마다 독립적인 시뮬레이션 하나를 실행합니다.
+- [`examples/rigid/ddp_multi_gpu.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/ddp_multi_gpu.py)는 PyTorch DDP와 `torchrun`으로 여러 GPU에 걸쳐 모델 하나를 학습합니다.
+
+## 프로세스를 GPU 하나에 고정하기 {/* #pinning-a-process-to-one-gpu */}
+
+Genesis World는 씬을 정확히 장치 하나에서 실행합니다. 각 프로세스는 자체 런타임을 초기화하고, 자체 씬을 빌드하며, 세 환경 변수가 선택하는 장치에 바인딩됩니다.
+
+| 변수 | 선택하는 것 |
+|---|---|
+| `CUDA_VISIBLE_DEVICES` | CUDA와 PyTorch가 볼 수 있는 GPU. 인덱스 하나로 설정하면 프로세스는 그 GPU를 `cuda:0`으로 봅니다 |
+| `QD_VISIBLE_DEVICE` | Genesis World의 커널을 실행하는 컴파일러인 Quadrants의 GPU |
+| `EGL_DEVICE_ID` | 화면 밖 EGL 렌더링의 GPU. 이미지를 렌더링하는 프로세스에만 영향을 줍니다 |
+
+:::warning
+
+변수는 `gs.init()` 전에 설정합니다. Genesis World는 초기화 시 변수를 한 번만 읽으므로, 이후의 변경은 실행 중인 프로세스에 영향을 주지 않습니다.
+
+:::
+
+`CUDA_VISIBLE_DEVICES`와 `QD_VISIBLE_DEVICE`를 같은 인덱스로 설정합니다. 그러면 시뮬레이션과 PyTorch 텐서가 같은 장치를 공유합니다.
+
+## GPU마다 시뮬레이션 하나 {/* #one-simulation-per-gpu */}
+
+`multi_gpu.py`는 GPU마다 프로세스 하나를 시작합니다. 각 워커는 자기 GPU의 변수를 설정한 다음, 일반적인 단일 GPU 프로그램을 실행합니다.
+
+```python title="examples/rigid/multi_gpu.py"
+def run(gpu_id, func):
+    # Set environment args
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+    os.environ["QD_VISIBLE_DEVICE"] = str(gpu_id)
+    os.environ["EGL_DEVICE_ID"] = str(gpu_id)
+    # main script
+    func()
+
+
+if __name__ == "__main__":
+    # One simulation per GPU, a single one when there is no GPU
+    num_gpus = max(torch.cuda.device_count(), 1)
+
+    processes = []
+    for i in range(num_gpus):
+        p = multiprocessing.Process(target=run, args=(i, main))
+        processes.append(p)
+        p.start()
+```
+
+`main()`은 `gs.init(backend=gs.gpu)`를 호출하고, 씬을 빌드하고, 스텝을 진행하며, 어디에도 GPU 인덱스가 없습니다. 고정은 모두 환경 변수가 담당합니다. 롤아웃, 파라미터 스윕, 데이터 생성처럼 그래디언트를 주고받지 않는 독립적인 작업에 이 패턴을 사용합니다.
+
+## DDP를 사용한 데이터 병렬 학습 {/* #data-parallel-training-with-ddp */}
+
+`ddp_multi_gpu.py`는 PyTorch [DistributedDataParallel](https://docs.pytorch.org/docs/stable/notes/ddp.html)(DDP)로 정책을 학습합니다. 각 랭크는 자체 환경 배치를 가진 전체 씬을 소유합니다. DDP는 각 랭크에 모델의 사본을 두고, 매 역전파에서 랭크 간 그래디언트를 평균합니다. 유효 배치는 각 랭크의 `n_envs`에 랭크 수를 곱한 값이므로, GPU를 추가하면 씬을 바꾸지 않고 그래디언트 노이즈가 줄어듭니다.
+
+`torchrun`으로 실행합니다. `torchrun`은 GPU마다 프로세스 하나를 시작하고 DDP가 읽는 변수를 설정합니다.
+
+```bash
+torchrun --standalone --nnodes=1 --nproc_per_node=2 examples/rigid/ddp_multi_gpu.py
+```
+
+`torchrun` 없이 실행하면 스크립트는 단일 랭크로 학습합니다. 각 워커는 자기 랭크를 읽고, 해당 GPU에 자신을 고정하며, 랭크로 Genesis World의 시드를 설정합니다. 그러면 서로 다른 랭크의 환경이 달라집니다.
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+local_rank = int(os.environ.get("LOCAL_RANK", 0))
+os.environ["CUDA_VISIBLE_DEVICES"] = str(local_rank)
+os.environ["QD_VISIBLE_DEVICE"] = str(local_rank)
+# FIXME: Forcing rendering device is not working reliably on all machines
+# os.environ["EGL_DEVICE_ID"] = str(local_rank)
+
+# Each rank simulates its own batch of environments on its GPU, on CPU when there is none.
+gs.init(backend=gs.gpu, seed=local_rank)
+```
+
+렌더링 GPU 고정이 모든 머신에서 안정적으로 동작하지는 않으므로, 예제는 `EGL_DEVICE_ID`를 설정하지 않습니다. 헤드리스 시뮬레이션과 학습에는 렌더링이 필요 없습니다. 따라서 각 랭크가 이미지를 렌더링하고, 사용하는 하드웨어에서 동작함을 확인한 경우에만 이 변수를 설정합니다.
+
+`scene.build()` 후 워커는 프로세스 그룹에 참여합니다. `CUDA_VISIBLE_DEVICES`는 GPU 하나만 보이게 하며, 그 GPU는 `cuda:0`입니다. DDP는 CUDA 텐서는 NCCL로, CPU 텐서는 Gloo로만 동기화하므로, CUDA가 없으면 워커는 CPU의 `gloo` 백엔드로 대체합니다.
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+scene.build(n_envs=args.num_envs)
+
+# model, trained on the CUDA GPU of the rank, otherwise on CPU since gradients are only synchronized across CUDA
+# (NCCL) or CPU (Gloo) tensors, whatever device the scene runs on
+if torch.cuda.is_available():
+    gpu_id = 0
+    torch.cuda.set_device(gpu_id)
+    backend, device = "nccl", torch.device("cuda", gpu_id)
+else:
+    backend, device = "gloo", torch.device("cpu")
+if "WORLD_SIZE" in os.environ:
+    dist.init_process_group(backend=backend, init_method="env://")
+else:
+    # Launched without torchrun, the script trains as a single rank whose group needs no network rendezvous
+    dist.init_process_group(backend=backend, store=dist.HashStore(), rank=0, world_size=1)
+
+# ...
+model = TinyMLP(obs_dim, act_dim).to(device)
+model = DDP(model, device_ids=[device.index] if device.type == "cuda" else None)
+```
+
+학습 루프는 씬의 스텝을 진행하고, Franka의 일반화 위치(형태 `(n_envs, n_qs)`)를 관측값으로 읽으며, DDP가 랭크 간 그래디언트를 평균하게 합니다. GPU 백엔드에서는 상태가 이미 장치에 있으므로, 데이터가 호스트를 거치지 않습니다.
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+for step in range(args.steps):
+    scene.step()
+    qpos = franka.get_qpos().to(device)
+
+    obs = qpos + torch.randn_like(qpos)
+
+    logits = model(obs)
+    target = qpos.sum(dim=1, keepdim=True)
+    loss = torch.nn.functional.mse_loss(logits, target)
+
+    optim.zero_grad(set_to_none=True)
+    loss.backward()  # DDP handles all-reduce, gradients are averaged
+    optim.step()
+    # ...
+```
+
+마지막에는 순서대로 종료합니다. 배리어는 프로세스 그룹이 닫히기 전에 모든 랭크가 같은 지점에 도달하게 하므로, 한 랭크가 일찍 끝날 때 프로그램이 멈추지 않습니다.
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+dist.barrier()  # sync all ranks before shutting down the process group
+dist.destroy_process_group()
+gs.destroy()
+```
+
+`gs.init()` 후 `gs.device`는 Genesis World의 PyTorch 장치를 알려 줍니다. 직접 만드는 텐서를 같은 GPU에 둘 때 사용합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [병렬 시뮬레이션](../get-started/parallel-simulation.mdx): GPU 하나에서의 환경 배치 처리와 `([n_envs,] ...)` 형태 규약입니다.
+- [효율적인 RL 환경 작성](./efficient-environments.mdx): 각 랭크를 쉬지 않게 하는 방법입니다.

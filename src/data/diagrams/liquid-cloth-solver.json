@@ -1,0 +1,190 @@
+{
+  "width": 560,
+  "height": 477,
+  "alt": {
+    "en": "For a liquid: SPH for viscosity and surface tension, MPM for mixing with sand or for gradients, PBD for fast simulation. For a thin sheet: PBD cloth with the legacy coupler, the default, and FEM cloth with the IPC coupler.",
+    "ja": "液体なら、粘性と表面張力には SPH、砂との混合や勾配には MPM、計算の速さを求めるなら PBD。薄いシートなら、デフォルトの legacy coupler では PBD の Cloth、IPC coupler では FEM の Cloth。",
+    "ko": "액체에는 점성과 표면 장력이 중요하면 SPH, 모래와의 혼합이나 기울기가 필요하면 MPM, 빠른 계산을 원하면 PBD를 씁니다. 얇은 시트에는 기본값인 legacy coupler와 함께 PBD 천을, IPC coupler와 함께 FEM 천을 씁니다.",
+    "fr": "Pour un liquide : SPH pour la viscosité et la tension de surface, MPM pour le mélange avec du sable ou pour les gradients, PBD pour une simulation rapide. Pour une feuille mince : le tissu PBD avec le legacy coupler, par défaut, et le tissu FEM avec l'IPC coupler.",
+    "zh-Hans": "液体：重视黏度与表面张力选 SPH，需要与沙子混合或需要梯度选 MPM，追求计算速度选 PBD。薄片：默认的 legacy coupler 下选 PBD Cloth，IPC coupler 下选 FEM Cloth。"
+  },
+  "nodes": [
+    {
+      "id": "sph",
+      "x": 420,
+      "y": 50.5,
+      "w": 250,
+      "tone": "quiet",
+      "label": {
+        "en": "SPH",
+        "ja": "SPH",
+        "ko": "SPH",
+        "fr": "SPH",
+        "zh-Hans": "SPH"
+      },
+      "detail": {
+        "en": "viscosity and surface tension",
+        "ja": "粘性と表面張力",
+        "ko": "점성과 표면 장력",
+        "fr": "viscosité et tension de surface",
+        "zh-Hans": "黏度与表面张力"
+      },
+      "code": "Liquid",
+      "href": "/concepts/physics/soft-solvers/sph/#viscosity-and-surface-tension"
+    },
+    {
+      "id": "mpm",
+      "x": 420,
+      "y": 139.5,
+      "w": 250,
+      "tone": "quiet",
+      "label": {
+        "en": "MPM",
+        "ja": "MPM",
+        "ko": "MPM",
+        "fr": "MPM",
+        "zh-Hans": "MPM"
+      },
+      "detail": {
+        "en": "mixing with sand, or gradients",
+        "ja": "砂との混合、または勾配",
+        "ko": "모래와 혼합, 또는 기울기",
+        "fr": "mélange au sable, ou gradients",
+        "zh-Hans": "与沙子混合，或需要梯度"
+      },
+      "code": "Liquid",
+      "href": "/concepts/physics/soft-solvers/mpm/#liquid"
+    },
+    {
+      "id": "pbd",
+      "x": 420,
+      "y": 228.5,
+      "w": 250,
+      "tone": "quiet",
+      "label": {
+        "en": "PBD",
+        "ja": "PBD",
+        "ko": "PBD",
+        "fr": "PBD",
+        "zh-Hans": "PBD"
+      },
+      "detail": {
+        "en": "fast simulation",
+        "ja": "計算の速さ",
+        "ko": "빠른 계산",
+        "fr": "simulation rapide",
+        "zh-Hans": "计算速度快"
+      },
+      "code": "Liquid",
+      "href": "/concepts/physics/soft-solvers/pbd/#density-and-viscosity"
+    },
+    {
+      "id": "liquid",
+      "x": 110,
+      "y": 139.5,
+      "w": 190,
+      "label": {
+        "en": "Flows as a liquid",
+        "ja": "液体として流れる",
+        "ko": "액체처럼 흐름",
+        "fr": "Liquide qui s'écoule",
+        "zh-Hans": "像液体一样流动"
+      },
+      "detail": {
+        "en": "what matters most?",
+        "ja": "最も重要なのは？",
+        "ko": "무엇이 가장 중요한가?",
+        "fr": "le plus important ?",
+        "zh-Hans": "最看重什么？"
+      }
+    },
+    {
+      "id": "pbd-cloth",
+      "x": 420,
+      "y": 337.5,
+      "w": 250,
+      "tone": "quiet",
+      "label": {
+        "en": "PBD",
+        "ja": "PBD",
+        "ko": "PBD",
+        "fr": "PBD",
+        "zh-Hans": "PBD"
+      },
+      "detail": {
+        "en": "legacy coupler, the default",
+        "ja": "legacy coupler（デフォルト）",
+        "ko": "legacy coupler, 기본값",
+        "fr": "legacy coupler, par défaut",
+        "zh-Hans": "legacy coupler（默认）"
+      },
+      "code": "Cloth",
+      "href": "/concepts/physics/soft-solvers/pbd/"
+    },
+    {
+      "id": "fem-cloth",
+      "x": 420,
+      "y": 426.5,
+      "w": 250,
+      "tone": "quiet",
+      "label": {
+        "en": "FEM",
+        "ja": "FEM",
+        "ko": "FEM",
+        "fr": "FEM",
+        "zh-Hans": "FEM"
+      },
+      "detail": {
+        "en": "IPC coupler",
+        "ja": "IPC coupler",
+        "ko": "IPC coupler",
+        "fr": "IPC coupler",
+        "zh-Hans": "IPC coupler"
+      },
+      "code": "Cloth",
+      "href": "/concepts/physics/soft-solvers/fem/#cloth-and-the-ipc-coupler"
+    },
+    {
+      "id": "sheet",
+      "x": 110,
+      "y": 382.0,
+      "w": 190,
+      "label": {
+        "en": "Bends as a thin sheet",
+        "ja": "薄いシートとして曲がる",
+        "ko": "얇은 시트처럼 휨",
+        "fr": "Feuille mince souple",
+        "zh-Hans": "像薄片一样弯曲"
+      },
+      "detail": {
+        "en": "which coupler?",
+        "ja": "どの coupler か？",
+        "ko": "어떤 coupler?",
+        "fr": "quel coupler ?",
+        "zh-Hans": "使用哪个 coupler？"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "liquid",
+      "to": "sph"
+    },
+    {
+      "from": "liquid",
+      "to": "mpm"
+    },
+    {
+      "from": "liquid",
+      "to": "pbd"
+    },
+    {
+      "from": "sheet",
+      "to": "pbd-cloth"
+    },
+    {
+      "from": "sheet",
+      "to": "fem-cloth"
+    }
+  ]
+}

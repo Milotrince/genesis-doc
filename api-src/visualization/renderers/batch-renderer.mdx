@@ -1,0 +1,22 @@
+---
+sidebar_position: 3
+---
+
+# BatchRenderer
+
+A high-throughput renderer that renders many parallel environments together on the GPU, for large-scale data collection and reinforcement-learning observation generation. Enable it with `gs.Scene(renderer=gs.renderers.BatchRenderer(use_rasterizer=True))`; set `use_rasterizer=False` to path-trace instead. It requires the `gs-madrona` package.
+
+With `n_envs > 1`, camera outputs gain a leading batch dimension, for example `rgb` with shape `(n_envs, height, width, 3)`. It takes its lights at runtime through `scene.add_light(...)` rather than from `VisOptions`. For installation, lighting, and a runnable example, see [Cameras](../../../guides/rendering/cameras.mdx).
+
+## Options
+
+<ApiObject target="genesis.options.renderers.BatchRenderer" />
+
+## Implementation
+
+<ApiObject target="genesis.vis.batch_renderer.BatchRenderer" members undocMembers showInheritance />
+
+## See also
+
+- [Rasterizer](./rasterizer.mdx): the standard single-scene rasterizer.
+- [Examples](../../../guides/policy-training/examples/index.mdx): rendering observations for RL.

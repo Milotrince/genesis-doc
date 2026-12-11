@@ -1,0 +1,160 @@
+---
+sidebar_position: 1
+source_hash: 4b5cb4ee7b77
+---
+
+# 逆運動学と動作計画
+
+このチュートリアルでは、Franka アームに立方体を持ち上げさせます。ハンドの目標姿勢について**逆運動学**（inverse kinematics、IK）を解き、得られたジョイント配置への衝突のない経路を計画し、グリッパーを閉じて持ち上げます。
+
+<Figure src="/media/images/IK_mp_grasp.png" alt="地面の上で初期姿勢をとる Franka アームと、その前に置かれた、アームが持ち上げる小さな立方体" />
+
+完全なスクリプトは [`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py) です。タスクは 4 つのフェーズで進み、それぞれがハンドの目標と、アームと指の制御方式を持ちます。
+
+<Diagram id="grasp-phases" />
+
+プランナーは Genesis World に組み込まれているため、この例に追加の依存関係は必要ありません。
+
+## シーンとロボットの準備 {/* #scene-and-robot-setup */}
+
+シーンには、地面、把持する 4 cm の立方体、Franka アームがあります。立方体は地面に置かれ、その中心は地面から 2 cm の高さにあります。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+cube = scene.add_entity(
+    gs.morphs.Box(
+        size=(0.04, 0.04, 0.04),
+        pos=(0.65, 0.0, 0.02),
+    )
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+scene.build()
+```
+
+Franka には 9 つの**自由度**（degree of freedom、dof）があります。アームのジョイントが 7 つと、グリッパーの指が 2 つです。2 つのインデックス配列を使うと、アームと指に別々に指令を出せます。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+motors_dof = np.arange(7)
+fingers_dof = np.arange(7, 9)
+```
+
+位置制御は比例微分（PD）コントローラーです。そのため自由度ごとに剛性ゲイン `kp` と減衰ゲイン `kv`、そして出力を制限する力の範囲が必要です。次の値は Franka に合わせたもので、別のロボットにはそれぞれの値が必要です。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+franka.set_dofs_kp(
+    np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 100, 100]),
+)
+franka.set_dofs_kv(
+    np.array([450, 450, 350, 350, 200, 200, 200, 10, 10]),
+)
+franka.set_dofs_force_range(
+    np.array([-87, -87, -87, -87, -12, -12, -12, -100, -100]),
+    np.array([87, 87, 87, 87, 12, 12, 12, 100, 100]),
+)
+```
+
+## 逆運動学を解く {/* #solving-inverse-kinematics */}
+
+IK は、リンクを指定の姿勢に置くジョイント位置を求めます。[`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics) はロボットのメソッドです。エンドエフェクターとして働くリンクを指定し、その目標姿勢を与えると、ロボットのすべての自由度についてのジョイント配置 `qpos` を返します。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+end_effector = franka.get_link("hand")
+
+# move to pre-grasp pose
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),
+    quat=np.array([0, 1, 0, 0]),
+)
+```
+
+`pos` の単位はメートルで、`pos` と `quat` はどちらも、Z 軸が上向きの右手系であるワールド座標系で表します。クォータニオンはスカラー部が先頭の `(w, x, y, z)` です。`(0, 1, 0, 0)` はワールドの X 軸まわりの 180 度回転で、グリッパーを立方体に向けて真下に向けます。
+
+返される `qpos` には 2 つの指の自由度も含まれます。指ごとに 0.04 m に設定すると、接近のためにグリッパーが開きます。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# gripper open pos
+qpos[-2:] = 0.04
+```
+
+## ジョイント配置への経路を計画する {/* #planning-a-path-to-the-configuration */}
+
+IK が与えるのは目標のジョイント配置であり、そこに到達する方法ではありません。[`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) は、現在のジョイント配置から `qpos_goal` までの衝突のない経路を求めて経由点を返し、ループはそれをステップごとに 1 つずつ PD コントローラーに送ります。200 個の経由点は `dt = 0.01` s で 2 s の動きになります。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+path = franka.plan_path(
+    qpos_goal=qpos,
+    num_waypoints=200 if "PYTEST_VERSION" not in os.environ else 10,  # 2s duration
+)
+# ...
+# execute the planned path
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+# ...
+# allow robot to reach the last waypoint
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+`PYTEST_VERSION` は、テストスイートがこの例を実行するときに実行時間を短くします。
+
+追加の 100 ステップが必要なのは、PD コントローラーが目標に遅れて追従するためです。最後の経由点を送った時点ではアームはまだそこに届いておらず、そのまま次のフェーズを始めると誤った姿勢から始まります。プランナーとそのオプションについては[経路計画](./path-planning.mdx)を参照してください。
+
+:::tip
+
+`scene.draw_debug_path(path, franka)` は計画した経路をビューアーに描画し、`scene.clear_debug_object()` はそれを消去します。この例では、アームが経路をたどる間、経路を描画します。
+
+:::
+
+## 把持と持ち上げ {/* #grasping-and-lifting */}
+
+タスクの残りでは、IK の求解と制御指令を交互に行います。立方体まで下ろすには、低い目標について IK を解き、アームの 7 つの自由度だけを位置制御で動かし、指は現在の指令を保ちます。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# reach
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.130]),
+    quat=np.array([0, 1, 0, 0]),
+)
+# ...
+franka.control_dofs_position(qpos[:-2], motors_dof)
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+把持するには、指を位置制御から**力制御**に切り替えます。指の位置目標は、立方体の正確な幅と、指がそこに届くかどうかに左右されます。力目標なら立方体を一定の力で挟み込み、指は立方体に止められた位置で止まります。各指は 0.5 N で閉じます。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# grasp
+franka.control_dofs_position(qpos[:-2], motors_dof)
+franka.control_dofs_force(np.array([-0.5, -0.5]), fingers_dof)
+
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+最後に、持ち上げた目標について IK を解き、指で挟み続けたままアームを動かします。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# lift
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.28]),
+    quat=np.array([0, 1, 0, 0]),
+)
+# ...
+franka.control_dofs_position(qpos[:-2], motors_dof)
+for i in range(200 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+指は把持以降ずっと力制御のままなので、立方体はグリッパーとともに持ち上がります。
+
+## 関連項目 {/* #see-also */}
+
+- [高度な IK と並列 IK](./advanced-ik.mdx): 複数のリンクの IK、全環境の一括 IK、順運動学（forward kinematics）、ヤコビアン。
+- [経路計画](./path-planning.mdx): プランナー、そのオプション、物体を保持したままの計画。
+- [ロボットを制御する](../get-started/control-your-robot.mdx): 位置制御、速度制御、力制御の詳細。

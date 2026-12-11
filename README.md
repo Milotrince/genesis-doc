@@ -1,36 +1,50 @@
-# Genesis World Documentation
+# Genesis World documentation content
 
-Source for the Genesis World documentation site, built with [Sphinx](https://www.sphinx-doc.org/) and [MyST Markdown](https://myst-parser.readthedocs.io/).
-
-## Building locally
-
-1. Create a clean Python environment (Python ≥ 3.10) and install Genesis World together with the docs dependencies:
-
-   ```bash
-   pip install genesis-world
-   pip install -r requirements.txt
-   ```
-
-2. Build the site and rebuild it on every change:
-
-   ```bash
-   make html
-   sphinx-autobuild ./source ./build/html
-   ```
-
-   The rendered docs are then served at http://127.0.0.1:8000.
+This repository contains pages, translations, media, diagram specifications, and interactive examples for Genesis World.
+The production site's presentation and publishing tools live in a separate private repository.
 
 ## Contributing
 
-Before contributing, always read the [documentation style guide](STYLE_GUIDE.md). It defines the voice, structure, and formatting conventions every page follows; bring any page you touch in line with it.
+Read `STYLE_GUIDE.md` before editing a page. Install Node 24 and uv, then run `npm ci`.
+Check out the commit in `genesis-world.ref` in an engine checkout and set `GENESIS_SRC` to its absolute path.
 
-## Questions, requests, and bugs
+```sh
+npm run check
+npm start
+npm run build
+```
 
-This repository holds the documentation only. For anything about Genesis World itself, use the main repository:
+The public preview uses the standard Docusaurus theme. It renders interactive examples with neutral controls and lists diagram nodes and edges.
+The branded site uses the same content with its own diagram renderer and styles. The preview is generated in `.preview/`; restart it after changing source files.
+The build checks every locale. `npm run build -- --locale fr` checks one locale.
 
-- **Feature discussions and questions:** [genesis-world discussions](https://github.com/Genesis-Embodied-AI/genesis-world/discussions).
-- **Feature requests and bug reports:** [genesis-world issues](https://github.com/Genesis-Embodied-AI/genesis-world/issues).
+## Content interface
 
-## Publishing
+- `docs/` and `api-src/`: authored pages and API reference definitions.
+- `i18n/`: translations and the authored English `code.json` message catalog. `npm run i18n-status` reports stale translations.
+- `src/data/`: diagrams, sensors, gallery entries, homepage metadata and navigation sections.
+- `src/components/visual/`: simulator-specific interactive examples. Register new exports in `src/components/index.ts`.
+- `src/content/Translate.tsx`: supplies English fallback messages from the public catalog.
+- `static/media/`: images, videos and posters.
+- `scripts/apigen/` and `src/remark/`: API generation and content transforms.
 
-[Read the Docs](https://readthedocs.org/) builds and hosts the site from this repository, as configured in `.readthedocs.yaml`. A change merged to `main` publishes to the `latest` version of the site. That build installs Genesis World from the `main` branch of `genesis-world`, so the API reference follows the current source.
+Interactive examples import `@site/src/runtime/Frame`, `@site/src/runtime/Button`, and the shared figure styles under `@site/src/runtime/styles/`.
+Both renderers supply this interface. A new example using those controls and SVG primitives needs no production-theme change.
+A new shared control or presentation style requires a runtime interface change in both renderers.
+
+`doc-site.json` declares the content format and exact engine release. `genesis-world.ref` pins its source commit.
+Generated API pages and engine facts are build outputs; the production builder regenerates them from that commit.
+All page and message translations stay with their release. Stale translations fall back to English in the assembled production build.
+
+## Releases
+
+`release/1.5.0` maintains documentation for Genesis World 1.5.0. `v1.5.0` marks its initial publication.
+Documentation corrections advance the release branch and replace `/1.5.0/`, without moving the tag or creating documentation revision tags.
+`releases.json` lists supported engine releases. Add the version when creating its release branch, and update `doc-site.json` and `genesis-world.ref` together.
+
+The private publisher updates one release at a time and retains previous built artifacts for rollback.
+The version menu reads the published release list, so adding a release does not require rebuilding older releases.
+The site root redirects to the highest published version. There are no `stable`, `latest`, or `next` publication aliases.
+
+Public pull requests run content checks and build the neutral preview without private credentials.
+Production builds use approved public revisions. Local builds and publishing do not require a private GitHub repository or a pull request.

@@ -1,0 +1,101 @@
+---
+sidebar_position: 7
+source_hash: 0052e54bdfec
+---
+
+# 温度グリッド
+
+[`gs.sensors.TemperatureGrid`](api:genesis.options.sensors.options.TemperatureGrid) は、1 つの剛体リンクのバウンディングボックスを `(nx, ny, nz)` 個のセルのグリッドに分割し、各セルの温度を摂氏で報告します。Genesis World は、接触による伝導、リンク内部の拡散、放射、対流、および任意の発熱からセルの温度を更新します。他のリンクが触れたときに表面がどう温まり、どう冷えるかを観測するのに使います。
+
+<Video src="/media/videos/temperaturegrid.mp4" label="センサーを付けたプラットフォームの上を滑る高温の赤いプッシャー。触れた箇所のセルが青から赤に変わる" />
+
+完全なスクリプトは [`examples/sensors/temperature_grid.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/temperature_grid.py) です。高温のプッシャーと落下させた物体が、センサーを付けたプラットフォームを温める対話型のシーンです。
+
+## 最小例 {/* #minimal-example */}
+
+センサーは剛体エンティティ（entity）の 1 つのリンクに取り付け、`grid_size` で解像度を決めます。ここでは、例のプラットフォームを 10×10 セルの 1 層で覆います。
+
+```python
+temperature_sensor = scene.add_sensor(
+    gs.sensors.TemperatureGrid(
+        entity_idx=platform.idx,
+        link_idx_local=0,
+        grid_size=(10, 10, 1),  # (nx, ny, nz) cells over the bounding box of the link
+        properties_dict=properties_dict,
+        ambient_temperature=22.0,  # degC
+        convection_coefficient=0.0,  # W/(m^2*K), 0.0 disables convective cooling
+        draw_debug=True,
+        debug_temperature_range=(0.0, 80.0),  # degC drawn from blue to red
+    )
+)
+
+scene.build()
+scene.step()
+
+temperatures = temperature_sensor.read()  # degC, shape ([n_envs,] nx, ny, nz)
+```
+
+## 温度の更新の仕組み {/* #how-the-temperature-evolves */}
+
+各ステップで、Genesis World は 4 段階でグリッドを更新します。順に、セル間の拡散、`heat_generation` による発熱、接触を通じた伝導、そして周囲の空気への放射と対流です。
+
+拡散はリンクの熱伝導率に従って隣接セル間に熱を広げ、グリッドの面を通る熱の流れはありません。伝導は接触しているすべてのリンクと、接触面積に比例して熱を交換します。放射と対流は、表面のセルを `ambient_temperature` に向けて冷やしたり温めたりします。各段階は、関わるリンクの[材料特性](#material-properties)を使います。
+
+## 材料特性 {/* #material-properties */}
+
+熱は、熱特性を持つリンクの間でだけ流れます。熱特性は `properties_dict` で与えます。これは**グローバル**なリンクインデックスを [`gs.sensors.TemperatureProperties`](api:genesis.options.sensors.options.TemperatureProperties) に対応付ける辞書です。キー `-1` は、辞書に載っていないすべてのリンクのデフォルトを設定します。このキーがない場合、載っていないリンクとの接触では熱を交換しません。また、センサーのリンクは必ず辞書に載せる必要があります。
+
+```python
+properties_dict = {
+    -1: gs.sensors.TemperatureProperties(  # default for unlisted links
+        base_temperature=-40.0,
+        conductivity=200.0,
+        density=2000.0,
+        specific_heat=1.0,
+        emissivity=0.85,
+    ),
+    platform.base_link_idx: gs.sensors.TemperatureProperties(
+        base_temperature=22.0,
+        conductivity=100.0,
+        density=1000.0,
+        specific_heat=0.2,
+        emissivity=0.4,
+    ),
+    pusher.base_link_idx: gs.sensors.TemperatureProperties(
+        base_temperature=200.0,  # hot
+        conductivity=1000.0,
+        density=2000.0,
+        specific_heat=1.0,
+        emissivity=0.8,
+    ),
+}
+```
+
+| フィールド | 意味 | 単位 |
+|---|---|---|
+| `base_temperature` | 開始時と `scene.reset()` 後のリンクの温度 | °C |
+| `conductivity` | 熱伝導率 | W/(m·K) |
+| `density` | 質量密度 | kg/m³ |
+| `specific_heat` | 比熱容量 | J/(kg·K) |
+| `emissivity` | 放射率、0 から 1 | なし |
+
+`properties_dict`、`ambient_temperature`、`convection_coefficient`、`simulate_all_link_temperatures` は、シーン内のすべての温度センサーで共有します。Genesis World は辞書をマージし、最後に設定された周囲温度と対流係数を使い、1 つのセンサーが要求すればすべてのリンクをシミュレーションします。
+
+## オプション {/* #options */}
+
+- **グリッド。** グリッドはリンクの座標系にあってそのバウンディングボックスに広がるので、リンクと一緒に移動し回転します。セル `(0, 0, 0)` はボックスの下側の角にあります。
+- **周囲の空気。** [`ambient_temperature`](api:genesis.options.sensors.options.TemperatureGrid.ambient_temperature) は周囲の空気の温度で、単位は °C です。[`convection_coefficient`](api:genesis.options.sensors.options.TemperatureGrid.convection_coefficient) は W/(m²·K) 単位の対流熱伝達係数 *h* で、0.0 にすると対流による冷却を無効にします。
+- **他のリンク。** [`simulate_all_link_temperatures`](api:genesis.options.sensors.options.TemperatureGrid.simulate_all_link_temperatures) が `False` のとき、センサー自身のリンク以外のすべてのリンクは `base_temperature` のままです。`True` にすると、熱特性を持つすべてのリンクについてリンクごとに 1 つの温度も更新し、それを `link_temperatures` 属性から読み取れます。
+- **発熱。** [`heat_generation`](api:genesis.options.sensors.options.TemperatureGrid.heat_generation) は `grid_size` と同じ形状の W/m² 単位の配列で、選んだセルに熱を注入します。たとえばリンク内部の発熱体のモデル化に使います。
+- **応答時間。** 秒単位の [`sensor_time_constant`](api:genesis.options.sensors.options.TemperatureGrid.sensor_time_constant) は、検知素子の熱容量をモデル化する一次遅れで `read()` をフィルターします。`read_ground_truth()` はフィルターしていない温度を返します。時定数が 0.0 なら遅れを加えません。
+
+:::tip
+
+`draw_debug=True` は、ビューアー内の各セルを `debug_temperature_range`（°C）にわたって青から赤に色付けします。色付けは `read()` が返す値を変えません。
+
+:::
+
+## 関連項目 {/* #see-also */}
+
+- [データの記録](./recorders.mdx): 温度場をシミュレーションと一緒に保存する方法。
+- [センサー](./index.mdx): 測定値と真値（ground truth）の読み取り、履歴、`scene.read_sensors()` によるバッチ読み取り。

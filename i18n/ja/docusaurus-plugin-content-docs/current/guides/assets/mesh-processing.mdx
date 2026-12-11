@@ -1,0 +1,111 @@
+---
+sidebar_position: 2
+source_hash: 3f7d47c991af
+---
+
+# メッシュ処理
+
+読み込んだメッシュは 2 つの役割を担います。**視覚メッシュ**は作成者が作ったすべての三角形を保持し、エンティティ（entity）を正しい見た目にします。**衝突メッシュ**は物理計算に使われ、物理計算は単純で閉じた凸形状の上で最も速く安定に動作します。スキャナーやアートツールから得たメッシュが、そのいずれかを満たすことはまれです。そのため、メッシュが剛体エンティティになるとき、Genesis World は衝突ジオメトリを作り直し、視覚メッシュはそのまま残します。
+
+<Diagram id="collision-mesh" />
+
+2 つの例がこの方法でメッシュを読み込みます。[`examples/rigid/nonconvex_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/nonconvex_mesh.py) は凹形状のタンクにボールを落とし、[`examples/rigid/convex_decomposition.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/convex_decomposition.py) は分解したメッシュ同士の衝突を示します。
+
+## ソルバーから見える形状の確認 {/* #seeing-what-the-solver-sees */}
+
+[`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) でメッシュを読み込み、[デバッグビュー](../viewer/visualization.mdx#debug-view)を有効にして結果を確認します。デバッグビューは、すべての剛体エンティティについて、視覚メッシュの代わりに衝突ジオメトリを描画します。
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(debug=True),  # draw collision geometry
+)
+tank = scene.add_entity(
+    gs.morphs.Mesh(
+        file="meshes/tank.obj",
+        scale=5.0,
+        fixed=True,
+        euler=(90, 0, 0),  # extrinsic x-y-z, degrees
+    ),
+)
+```
+
+このパイプラインが適用されるのは剛体エンティティだけです。変形体エンティティは、メッシュを別の方法で使います（[変形体シミュレーション用のメッシュ](#meshes-for-deformable-simulation)を参照）。
+
+## 凸化と分解 {/* #convexification-and-decomposition */}
+
+剛体エンティティでは、[`convexify`](api:genesis.options.morphs.Mesh.convexify) は設定しなければ `True` になり、各衝突メッシュを凸形状に置き換えます。デフォルトの衝突検出は凸形状を扱います。箱やマグカップには凸包 1 つで十分ですが、ボウル、タンク、取っ手の付いた工具では、凸包がくぼみを埋めてしまいます。そのような形状では、Genesis World は [CoACD](https://github.com/SarahWeiii/CoACD) でメッシュを凸形状の部品に分割し、部品全体で凹形状に沿わせます。
+
+分解は凸包 1 つよりはるかに高コストなため、Genesis World は凸包が粗すぎる場合にだけ分解を実行します。凸包の体積誤差 `|V_hull / V_mesh - 1|` を測り、その誤差がしきい値を超えたときに分解します。
+
+- **[`decompose_object_error_threshold`](api:genesis.options.morphs.Mesh.decompose_object_error_threshold):** 基本的な剛体の物体に対するしきい値。
+- **[`decompose_robot_error_threshold`](api:genesis.options.morphs.Mesh.decompose_robot_error_threshold):** 多関節ロボットのリンクに対するしきい値。デフォルトは `float("inf")` なので、各リンクは凸包 1 つになります。
+
+常に分解するにはしきい値を `0.0` に、分解しないようにするには `float("inf")` に設定します。
+
+```python
+gs.morphs.Mesh(
+    file="concave.obj",
+    convexify=True,
+    decompose_object_error_threshold=0.0,  # always decompose
+)
+```
+
+メッシュを凹形状のまま保つには、代わりに `convexify=False` を設定します。この場合、メッシュは符号付き距離場（SDF）を通じて衝突し、SDF には閉じた表面が必要です。そのため Genesis World は、開いているメッシュや自己交差しているメッシュをまず**水密化**します。つまり、メッシュを 1 つの閉じた表面で包みます。[`watertighten`](api:genesis.options.morphs.Mesh.watertighten) は、包むときの簡略化の強さを 0（メッシュをそのまま保つ）から 8 の範囲で設定し、`None` は包む処理を省きます。
+
+### CoACD の調整 {/* #tuning-coacd */}
+
+分解を実行するとき、[`gs.options.CoacdOptions`](api:genesis.options.misc.CoacdOptions) は部品の当てはまりと部品の数のバランスを取ります。
+
+```python
+gs.morphs.Mesh(
+    file="concave.obj",
+    coacd_options=gs.options.CoacdOptions(
+        threshold=0.05,  # concavity tolerance: lower fits tighter, with more hulls
+        max_convex_hull=-1,  # -1 for no cap on the number of hulls
+    ),
+)
+```
+
+接触に影響するくぼみを凸包が捉えていない場合は、[`threshold`](api:genesis.options.misc.CoacdOptions.threshold) を下げます。衝突検出に時間がかかりすぎる場合は、[`max_convex_hull`](api:genesis.options.misc.CoacdOptions.max_convex_hull) で凸包の数を制限します。[`resolution`](api:genesis.options.misc.CoacdOptions.resolution) は分解が形状をサンプリングする細かさを、[`preprocess_mode`](api:genesis.options.misc.CoacdOptions.preprocess_mode) は最初に入力を多様体に修復するかどうかを設定します。
+
+その他のオプションは、[CoACD のドキュメント](https://github.com/SarahWeiii/CoACD)で説明しています。
+
+## 間引き {/* #decimation */}
+
+三角形の多い衝突メッシュは、衝突検出を遅くし、数値的な安定性を損ないます。間引きは、メッシュを目標の三角形数に向けて簡略化します。
+
+```python
+gs.morphs.Mesh(
+    file="high_poly.obj",
+    decimate=True,
+    decimate_face_num=500,  # target triangle count
+    decimate_aggressiveness=2,  # 0 is lossless, 8 reaches the target at any cost
+)
+```
+
+- **[`decimate`](api:genesis.options.morphs.Mesh.decimate):** `convexify` が `True` のときはデフォルトで `True`、それ以外では `False`。凹形状の衝突メッシュは表面の細部のために残すものであり、間引きはその細部を取り除くためです。Genesis World は、5000 面を超えるメッシュが間引かれずに残っていると、警告をログに出します。
+- **[`decimate_face_num`](api:genesis.options.morphs.Mesh.decimate_face_num):** 目標の三角形数。これより低い目標では形状が失われすぎるため、100 より大きく保ちます。100 を下回ると、Genesis World は警告を出します。
+- **[`decimate_aggressiveness`](api:genesis.options.morphs.Mesh.decimate_aggressiveness):** 0 から 8 の整数。レベル 0 は無損失、2 は形状のすべての特徴を保ち、5 は形状を目に見えて変えることがあり、8 は忠実度にかかわらず目標に到達します。
+
+## 変形体シミュレーション用のメッシュ {/* #meshes-for-deformable-simulation */}
+
+変形体エンティティは、剛体のパイプラインを通りません。有限要素法（finite element method、FEM）の固体はメッシュの表面を溶接して四面体で埋め、FEM の布は表面の三角形を直接シミュレーションし、位置ベース動力学（position-based dynamics、PBD）のエンティティは表面を一様な辺の長さにリメッシュします。Genesis World は、これをエンティティの作成時に行います。
+
+```python
+entity = scene.add_entity(
+    morph=gs.morphs.Mesh(file="meshes/duck.obj"),
+    material=gs.materials.FEM.Elastic(E=1e5, nu=0.4),  # E in Pa, nu dimensionless
+)
+```
+
+マテリアルとそのソルバーについては、[変形体と流体](../physics/deformables-and-fluids.mdx)で説明します。
+
+## キャッシュ {/* #caching */}
+
+メッシュの分解や水密化には数秒かかることがあるため、Genesis World はすべての結果を `~/.cache/genesis`（Linux で該当する変数が設定されていれば `$XDG_CACHE_HOME/genesis`）にキャッシュします。キャッシュのキーは、入力ジオメトリと、その結果を生んだオプションです。同じ入力で再び読み込むとキャッシュを読み、オプションを変えるとメッシュを再処理します。キャッシュの場所を変えるには、`GS_CACHE_FILE_PATH` を設定します。
+
+## 関連項目 {/* #see-also */}
+
+- [アセットの読み込み](./loading-assets.mdx): 形式、姿勢、ファイルパス。
+- [規約](../../concepts/conventions.mdx): 座標系と Y 軸が上のメッシュ。
+- [衝突検出](../../concepts/physics/rigid-solver/collision-detection.mdx): 剛体ソルバーが凸形状と SDF のジオメトリを使う方法。

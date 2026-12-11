@@ -1,0 +1,18 @@
+---
+sidebar_position: 2
+---
+
+# RecorderManager
+
+The `RecorderManager` is the per-scene component that drives every recorder: it holds the registered recorders, samples their data functions as the scene steps, and flushes and closes them when recording stops. You do not construct or call it directly. Register recorders through `scene.add_recorder` (or `sensor.start_recording`, or `scene.start_recording` for a scene trajectory) and stop them through `scene.stop_recording`; the manager does the rest.
+
+For the recording workflow, registering recorders, and camera video capture, see [Recording data](../../guides/sensing/recorders.mdx).
+
+<ApiObject target="genesis.recorders.recorder_manager.RecorderManager" members undocMembers showInheritance />
+
+## See also
+
+- [Recording data](../../guides/sensing/recorders.mdx): task-oriented guide to recording.
+- [Recorder](./recorder.mdx): base recorder class.
+- [File writers](./file-writers.mdx) and [Plotters](./plotters.mdx): the recorder options you pass to `add_recorder`.
+- [Scene](../engine/scene.mdx): `scene.add_recorder`, `scene.start_recording`, and `scene.stop_recording`.

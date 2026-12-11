@@ -1,0 +1,114 @@
+---
+sidebar_position: 1
+source_hash: c2969cd3603f
+---
+
+# 도메인 무작위화
+
+고정된 시뮬레이션 하나에서 학습한 정책은 그 시뮬레이션의 특이점까지 학습합니다. 그러면 마찰, 링크 질량, 모터 게인이 모델과 다르고 시간에 따라 변하는 실제 로봇에서 정책이 실패합니다. **도메인 무작위화**(domain randomization)는 병렬 환경마다 서로 다른 물리 파라미터와 작업 파라미터를 샘플링합니다. 그래서 정책은 동역학의 분포 위에서 학습하고, 그 분포 전체에서 통하는 행동을 익힙니다. Genesis World에서 환경별 값은 맨 앞에 `n_envs` 차원을 가진 텐서이며, 배치 설정 메서드에 전달합니다.
+
+무작위화에는 두 종류가 있으며, 적용하는 시점이 다릅니다.
+
+- **물리 무작위화**는 로봇과 로봇의 접촉을 기술합니다. 마찰, 질량, 질량 중심, PD 게인이 여기에 속합니다. `scene.build()` 이후 한 번 설정하면, 각 환경이 실행 내내 조금씩 다른 몸체를 시뮬레이션합니다. 매 스텝 다시 쓰면 시간이 들고 솔버가 불안정해질 수 있습니다.
+- **작업 무작위화**는 에피소드를 기술합니다. 속도 명령, 생성 자세, 초기 상태가 여기에 속합니다. 환경의 리셋에서, 방금 종료된 환경에 대해 다시 샘플링합니다.
+
+## 환경별 물리 무작위화 {/* #randomizing-physics-per-environment */}
+
+강체 엔티티(entity)는 실제 로봇으로의 전이에 가장 중요한 속성마다 배치 설정 메서드를 가지며, 각 메서드는 맨 앞에 `n_envs` 차원을 가진 텐서를 받습니다. 다음 발췌는 [`examples/rigid/domain_randomization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/domain_randomization.py)에서 가져왔으며, 이 예제는 8개 환경에 걸쳐 Go2 사족 보행 로봇을 무작위화합니다. 각 링크의 마찰에 [0.5, 1.5) 범위의 배율을, 질량에 [0.75, 1.25) 범위의 배율을 곱하고, 질량 중심을 각 축을 따라 최대 5 cm 이동합니다.
+
+```python title="examples/rigid/domain_randomization.py"
+scene = gs.Scene(
+    # ...
+    rigid_options=gs.options.RigidOptions(
+        # Giving each environment its own masses and centers of mass is what this exists for: without it the
+        # link info is shared, and a per-environment value has nowhere to live.
+        batch_links_info=True,
+        # ...
+    ),
+    # ...
+)
+# ... add the plane and the Go2 ...
+n_envs = 8
+scene.build(n_envs=n_envs)
+
+robot.set_friction_ratio(
+    friction_ratio=0.5 + torch.rand(scene.n_envs, robot.n_links),
+    links_idx_local=np.arange(0, robot.n_links),
+)
+# ...
+robot.set_links_mass(
+    robot.get_links_mass() * (0.75 + 0.5 * torch.rand(scene.n_envs, robot.n_links, device=gs.device))
+)
+# ...
+robot.set_links_COM(
+    com=robot.get_links_COM() + (-0.05 + 0.1 * torch.rand(scene.n_envs, robot.n_links, 3, device=gs.device))
+)
+```
+
+[`set_friction_ratio`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_friction_ratio)는 각 링크의 마찰 계수에 비율을 곱하므로, 비율 1.0은 모델의 마찰을 그대로 유지합니다. [`set_links_mass`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_mass)와 [`set_links_COM`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_COM)은 값 자체를 받으며, 단위는 킬로그램과 링크 좌표계 기준의 미터입니다. 그래서 예제는 모델 값을 다시 읽어 배율을 곱하거나 이동한 값을 씁니다. `set_links_mass`는 관성을 작성된 그대로 두며, 관성은 `set_links_inertia`가 설정합니다.
+
+마찰 비율은 환경별 상태이므로 `set_friction_ratio`는 어떤 씬에서도 동작합니다. 질량, 질량 중심, 관성은 모델에 속합니다. 씬이 `batch_links_info=True`를 설정하지 않으면 Genesis World는 모델을 배치 전체에 대해 한 번만 저장합니다. 아래의 자유도(degree of freedom) 속성과 `batch_dofs_info=True`도 마찬가지입니다. 각 옵션은 환경마다 모델 데이터의 사본을 하나씩 저장합니다. 이 사본은 메모리와 읽기 대역폭을 쓰고, 메모리 대역폭에 묶인 커널을 느리게 합니다. 그러므로 무작위화하는 옵션만 켭니다.
+
+## 액추에이터 게인 무작위화 {/* #randomizing-actuator-gains */}
+
+무작위화한 PD 게인은 실제 모터를 모델링합니다. 실제 모터는 튜닝이 불완전하고 모터마다 다릅니다. 게인 설정 메서드는 자유도마다 값 하나를 받으며, 맨 앞의 `n_envs` 차원은 각 환경에 고유한 컨트롤러를 부여합니다.
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        batch_dofs_info=True,  # one set of gains per environment
+    ),
+)
+# ... add the robot and build ...
+
+# Shape (n_envs, len(motors_dof_idx)) each.
+robot.set_dofs_kp(4000 + 1000 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_kv(400 + 100 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_armature(0.01 + 0.02 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+```
+
+`set_dofs_kp`와 `set_dofs_kv`는 PD 컨트롤러의 위치 게인과 속도 게인을 설정하고, `set_dofs_armature`는 로터 관성을 설정합니다. 로터 관성은 강성이 큰 조인트를 안정시킵니다. 두 번째 인자 `dofs_idx_local`은 갱신할 자유도를 나열하며, 여기서는 조인트 이름으로 찾은 구동 자유도입니다.
+
+## 에피소드별 명령과 상태 무작위화 {/* #randomizing-commands-and-states-per-episode */}
+
+작업 무작위화는 에피소드마다 바뀌므로 리셋에서 다시 샘플링합니다. [보행 예제](./examples/locomotion.mdx)는 환경이 리셋되거나 재샘플링 간격이 지날 때마다 새 속도 명령을 뽑습니다. [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py)에서 가져온 다음 발췌는 배치 전체에서 균등 분포로 샘플링한 다음, 선택된 환경의 명령만 씁니다.
+
+```python title="examples/locomotion/go2_env.py"
+def gs_rand(lower, upper, batch_shape):
+    assert lower.shape == upper.shape
+    return (upper - lower) * torch.rand(size=(*batch_shape, *lower.shape), dtype=gs.tc_float, device=gs.device) + lower
+
+
+def _resample_commands(self, envs_idx):
+    commands = gs_rand(*self.commands_limits, (self.num_envs,))
+    if envs_idx is None:
+        self.commands.copy_(commands)
+    else:
+        torch.where(envs_idx[:, None], commands, self.commands, out=self.commands)
+```
+
+생성 자세와 초기 상태도 같은 방식으로 다룹니다. 무작위화한 텐서를 만든 다음 설정 메서드의 `envs_idx`로 씁니다. 그러면 에피소드가 진행 중인 환경은 상태를 유지합니다. 예를 들어 `entity.set_pos(random_pos, envs_idx=envs_idx)`는 물체의 시작 위치를 무작위화합니다.
+
+## 설정 메서드 참조 {/* #setter-reference */}
+
+| 메서드 | 형태 | 무작위화 대상 | 필요 조건 |
+|---|---|---|---|
+| `set_friction_ratio` | `(n_envs, n_links)` | 각 링크의 마찰(배율) | |
+| `set_links_mass` | `(n_envs, n_links)` | 각 링크의 질량, kg | `batch_links_info=True` |
+| `set_links_COM` | `(n_envs, n_links, 3)` | 각 링크의 질량 중심, m, 링크 좌표계 | `batch_links_info=True` |
+| `set_links_inertia` | `(n_envs, n_links, 3, 3)` | 각 링크의 관성, 관성 좌표계 | `batch_links_info=True` |
+| `set_dofs_kp` | `(n_envs, n_dofs)` | PD 위치 게인 | `batch_dofs_info=True` |
+| `set_dofs_kv` | `(n_envs, n_dofs)` | PD 속도 게인 | `batch_dofs_info=True` |
+| `set_dofs_armature` | `(n_envs, n_dofs)` | 로터 관성 | `batch_dofs_info=True` |
+
+`n_dofs`는 `dofs_idx_local`에 있는 자유도의 수입니다. 모든 설정 메서드는 일부 환경만 갱신하기 위한 `envs_idx`를 받습니다.
+
+## 지침 {/* #guidelines */}
+
+- **텐서 크기는 씬에서 정합니다.** `scene.n_envs`와 엔티티의 `n_links` 또는 `n_dofs`를 사용하면, 환경 수가 바뀔 때 형태가 씬을 따라갑니다.
+- **측정할 수 없는 것을 무작위화합니다.** 각 범위의 중심을 가장 좋은 추정값에 두고, 불확실성을 덮을 만큼 범위를 넓힙니다. 잘 아는 파라미터의 범위를 넓히면 작업을 학습하기만 더 어려워집니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [강화 학습(reinforcement learning)으로 보행 정책 학습](./examples/locomotion.mdx): 에피소드마다 명령을 다시 샘플링하는 완전한 파이프라인입니다.
+- [효율적인 강화 학습 환경 작성](../performance/efficient-environments.mdx): 무작위화한 환경에서 동기화를 없애는 방법입니다.

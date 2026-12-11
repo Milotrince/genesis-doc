@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+source_hash: 98f3d9809442
+---
+
+# FEM
+
+有限要素法（finite element method、FEM）ソルバーは、各エンティティ（entity）を四面体に分割し、各四面体の変形をその 4 頂点の位置から計算します。マテリアルの構成モデルが、その変形を頂点にかかる力に変換します。続いて各サブステップが、陽的な更新または陰的な求解によって頂点を進めます。
+
+<Diagram id="fem-substep" />
+
+エンティティのマテリアル、つまり [`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic)、[`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle)、[`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth) が FEM ソルバーを選択し、[`gs.options.FEMOptions`](api:genesis.options.solvers.FEMOptions) がソルバーを設定します。次の片持ち梁は一端が固定され、重力でたわみます。
+
+```python
+import genesis as gs
+
+gs.init()
+scene = gs.Scene(fem_options=gs.options.FEMOptions(use_implicit_solver=True))
+
+beam_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.5, 0.06, 0.06)),
+    material=gs.materials.FEM.Elastic(E=1e6, nu=0.2, model="linear_corotated"),
+)
+# The box spans -0.25 to 0.25 m along x in the frame of its morph, so this clamps its left end
+beam_spec.select(gs.indices.Vertex.in_box((-0.25, -0.03, -0.03), (-0.249, 0.03, 0.03))).set_is_fixed(True)
+beam = scene.add_entity(spec=beam_spec)
+
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## 四面体要素 {/* #tetrahedral-elements */}
+
+エンティティを追加すると、Genesis World は TetGen で morph の表面を四面体に分割し、結果をディスクにキャッシュします。メッシュの品質は morph が決めます。[`maxvolume`](api:genesis.options.morphs.Box.maxvolume) は四面体の体積の上限で、値を小さくすると要素が増え、変形の解像度が上がり、サブステップあたりのコストも上がります。
+
+各四面体が 1 つの**要素**です。ビルド時に、ソルバーは各要素について、頂点の静止位置 $\mathbf x_0, \dots, \mathbf x_3$ から 2 つの量を保存します。静止時の辺行列 $[\,\mathbf x_0 - \mathbf x_3,\ \mathbf x_1 - \mathbf x_3,\ \mathbf x_2 - \mathbf x_3\,]$ の逆行列 $\mathbf B$ と、静止時の体積 $V$ です。頂点の順序が逆向きの要素があると、ビルド時にエラーになります。質量は頂点に集中させます。各要素は 4 つの頂点それぞれに $\rho V / 4$ を与えます。
+
+シミュレーション中、要素の[変形勾配](./index.mdx#deformation-and-stress)は、現在の位置から同じ方法で作った変形後の辺行列 $\mathbf D$ に $\mathbf B$ を掛けたものです。
+
+$$\mathbf F = \mathbf D\,\mathbf B, \qquad J = \det \mathbf F .$$
+
+四面体の内部の変位は 4 頂点について線形なので、$\mathbf F$ は要素内で一定です。マテリアルのモデルが第 1 Piola-Kirchhoff 応力 $\mathbf P = \partial\psi/\partial\mathbf F$ を与え、要素は $-V\,\mathbf P\,\mathbf B^\top$ の各列を最初の 3 頂点に、その和の符号を反転したものを 4 番目の頂点に加えます。そのため要素の力の和はゼロになり、運動量が保存されます。
+
+## 弾性モデル {/* #elastic-models */}
+
+[`model`](api:genesis.engine.materials.FEM.elastic.Elastic.model) は、ラメ定数 $\mu$ と $\lambda$ からひずみエネルギー密度 $\psi(\mathbf F)$ を選びます。Genesis World はこれらを [`E`](api:genesis.engine.materials.FEM.elastic.Elastic.E) と [`nu`](api:genesis.engine.materials.FEM.elastic.Elastic.nu) から導きます。デフォルトは `"linear"` です。
+
+- **`"linear"`:** $\psi = \mu\lVert\boldsymbol\varepsilon\rVert_F^2 + \tfrac{\lambda}{2}(\operatorname{tr}\boldsymbol\varepsilon)^2$、微小ひずみは $\boldsymbol\varepsilon = \tfrac12(\mathbf F + \mathbf F^\top) - \mathbf I$ です。応力は $\mathbf F$ について線形で、ヘッセ行列は一定です。$\boldsymbol\varepsilon$ がゼロになるのは単位行列のときだけなので、回転した要素はひずんでいると見なされます。大きな回転のもとでは、このモデルは見かけの応力を生み、要素が膨らみます。
+- **`"stable_neohookean"`:** $\psi = \tfrac12\left[\mu(\lVert\mathbf F\rVert_F^2 - 3) + \lambda'(J - \alpha)^2\right]$、ここで $\lambda' = \lambda + \mu$、$\alpha = 1 + \mu/\lambda'$ です。$\lambda$ をずらすことで、微小ひずみでは線形モデルと同じ剛性になり、$\alpha$ によって静止形状の応力がゼロになります。エネルギーに $J$ の対数を含まないため、退化した要素や反転した要素でも有限のままで、大変形や激しい接触に向いています。
+- **`"linear_corotated"`:** 要素の座標系で測った線形エネルギーです。ソルバーは各サブステップの開始時に $\mathbf F$ の極分解から回転 $\mathbf R$ を取り出し、$\boldsymbol\varepsilon = \tfrac12(\mathbf R^\top\mathbf F + \mathbf F^\top\mathbf R) - \mathbf I$ を評価します。回転にはエネルギーがかからず、伸びに対する応答は線形のままです。
+
+下の図は、重力を受ける三角形の梁で 3 つのモデルを実行します。各応力の式は四面体から三角形に落としたものです。同じ `E` と `nu` では、線形の梁はより低く垂れ下がり、曲がるにつれて伸びます。一方、安定 Neo-Hookean と共回転の梁は面積を保ちます。
+
+<FemBeam />
+
+陽的ソルバーはモデルの応力を評価し、陰的ソルバーはそのヘッセ行列も評価します。どちらも 3 つのモデルのうち 2 つに実装されています。
+
+| `model` | 陽的ソルバー | 陰的ソルバー |
+|---|---|---|
+| `"linear"` | 対応 | 対応 |
+| `"stable_neohookean"` | 対応 | 非対応: カーネルのコンパイル時にエラー |
+| `"linear_corotated"` | 非対応: カーネルのコンパイル時にエラー | 対応 |
+
+## 陽的積分 {/* #explicit-integration */}
+
+デフォルトは陽的ソルバーです（`use_implicit_solver=False`）。長さ $\Delta t$ の各サブステップは、弾性力から各頂点の速度を更新し、次に新しい速度から位置を更新します。
+
+$$\mathbf v \leftarrow e^{-\Delta t\,c}\left(\mathbf v + \Delta t\,\mathbf f / m\right) + \Delta t\,\mathbf g, \qquad \mathbf x \leftarrow \mathbf x + \Delta t\,\mathbf v,$$
+
+ここで $c$ は [`damping`](api:genesis.options.solvers.FEMOptions.damping) で、重力を除いた速度の減衰率（単位 1/s）です。1 サブステップのコストは要素に対する 1 パスと頂点に対する 1 パスで、線形求解はありません。
+
+この更新が安定なのは、サブステップが、弾性波が最小の要素を横切る時間より短い間だけです。この時間は `E` が大きくなるほど、`nu` が 0.5 に近づくほど、要素が小さくなるほど短くなるため、硬い物体や細かいメッシュの物体には短いサブステップが多数必要です。位置が NaN になると、Genesis World はエラーを報告し、タイムステップを短くするよう促します。ソルバーの間隔は、`FEMOptions` の [`dt`](api:genesis.options.solvers.FEMOptions.dt) か、`SimOptions` の [`substeps`](api:genesis.options.solvers.SimOptions.substeps) で設定します。
+
+## 陰的積分 {/* #implicit-integration */}
+
+[`use_implicit_solver=True`](api:genesis.options.solvers.FEMOptions.use_implicit_solver) にすると、各サブステップは後退オイラー法のステップになります。ソルバーは、次の増分エネルギーを最小にする終端位置 $\mathbf x$ を求めます。
+
+$$E(\mathbf x) = \sum_i \frac{m_i}{2\Delta t^2}\lVert\mathbf x_i - \tilde{\mathbf x}_i\rVert^2 + \sum_e V_e\,\psi(\mathbf F_e) + E_\text{damping}(\mathbf x),$$
+
+ここで $\tilde{\mathbf x}_i = \mathbf x_i^n + \Delta t\,\mathbf v_i^n + \Delta t^2\,\mathbf g$ は、弾性力がない場合に各頂点が到達する位置です。新しい速度は変位を $\Delta t$ で割ったものです。このステップは陽的な限界よりはるかに長いサブステップでも安定なので、硬い物体を少ないサブステップで動かせます。その代わり、サブステップごとに線形求解が必要です。
+
+ソルバーはニュートン法で $E$ を最小化します。各ニュートン反復は、ヘッセ行列の線形方程式を前処理付き共役勾配法（preconditioned conjugate gradient、PCG）で解きます。前処理には、ヘッセ行列の 3×3 対角ブロックと、各エンティティの頂点クラスターの剛体運動による粗い補正を使います。求解を制御する `FEMOptions` のオプションは次のとおりです。
+
+| オプション | デフォルト | 効果 |
+|---|---|---|
+| [`n_newton_iterations`](api:genesis.options.solvers.FEMOptions.n_newton_iterations) | `1` | サブステップあたりのニュートン反復回数。 |
+| [`newton_dx_threshold`](api:genesis.options.solvers.FEMOptions.newton_dx_threshold) | `1e-6` m | 1 回の反復での頂点の移動量（二乗平均平方根）がこの値を下回ると、その環境は反復を終えます。 |
+| [`n_pcg_iterations`](api:genesis.options.solvers.FEMOptions.n_pcg_iterations) | `500` | ニュートン反復あたりの PCG 反復回数。 |
+| [`pcg_threshold`](api:genesis.options.solvers.FEMOptions.pcg_threshold) | 単精度で `1e-6`、倍精度で `1e-9` | PCG が停止する、二乗残差の減少率。位置の誤差はその平方根に比例します。 |
+| [`n_linesearch_iterations`](api:genesis.options.solvers.FEMOptions.n_linesearch_iterations) | `0` | 各ニュートンステップの後のバックトラッキング回数。`0` では、ニュートンステップを常に全量で進めます。 |
+
+陰的ソルバーの 2 つのモデルはどちらも、エネルギーが終端位置について 2 次です。線形モデルは常にそうであり、共回転モデルはサブステップの開始時に $\mathbf R$ を固定するためそうなります。そのためヘッセ行列はサブステップ内で一定で、`pcg_threshold` まで解いた 1 回のニュートン反復で最小値に到達します。これが、デフォルトを 1 回の反復とライン探索なしにしている理由です。筋肉もエネルギーを 2 次に保ちます（[筋肉](#muscles)を参照）。
+
+陰的ソルバーはレイリー減衰モデルで減衰させ、$E_\text{damping}$ が質量項と剛性項を加えます。
+
+$$E_\text{damping} = \sum_i \frac{\alpha\,m_i}{2\Delta t}\lVert\mathbf x_i - \mathbf x_i^n\rVert^2 + \sum_e \frac{\beta\,V_e}{2\Delta t}\,\delta\mathbf F_e : \frac{\partial^2\psi}{\partial\mathbf F^2} : \delta\mathbf F_e ,$$
+
+ここで $\delta\mathbf F_e$ はサブステップでの $\mathbf F_e$ の変化です。[`damping_alpha`](api:genesis.options.solvers.FEMOptions.damping_alpha)（$\alpha$、デフォルト `0.5`）は質量に比例してすべての運動を遅くし、[`damping_beta`](api:genesis.options.solvers.FEMOptions.damping_beta)（$\beta$、デフォルト `5e-4`）は剛性に比例して変形を減衰させるので、硬いメッシュの速い振動から先に取り除きます。`damping` は陽的ソルバーにのみ適用されます。
+
+硬い物体、長いタイムステップ、そして陰的ソルバーを必須とする SAP カプラーによる接触には、陰的ソルバーを選びます。安定 Neo-Hookean モデルや、シーンがもともと短いサブステップで動く柔らかい物体には、陽的ソルバーを選びます。
+
+## 筋肉 {/* #muscles */}
+
+`FEM.Muscle` は、繊維を持つ `FEM.Elastic` です。各要素は静止時の繊維方向 $\mathbf m$（デフォルトは `(0, 0, 1)`）と、[`n_groups`](api:genesis.engine.materials.FEM.muscle.Muscle.n_groups) 個のうち 1 つの筋肉グループを持ちます。グループの活性化量 $a$ が繊維に沿った能動応力を加えます。剛性 $k$ は `E` と等しくなります。
+
+$$\mathbf P_\text{active} = k\,a\,\mathbf d\,\mathbf m^\top, \qquad \mathbf d = \frac{\mathbf F\mathbf m}{\lVert\mathbf F\mathbf m\rVert},$$
+
+したがって正の $a$ は、繊維の変形後の方向 $\mathbf d$ に沿って要素を収縮させます。陽的ソルバーは $\mathbf d$ を現在の $\mathbf F$ から求めます。陰的ソルバーはサブステップの開始時から求め、それによってエネルギーが終端位置について 2 次に保たれます。グループと方向は [`set_muscle`](api:genesis.engine.entities.fem_entity.FEMEntity.set_muscle) で、活性化量は各ステップの前に [`set_actuation`](api:genesis.engine.entities.fem_entity.FEMEntity.set_actuation) で設定します。制御ループは[筋肉駆動](../../../guides/physics/muscle-actuation.mdx)で説明しています。
+
+## 拘束された頂点 {/* #constrained-vertices */}
+
+[`set_vertex_constraints`](api:genesis.engine.entities.fem_entity.FEMEntity.set_vertex_constraints) は、頂点を目標位置に保持するか、剛体のリンクに追従させます。陽的ソルバーでは、ハード拘束は各サブステップの後に頂点の位置を目標に、速度をゼロに設定します。ソフト拘束は、剛性 $k$ の臨界減衰ばねで頂点を引き寄せます。このばねは後退オイラー法で積分するため、どの $k$ でも安定です。陰的ソルバーは、どちらの種類の頂点も求解の間ずっと目標位置に保持します。[`max_vertex_constraints`](api:genesis.options.solvers.FEMOptions.max_vertex_constraints) は、エンティティの spec が固定する頂点とは別に、環境あたりの拘束頂点数の上限を決めます。
+
+## 布と IPC カプラー {/* #cloth-and-the-ipc-coupler */}
+
+`FEM.Cloth` は薄いシェルをシミュレートし、[IPC カプラー](../../../guides/physics/coupling/ipc-coupler.mdx)とだけ組み合わせて動作します。エンティティは四面体分割を行わず、溶接した表面メッシュの三角形を要素として保持します。IPC カプラーはこれを、[`thickness`](api:genesis.engine.materials.FEM.cloth.Cloth.thickness)（単位 m）で設定するひずみ制限付きの Baraff-Witkin シェルとしてシミュレートし、[`bending_stiffness`](api:genesis.engine.materials.FEM.cloth.Cloth.bending_stiffness) を設定すると曲げ項を加えます。
+
+IPC カプラーのもとでは、FEM ソルバーは自身の力と求解を省略し、カプラーがすべての FEM エンティティを自らシミュレートします。体積を持つエンティティには、`model` の値にかかわらず、`E` と `nu` から作るカプラー独自の安定 Neo-Hookean モデルを使います。そのため、このページの積分、減衰、求解のオプションは効果を持ちません。FEM エンティティどうし、布、剛体との間で貫通を防ぐ必要があるときは、IPC カプラーを使います。
+
+## 参考資料 {/* #further-reading */}
+
+無料の書籍 [Physics-Based Simulation](https://phys-sim-book.github.io/) が、このページの手法を導出しています。
+
+- [Strain energy](https://phys-sim-book.github.io/hyperelasticity/strain-energy/strain_energy.html): エネルギー密度、回転不変性、極分解。
+- [Linear finite elements](https://phys-sim-book.github.io/finite-element-method/linear-finite-elements/linear_FEM.html): 線形要素の変形勾配、質量行列（mass matrix）、弾性力。
+- [3D elastodynamics](https://phys-sim-book.github.io/finite-element-method/3d-elastodynamics/3d_elastodynamics.html): 四面体での同じ離散化。
+- [Implicit time integration](https://phys-sim-book.github.io/simulation-with-optimization/discrete-space-and-time/implicit_time_integration.html): 陰的ソルバーが最小化問題として解く後退オイラー法。
+
+## 参考文献 {/* #references */}
+
+- Smith, B., Goldade, T., Kim, T. "Stable Neo-Hookean Flesh Simulation." ACM TOG 2018.
+
+## 関連項目 {/* #see-also */}
+
+- [軟体ソルバー](./index.mdx): すべての軟体ソルバーが共有する変形勾配とラメ定数。
+- [変形体と流体](../../../guides/physics/deformables-and-fluids.mdx): シーンで FEM エンティティを作成して動かす方法。
+- [SAP カプラー](../../../guides/physics/coupling/sap-coupler.mdx): 陰的ソルバーによる剛体と FEM の接触。

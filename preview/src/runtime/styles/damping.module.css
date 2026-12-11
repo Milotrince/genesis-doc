@@ -1,0 +1,8 @@
+.css { --preview-class: 1; }
+.explicit { --preview-class: 1; }
+.exact { --preview-class: 1; }
+.legend { --preview-class: 1; }
+.swatch { --preview-class: 1; }
+.swatchImplicit { --preview-class: 1; }
+.swatchExplicit { --preview-class: 1; }
+.swatchExact { --preview-class: 1; }

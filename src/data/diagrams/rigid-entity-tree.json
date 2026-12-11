@@ -1,0 +1,158 @@
+{
+  "width": 520,
+  "height": 432,
+  "alt": {
+    "en": "A RigidEntity, with its material, holds a tree of links, and every link carries collision geoms. A chain of links, link1 to link7 with one hinge joint of one dof each, leads from link0 to the hand link. Two slide joints of one dof each connect the hand to the left and right finger links.",
+    "ja": "RigidEntity はマテリアルを持ち、リンクのツリーを持ちます。各リンクは衝突用 geom を持ちます。link0 から hand リンクまでは、link1 から link7 のリンクの連鎖が続き、各リンクに 1 dof のヒンジジョイントが 1 つあります。1 dof のスライドジョイント 2 つが hand を左右の指のリンクにつなぎます。",
+    "ko": "RigidEntity는 재질과 함께 링크 트리를 가지며, 모든 링크는 충돌 geom을 가집니다. link1부터 link7까지 각각 1 dof 힌지 조인트 하나로 이어진 링크 체인이 link0에서 손 링크까지 이어집니다. 1 dof 슬라이드 조인트 두 개가 손을 왼쪽과 오른쪽 손가락 링크에 연결합니다.",
+    "fr": "Une RigidEntity, avec son matériau, porte un arbre de segments, et chaque segment porte des geoms de collision. Une chaîne de segments, de link1 à link7, avec une articulation pivot à un dof chacun, va de link0 au segment de la main. Deux articulations glissières à un dof relient la main aux segments des doigts gauche et droit.",
+    "zh-Hans": "RigidEntity 带有材料，并包含一棵连杆树，每个连杆都带有碰撞 geom。从 link0 到 hand 连杆是 link1 到 link7 的连杆链，每个连杆有一个 1 个 dof 的铰链关节。两个各 1 个 dof 的滑动关节把 hand 连接到左右手指连杆。"
+  },
+  "nodes": [
+    {
+      "id": "entity",
+      "x": 260,
+      "y": 42,
+      "w": 240,
+      "tone": "accent",
+      "label": {
+        "en": "RigidEntity",
+        "ja": "RigidEntity",
+        "ko": "RigidEntity",
+        "fr": "RigidEntity",
+        "zh-Hans": "RigidEntity"
+      },
+      "detail": {
+        "en": "material: rho, friction",
+        "ja": "マテリアル: rho, friction",
+        "ko": "재질: rho, friction",
+        "fr": "matériau : rho, friction",
+        "zh-Hans": "材料：rho、friction"
+      }
+    },
+    {
+      "id": "base",
+      "x": 260,
+      "y": 152,
+      "w": 200,
+      "label": {
+        "en": "link: link0",
+        "ja": "リンク: link0",
+        "ko": "링크: link0",
+        "fr": "segment : link0",
+        "zh-Hans": "连杆：link0"
+      },
+      "detail": {
+        "en": "collision geoms",
+        "ja": "衝突用 geom",
+        "ko": "충돌 geom",
+        "fr": "geoms de collision",
+        "zh-Hans": "碰撞 geom"
+      }
+    },
+    {
+      "id": "hand",
+      "x": 260,
+      "y": 272,
+      "w": 200,
+      "label": {
+        "en": "link: hand",
+        "ja": "リンク: hand",
+        "ko": "링크: hand",
+        "fr": "segment : hand",
+        "zh-Hans": "连杆：hand"
+      },
+      "detail": {
+        "en": "collision geoms",
+        "ja": "衝突用 geom",
+        "ko": "충돌 geom",
+        "fr": "geoms de collision",
+        "zh-Hans": "碰撞 geom"
+      }
+    },
+    {
+      "id": "left",
+      "x": 130,
+      "y": 392,
+      "w": 200,
+      "label": {
+        "en": "link: left_finger",
+        "ja": "リンク: left_finger",
+        "ko": "링크: left_finger",
+        "fr": "segment : left_finger",
+        "zh-Hans": "连杆：left_finger"
+      },
+      "detail": {
+        "en": "collision geoms",
+        "ja": "衝突用 geom",
+        "ko": "충돌 geom",
+        "fr": "geoms de collision",
+        "zh-Hans": "碰撞 geom"
+      }
+    },
+    {
+      "id": "right",
+      "x": 390,
+      "y": 392,
+      "w": 200,
+      "label": {
+        "en": "link: right_finger",
+        "ja": "リンク: right_finger",
+        "ko": "링크: right_finger",
+        "fr": "segment : right_finger",
+        "zh-Hans": "连杆：right_finger"
+      },
+      "detail": {
+        "en": "collision geoms",
+        "ja": "衝突用 geom",
+        "ko": "충돌 geom",
+        "fr": "geoms de collision",
+        "zh-Hans": "碰撞 geom"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "entity",
+      "to": "base"
+    },
+    {
+      "from": "base",
+      "to": "hand",
+      "label": {
+        "en": "link1 to link7, one hinge joint (1 dof) each",
+        "ja": "link1 から link7、各 1 つのヒンジジョイント（1 dof）",
+        "ko": "link1부터 link7까지, 각각 힌지 조인트 하나 (1 dof)",
+        "fr": "link1 à link7, une articulation pivot (1 dof) chacun",
+        "zh-Hans": "link1 到 link7，各一个铰链关节（1 个 dof）"
+      },
+      "dashed": true
+    },
+    {
+      "from": "hand",
+      "to": "left",
+      "label": {
+        "en": "slide joint (1 dof)",
+        "ja": "スライドジョイント（1 dof）",
+        "ko": "슬라이드 조인트 (1 dof)",
+        "fr": "articulation glissière (1 dof)",
+        "zh-Hans": "滑动关节（1 个 dof）"
+      },
+      "fromSide": "left",
+      "toSide": "top"
+    },
+    {
+      "from": "hand",
+      "to": "right",
+      "label": {
+        "en": "slide joint (1 dof)",
+        "ja": "スライドジョイント（1 dof）",
+        "ko": "슬라이드 조인트 (1 dof)",
+        "fr": "articulation glissière (1 dof)",
+        "zh-Hans": "滑动关节（1 个 dof）"
+      },
+      "fromSide": "right",
+      "toSide": "top"
+    }
+  ]
+}

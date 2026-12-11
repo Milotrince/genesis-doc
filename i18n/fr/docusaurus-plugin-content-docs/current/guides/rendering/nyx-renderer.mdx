@@ -1,0 +1,104 @@
+---
+sidebar_position: 3
+source_hash: cf805f9f923c
+---
+
+# Moteur de rendu Nyx
+
+<Video src="/media/videos/nyx_rendering.mp4" label="Le moteur de rendu Nyx qui produit des images photoréalistes d'une simulation Genesis World" />
+
+**Nyx** est le path tracer GPU que nous avons conçu pour Genesis World. Il produit des images photoréalistes à base physique pour les jeux de données de robotique, les démos et la perception synthétique, avec des matériaux de rendu à base physique (physically based rendering, PBR), des cartes d'environnement en image à grande gamme dynamique (high-dynamic-range image, HDRI), des lumières analytiques, des splats gaussiens 3D, plusieurs caméras et environnements, et la sélection d'objets par pixel.
+
+Nyx s'attache à une scène en tant que **capteur caméra**, par `scene.add_sensor(NyxCameraOptions(...))`, plutôt qu'en tant que moteur de rendu de toute la scène comme ceux de [Caméras](./cameras.mdx#rendering-backends). Une même scène peut donc associer des caméras rastérisées rapides pour une boucle de commande et une caméra Nyx pour les images que vous conservez. Nyx effectue son rendu pendant `scene.step()`, et vous relisez chaque image depuis `cam.read().rgb`. Il remplace le lanceur de rayons Luisa, obsolète, pour le rendu photoréaliste.
+
+## Installation {/* #installation */}
+
+Nyx est distribué sous forme du paquet séparé `gs-nyx` :
+
+```bash
+pip install gs-nyx
+```
+
+Vérifiez l'installation en important le plugin à côté de Genesis World :
+
+```python
+import genesis as gs
+import gs_nyx.nyx_py_renderer as npr
+import gs_nyx.nyx_py_sdk as nps
+from gs_nyx_plugin.nyx_camera_options import NyxCameraOptions
+```
+
+`NyxCameraOptions`, les assets (`nps.EnvironmentMapAsset`, `nps.LightFieldAsset`) et les modes de rendu (`npr.ERenderMode`) viennent tous de `gs-nyx`. Genesis World fournit l'interface de capteur à laquelle ils se branchent, `scene.add_sensor()`.
+
+## Exemple minimal {/* #minimal-example */}
+
+<Figure src="/media/images/nyx_hello.png" alt="Une balle PBR dorée sur un plan, rendue avec Nyx sous une carte d'environnement HDRI" width="80%" />
+
+Cette scène effectue le rendu d'une balle PBR dorée sur un plan, éclairée uniquement par une carte d'environnement HDRI. [`examples/01_hello_nyx.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/01_hello_nyx.py) dans le dépôt Nyx est le script complet, qui charge aussi les assets et enregistre l'image dans un fichier PNG :
+
+```python
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01), show_viewer=False)
+scene.add_entity(morph=gs.morphs.Plane(plane_size=(10.0, 10.0)))
+scene.add_entity(
+    morph=gs.morphs.Mesh(file=PBR_BALL, pos=(0.0, 0.0, 0.0)),
+    surface=gs.surfaces.Gold(),
+)
+
+# How the environment map is encoded.
+env_map = nps.EnvironmentMapAsset()
+env_map.texture = ENV_MAP  # path to an .hdr file
+env_map.layout = nps.EEnvMapLayout.LongLat
+env_map.multiplier = 8
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(-1.0, 1.0, 1.2),
+        lookat=(0.0, 0.0, 0.1),
+        fov=20.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=(env_map,),
+    )
+)
+
+scene.build(n_envs=1)
+scene.step()  # Nyx renders during the step
+
+rgb = cam.read().rgb[0].cpu().numpy()  # frame of environment 0, shape (H, W, 3)
+```
+
+`cam.read().rgb` est un tenseur torch qui contient une image par environnement. `spp` (échantillons par pixel) et `render_mode` échangent de la qualité contre de la vitesse. Nous recommandons `FastPathTracer` pendant que vous itérez.
+
+## Rendu d'un splat gaussien {/* #rendering-a-gaussian-splat */}
+
+<Figure src="/media/images/nyx_gaussian_splat.png" alt="Un splat gaussien capturé d'une plante posé sur un plan Genesis World, rendu par Nyx" />
+
+Nyx effectue le rendu de **splats gaussiens 3D** capturés dans la même image path-tracée que la géométrie simulée. Un splat est un `LightFieldAsset` déclaré sur la caméra Nyx plutôt qu'une entité (entity) Genesis World : Nyx rassemble les `light_fields` de chaque capteur Nyx au moment de `scene.build()` et les rend à chaque pas. Un splat porte sa propre couleur dépendante du point de vue, si bien que la carte d'environnement n'éclaire que la géométrie simulée qui l'entoure.
+
+Cette caméra place une plante capturée sur un plan. [`examples/05_gaussian_splat.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/05_gaussian_splat.py) dans le dépôt Nyx est le script complet :
+
+```python
+plant = nps.LightFieldAsset()
+plant.type = nps.ELightFieldType.GaussianField
+plant.uri = PLANT_PLY  # path to the captured .ply splat
+# Rotate the capture upright in the Z-up world of Genesis World.
+plant.rotation = nps.quaternion(0.0, 0.0, -0.70710678, 0.70710678)
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(1.0, 1.5, 0.8),
+        lookat=(0.0, 0.0, 0.1),
+        fov=30.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=[env_map],
+        light_fields=[plant],
+    )
+)
+```
+
+## Voir aussi {/* #see-also */}
+
+Les [exemples Nyx](https://github.com/Genesis-Embodied-AI/genesis-nyx/tree/main/examples) couvrent les caméras attachées, les matériaux, les types de lumière, la sélection d'objets, et le rendu multi-caméras et multi-environnements. La [documentation de Nyx](https://genesis-embodied-ai.github.io/genesis-nyx/) est la référence de chaque option.

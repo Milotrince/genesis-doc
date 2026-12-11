@@ -1,0 +1,103 @@
+---
+sidebar_position: 3
+source_hash: 0c92ea4f461a
+---
+
+# Contraintes d'égalité
+
+Une **contrainte d'égalité** relie deux segments rigides, et le solveur de corps rigides maintient la relation géométrique entre eux : deux points qui coïncident, une pose relative qui reste fixe, ou des valeurs d'articulation qui varient ensemble. Un fichier de modèle déclare la plupart d'entre elles, et elles tiennent pendant toute la simulation. Vous pouvez aussi ajouter et retirer deux types, la contrainte **weld** et la contrainte **screw**, pendant la simulation, si bien qu'une pince à ventouse peut saisir un objet puis le lâcher.
+
+[`examples/rigid/suction_cup.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/suction_cup.py) exécute ce cycle : un bras Franka atteint un cube, le soude à sa main, le soulève et le transporte, puis le relâche.
+
+## Souder deux segments pendant la simulation {/* #welding-two-links-at-runtime */}
+
+Une contrainte weld fige la pose relative de deux segments, en translation et en rotation, aux valeurs qu'ils ont au moment où vous l'ajoutez. Les méthodes appartiennent au solveur de corps rigides plutôt qu'à une entité (entity), car une contrainte weld relie en général des segments de deux entités différentes. Accédez au solveur par `scene.rigid_solver` une fois la scène construite :
+
+```python
+rigid = scene.rigid_solver
+link_cube = cube.get_link("box_baselink").idx
+link_franka = franka.get_link("hand").idx
+rigid.add_weld_constraint(link_cube, link_franka)
+```
+
+[`add_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_weld_constraint) prend des indices globaux de segment, l'`idx` de chaque segment, et les deux segments doivent être différents. Amenez l'effecteur terminal au contact de l'objet avant de souder : la contrainte weld conserve le décalage, quel qu'il soit, entre les deux segments, si bien qu'un objet soudé à distance reste suspendu en l'air à côté de la pince.
+
+[`delete_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_weld_constraint) relâche l'objet, avec les deux mêmes indices de segment. Dès lors, seuls le contact et la gravité agissent sur lui : il tombe donc si rien ne le soutient :
+
+```python
+rigid.delete_weld_constraint(link_cube, link_franka)
+```
+
+## Environnements sélectionnés {/* #selected-environments */}
+
+Dans une [simulation parallèle](../get-started/parallel-simulation.mdx), les deux appels prennent `envs_idx` pour n'agir que sur certains environnements, et agissent sur tous si vous l'omettez. Les indices de segment sont les mêmes dans tous les environnements :
+
+```python
+scene.build(n_envs=4)
+
+rigid.add_weld_constraint(link_cube, link_franka, envs_idx=(0, 1, 2))
+rigid.delete_weld_constraint(link_cube, link_franka, envs_idx=(0, 1))
+```
+
+## Dimensionner la réserve de contraintes dynamiques {/* #sizing-the-pool-of-dynamic-constraints */}
+
+Les contraintes weld et screw que vous ajoutez pendant la simulation partagent une réserve que la construction dimensionne une fois pour toutes. [`max_dynamic_constraints`](api:genesis.options.solvers.RigidOptions.max_dynamic_constraints) dans [`gs.options.RigidOptions`](api:genesis.options.solvers.RigidOptions) fixe le nombre de ces contraintes que chaque environnement contient à la fois :
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(max_dynamic_constraints=16),
+)
+```
+
+:::warning
+
+Ajouter une contrainte à une réserve pleine lève une erreur qui nomme `max_dynamic_constraints`, tout comme ajouter une seconde contrainte weld entre deux segments déjà soudés. Dans les deux cas, aucun environnement ne reçoit la nouvelle contrainte. Supprimez les contraintes weld dont vous n'avez plus besoin, et dimensionnez la réserve pour le maximum que vous maintenez à la fois.
+
+:::
+
+## Lire les contraintes weld actives {/* #reading-the-active-welds */}
+
+[`get_weld_constraints`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.get_weld_constraints) renvoie les contraintes weld actives sous la forme d'un dictionnaire de tenseurs. `link_a` et `link_b` contiennent les indices de segment, complétés par `-1`, et `force` contient la force de chaque contrainte :
+
+```python
+welds = rigid.get_weld_constraints()
+welds["link_a"]  # shape (n_envs, n_welds_max)
+welds["force"]  # shape (n_envs, n_welds_max, 6)
+```
+
+`n_welds_max` est le plus grand nombre de contraintes weld d'un même environnement, et une scène sans environnements parallèles compte ici pour un environnement. Passez `as_tensor=False` pour obtenir un tuple avec une entrée par environnement et sans remplissage, et `to_torch=False` pour obtenir des tableaux NumPy.
+
+## Visser un segment le long d'un autre {/* #screwing-one-link-along-another */}
+
+Une contrainte screw permet à un segment de tourner autour d'un axe attaché à un autre et d'avancer le long de cet axe de `pitch` mètres par tour complet, comme un écrou sur un boulon. [`add_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_screw_constraint) prend l'axe dans le repère du premier segment, une course `limit` facultative en mètres comptée depuis la pose courante, et un frottement sec `frictionloss` facultatif. Cet extrait de [`examples/rigid/screw_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/screw_constraint.py) visse un écrou sur un boulon au pas de filetage de 3 mm et l'arrête à la tête du boulon :
+
+```python title="examples/rigid/screw_constraint.py"
+rigid.add_screw_constraint(
+    bolt_idx,
+    nut_idx,
+    axis=(0.0, 0.0, 1.0),
+    pitch=3.0e-3,
+    limit=(NUT_SEAT_X - NUT_START_POS[0], math.inf),
+    frictionloss=0.002,
+)
+```
+
+`pitch` s'exprime en mètres par tour, positif pour un filetage à droite, et `frictionloss` est un couple en N·m autour de l'axe. Un pas de filetage nul donne un mouvement de rotation, et un pas infini un mouvement prismatique. Les deux segments cessent d'entrer en collision l'un avec l'autre tant que la contrainte tient. Les contraintes screw lèvent une exception lorsque la scène est construite avec `requires_grad=True`, et le coupleur (coupler) SAP rejette la limite de course et le frottement sec. [`delete_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_screw_constraint) en retire une.
+
+## Types de contraintes {/* #constraint-types */}
+
+Genesis World propose quatre types de contraintes d'égalité. Un fichier de modèle les déclare dans un bloc MJCF `<equality>`, ou une contrainte d'articulation dans une balise URDF `<mimic>`.
+
+| Type | Maintient | Déclarée dans | Méthodes à l'exécution |
+|---|---|---|---|
+| Connect | Un point de chaque segment à la même position (3 degrés de liberté (degree of freedom, dof) retirés), comme une rotule. | MJCF | Aucune |
+| Weld | La pose relative (6 degrés de liberté retirés). | MJCF, ou à l'exécution | `add_weld_constraint`, `delete_weld_constraint` |
+| Screw | Un mouvement hélicoïdal autour d'un axe du premier segment (5 degrés de liberté retirés), avec des limites de course et un frottement sec facultatifs. | À l'exécution | `add_screw_constraint`, `delete_screw_constraint` |
+| Articulation | Une valeur d'articulation comme polynôme d'une autre, ou à un décalage constant lorsque le modèle ne nomme qu'une articulation. | MJCF, URDF | Aucune |
+
+Une contrainte connect ou une contrainte d'articulation vit aussi longtemps que le modèle qui la déclare : modifiez donc le fichier de modèle pour en retirer une.
+
+## Voir aussi {/* #see-also */}
+
+- [Modèle de contraintes](../../concepts/physics/rigid-solver/constraints.mdx#equality-constraints) : comment le solveur applique les contraintes d'égalité.
+- [Cinématique inverse (inverse kinematics) et planification de mouvement (motion planning)](../robot-control/ik-and-motion-planning.mdx) : la cinématique inverse qui amène la main jusqu'au cube dans l'exemple de la ventouse.

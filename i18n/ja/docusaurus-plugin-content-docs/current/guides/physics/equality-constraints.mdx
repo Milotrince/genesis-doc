@@ -1,0 +1,103 @@
+---
+sidebar_position: 3
+source_hash: 0c92ea4f461a
+---
+
+# 等式拘束
+
+**等式拘束**は 2 つの剛体リンクを結び付け、剛体ソルバーはその間の幾何学的な関係を保ちます。2 点が一致する、相対姿勢が固定される、ジョイントの値が連動する、といった関係です。ほとんどはモデルファイルが宣言し、シミュレーション全体を通して保持されます。**weld** と **screw** の 2 種類は、シミュレーションの実行中に追加と削除もできます。そのため、吸着グリッパーで物体を持ち上げて放せます。
+
+[`examples/rigid/suction_cup.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/suction_cup.py) はこのサイクルを実行します。Franka のアームがキューブに到達し、キューブをハンドに weld し、持ち上げて運んでから放します。
+
+## 実行時に 2 つのリンクを weld する {/* #welding-two-links-at-runtime */}
+
+weld は、2 つのリンクの並進と回転の相対姿勢を、追加した時点の値に固定します。weld は通常 2 つの異なるエンティティ（entity）のリンクを結ぶため、これらのメソッドはエンティティではなく剛体ソルバーに属します。シーンのビルド後に、`scene.rigid_solver` でソルバーにアクセスします。
+
+```python
+rigid = scene.rigid_solver
+link_cube = cube.get_link("box_baselink").idx
+link_franka = franka.get_link("hand").idx
+rigid.add_weld_constraint(link_cube, link_franka)
+```
+
+[`add_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_weld_constraint) は、グローバルなリンクインデックス（各リンクの `idx`）を受け取ります。2 つのリンクは異なっている必要があります。weld する前に、エンドエフェクターを物体に接触させます。weld は 2 つのリンクの間のオフセットをそのまま保持するため、離れた位置から weld した物体は、グリッパーの横で宙に浮いたままになります。
+
+[`delete_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_weld_constraint) は、同じ 2 つのリンクインデックスを受け取って物体を放します。それ以降は接触と重力だけが物体に作用するため、支えるものがなければ物体は落下します。
+
+```python
+rigid.delete_weld_constraint(link_cube, link_franka)
+```
+
+## 環境の選択 {/* #selected-environments */}
+
+[並列シミュレーション](../get-started/parallel-simulation.mdx)では、どちらの呼び出しも `envs_idx` を受け取って一部の環境だけに作用し、省略するとすべての環境に作用します。リンクインデックスは、すべての環境で同じです。
+
+```python
+scene.build(n_envs=4)
+
+rigid.add_weld_constraint(link_cube, link_franka, envs_idx=(0, 1, 2))
+rigid.delete_weld_constraint(link_cube, link_franka, envs_idx=(0, 1))
+```
+
+## 動的拘束のプールの大きさ {/* #sizing-the-pool-of-dynamic-constraints */}
+
+実行時に追加する weld と screw は、ビルドが一度だけ大きさを決めるプールを共有します。[`gs.options.RigidOptions`](api:genesis.options.solvers.RigidOptions) の [`max_dynamic_constraints`](api:genesis.options.solvers.RigidOptions.max_dynamic_constraints) は、各環境が同時に保持できる数を設定します。
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(max_dynamic_constraints=16),
+)
+```
+
+:::warning
+
+満杯のプールに拘束を追加すると、`max_dynamic_constraints` を名指しするエラーが発生します。すでに weld 済みの 2 つのリンクの間に 2 つ目の weld を追加した場合も、同じエラーが発生します。どちらの場合も、新しい拘束はどの環境にも追加されません。不要になった weld は削除し、同時に保持する最大数に合わせてプールの大きさを決めてください。
+
+:::
+
+## アクティブな weld の読み取り {/* #reading-the-active-welds */}
+
+[`get_weld_constraints`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.get_weld_constraints) は、アクティブな weld をテンソルの辞書として返します。`link_a` と `link_b` は `-1` でパディングされたリンクインデックスを、`force` は各拘束の力を保持します。
+
+```python
+welds = rigid.get_weld_constraints()
+welds["link_a"]  # shape (n_envs, n_welds_max)
+welds["force"]  # shape (n_envs, n_welds_max, 6)
+```
+
+`n_welds_max` は、いずれか 1 つの環境における weld の最大数です。並列環境のないシーンは、ここでは 1 つの環境として数えます。`as_tensor=False` を渡すと、パディングなしで環境ごとに 1 要素を持つタプルが返り、`to_torch=False` を渡すと NumPy 配列が返ります。
+
+## リンクを別のリンクに沿ってねじ込む {/* #screwing-one-link-along-another */}
+
+screw 拘束では、ボルトに対するナットのように、一方のリンクが別のリンクに固定された軸のまわりを回転し、1 回転あたり `pitch` メートルだけその軸に沿って進みます。[`add_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_screw_constraint) は、1 つ目のリンクの座標系での軸、現在の姿勢から数えた移動量の制限 `limit`（メートル単位、省略可）、乾燥摩擦 `frictionloss`（省略可）を受け取ります。[`examples/rigid/screw_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/screw_constraint.py) からの次の抜粋では、ねじピッチ 3 mm でナットをボルトにねじ込み、ボルトの頭で止めます。
+
+```python title="examples/rigid/screw_constraint.py"
+rigid.add_screw_constraint(
+    bolt_idx,
+    nut_idx,
+    axis=(0.0, 0.0, 1.0),
+    pitch=3.0e-3,
+    limit=(NUT_SEAT_X - NUT_START_POS[0], math.inf),
+    frictionloss=0.002,
+)
+```
+
+`pitch` の単位は 1 回転あたりのメートルで、右ねじでは正です。`frictionloss` は軸まわりのトルクで、単位は N·m です。ピッチが 0 なら回転運動、無限大なら直動運動になります。拘束が有効な間、2 つのリンクは互いに衝突しなくなります。`requires_grad=True` でビルドしたシーンでは screw 拘束は例外を送出し、SAP カプラーは移動量の制限と乾燥摩擦を受け付けません。[`delete_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_screw_constraint) は screw 拘束を 1 つ削除します。
+
+## 拘束の種類 {/* #constraint-types */}
+
+Genesis World には 4 種類の等式拘束があります。モデルファイルは、これらを MJCF の `<equality>` ブロックで宣言します。ジョイントの拘束は、URDF の `<mimic>` タグでも宣言できます。
+
+| 種類 | 保持するもの | 宣言する場所 | 実行時のメソッド |
+|---|---|---|---|
+| Connect | 各リンクの 1 点を同じ位置に保ち、3 自由度（degree of freedom）を除去する。ボールジョイントと同じ働き。 | MJCF | なし |
+| Weld | 相対姿勢（6 自由度を除去）。 | MJCF、または実行時 | `add_weld_constraint`、`delete_weld_constraint` |
+| Screw | 1 つ目のリンクの軸まわりのらせん運動（5 自由度を除去）。移動量の制限と乾燥摩擦は省略可。 | 実行時 | `add_screw_constraint`、`delete_screw_constraint` |
+| ジョイント | あるジョイントの値を、別のジョイントの値の多項式として保つ。モデルがジョイントを 1 つだけ指定する場合は、一定のオフセットに保つ。 | MJCF、URDF | なし |
+
+connect とジョイントの拘束は、宣言したモデルが存在する限り有効です。削除するには、モデルファイルを変更します。
+
+## 関連項目 {/* #see-also */}
+
+- [拘束モデル](../../concepts/physics/rigid-solver/constraints.mdx#equality-constraints): ソルバーが等式拘束を課す方法。
+- [逆運動学（inverse kinematics）と動作計画（motion planning）](../robot-control/ik-and-motion-planning.mdx): 吸着の例でハンドをキューブまで運ぶ IK。

@@ -1,0 +1,31 @@
+# Public objects in the namespaces `npm run apigen -- --check` covers that need no API entry, one per line.
+
+# Base classes and mixins of options classes: their fields appear on every options class that uses them.
+gs.morphs.TetGenMixin
+gs.recorders.BaseFileWriterOptions
+gs.recorders.BasePlotterOptions
+gs.recorders.LinePlotterMixinOptions
+gs.sensors.BaseCameraOptions
+gs.sensors.ContactFilterOptionsMixin
+gs.sensors.ContactHysteresisOptionsMixin
+gs.sensors.KinematicSensorOptionsMixin
+gs.sensors.PointCloudTactileSensorMixin
+gs.sensors.ProbeSensorOptionsMixin
+gs.sensors.ProbesWithNormalSensorOptionsMixin
+gs.sensors.RigidEntitySensorOptionsMixin
+gs.sensors.RigidSensorOptionsMixin
+gs.sensors.SpatialCrosstalkOptionsMixin
+gs.sensors.TactileProbeSensorOptionsMixin
+gs.sensors.ViscoelasticHysteresisOptionsMixin
+gs.textures.StaticTexture
+
+# Internal machinery that the namespace re-exports.
+gs.force_fields.ForceFields
+gs.morphs.Nowhere
+gs.states.RBC
+gs.states.SimulatorCheckpoint
+gs.surfaces.OwnedCache
+gs.surfaces.get_hashkey
+gs.textures.Exporting
+gs.textures.Loading
+gs.textures.SerializationMixin

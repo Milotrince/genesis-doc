@@ -1,0 +1,180 @@
+---
+sidebar_position: 3
+source_hash: 0c06a6aaf8af
+---
+
+# 뷰어 상호작용과 플러그인
+
+<Video src="/media/videos/viewer_plugin_mouse_spring.mp4" label="MouseInteractionPlugin으로 뷰어 안의 상자를 마우스로 끄는 모습" />
+
+뷰어는 두 종류의 확장을 받습니다. **키 바인딩**은 키를 누를 때, 누르고 있을 때, 뗄 때 함수를 호출합니다. **뷰어 플러그인**은 창의 마우스와 키보드 이벤트를 받고, 시뮬레이션 스텝마다 실행되며, 프레임마다 그립니다. 메시 위의 점 선택이나 마우스로 강체 끌기 같은 도구가 플러그인입니다. 예제는 [`examples/viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin)에 있습니다.
+
+## 최소 예제 {/* #minimal-example */}
+
+이 씬은 내장 `MouseInteractionPlugin`을 추가해 상자를 끌 수 있게 하고, `Esc`를 종료에 바인딩합니다.
+
+```python
+import genesis as gs
+from genesis.vis.keybindings import Key, KeyAction, Keybind
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+scene.viewer.add_plugin(gs.vis.viewer_plugins.MouseInteractionPlugin())
+scene.build()
+
+is_running = True
+
+
+def stop():
+    global is_running
+    is_running = False
+
+
+scene.viewer.register_keybinds(
+    Keybind("quit", Key.ESCAPE, KeyAction.RELEASE, callback=stop),
+)
+
+while is_running:
+    scene.step()
+```
+
+`scene.viewer.add_plugin()`은 `scene.build()` 전후 모두 동작합니다. `register_keybinds()`는 빌드된 씬이 필요하며, `scene.build()` 전에 호출하면 예외가 발생합니다.
+
+## 키 바인딩 {/* #keybindings */}
+
+[`scene.viewer.register_keybinds()`](api:genesis.vis.viewer.Viewer.register_keybinds)는 `genesis.vis.keybindings`의 `Keybind` 객체를 하나 이상 받습니다.
+
+```python
+from genesis.vis.keybindings import Key, KeyAction, Keybind, KeyMod
+
+scene.viewer.register_keybinds(
+    Keybind("greeting", Key.G, KeyAction.PRESS, callback=lambda: print("Hello!")),
+    Keybind("reset", Key.T, KeyAction.PRESS, key_mods=(KeyMod.CTRL,), callback=scene.reset),  # Ctrl+T
+)
+```
+
+`Keybind`는 고유한 `name`, `Key` 열거형의 `key`, 그리고 `key_action`을 받습니다. `key_action`의 기본값은 `KeyAction.RELEASE`입니다.
+
+| `key_action` | 실행 시점 |
+|---|---|
+| `KeyAction.PRESS` | 키를 누를 때 한 번 |
+| `KeyAction.HOLD` | 키를 누르고 있는 동안 반복 |
+| `KeyAction.RELEASE` | 키를 뗄 때 한 번 |
+
+`key_mods`는 함께 눌러야 하는 수정 키를 지정하며, `args`와 `kwargs`는 콜백에 전달됩니다. 이미 사용 중인 이름이나, 같은 동작에 이미 바인딩된 키는 `overwrite=True`를 전달하지 않으면 예외를 발생시킵니다. `scene.viewer.remap_keybind()`는 기존 키 바인딩을 다른 키로 옮깁니다.
+
+<Figure src="/media/images/keybindings_instructions.png" alt="사용자 정의 키 바인딩을 포함한 키보드 안내를 나열하는 뷰어 오버레이" />
+
+뷰어의 도움말 텍스트는 사용자가 추가한 것을 포함해 모든 키 바인딩을 나열하므로, 사용자는 코드를 읽지 않고도 조작법을 찾습니다. 도움말 텍스트를 숨기거나 기본 카메라 및 녹화 단축키를 없애려면 해당 [`ViewerOptions`](api:genesis.options.vis.ViewerOptions) 필드를 설정합니다.
+
+```python
+scene = gs.Scene(
+    viewer_options=gs.options.ViewerOptions(
+        enable_help_text=False,
+        enable_default_keybinds=False,
+    ),
+    show_viewer=True,
+)
+```
+
+## 뷰어 플러그인 {/* #viewer-plugins */}
+
+뷰어는 각 창 이벤트(마우스, 키보드, 크기 변경)를 플러그인에 전달하고, 각 플러그인을 시뮬레이션 스텝마다 한 번, 렌더링 프레임마다 한 번 호출합니다. 따라서 플러그인은 렌더 루프를 건드리지 않고 자체 상태를 유지하고, 입력에 반응하고, 디버그 지오메트리를 그립니다. 뷰어는 씬이 빌드되면 플러그인의 `build()` 훅을 한 번 호출하며, 빌드된 씬에 플러그인을 추가하면 바로 호출합니다.
+
+Genesis World는 `MouseInteractionPlugin`을 제공하며, `ViewerOptions(enable_gui=True)`의 [GUI 패널](./interactive-debugging.mdx#interactive-gui-panel)도 플러그인입니다. 그 밖의 플러그인은 `genesis.vis.viewer_plugins.ViewerPlugin`을 상속하고 필요한 훅을 재정의해 작성합니다.
+
+| 훅 | 호출 시점 |
+|---|---|
+| `build(viewer, camera, scene)` | 씬이 빌드된 후 한 번. 먼저 `super().build(...)`를 호출합니다 |
+| `on_mouse_motion(x, y, dx, dy)` | 마우스가 움직일 때 |
+| `on_mouse_drag(x, y, dx, dy, buttons, modifiers)` | 버튼을 누른 채 마우스가 움직일 때 |
+| `on_mouse_press(x, y, button, modifiers)` | 마우스 버튼을 누를 때 |
+| `on_mouse_release(x, y, button, modifiers)` | 마우스 버튼을 뗄 때 |
+| `on_mouse_scroll(x, y, dx, dy)` | 스크롤 휠이 돌 때 |
+| `on_key_press(symbol, modifiers)` | 키를 누를 때 |
+| `on_key_release(symbol, modifiers)` | 키를 뗄 때 |
+| `on_resize(width, height)` | 창 크기가 바뀔 때 |
+| `update_on_sim_step()` | `scene.step()`마다 |
+| `on_draw()` | 렌더링 프레임마다. 디버그 그리기용 |
+| `on_close()` | 뷰어가 닫힐 때 한 번 |
+
+이벤트 훅이 `EVENT_HANDLED`(`True`)를 반환하면 이벤트를 소비하므로, 뒤의 플러그인과 기본 뷰어 조작은 그 이벤트를 받지 않습니다. `None`을 반환하면 이벤트를 넘깁니다. 이렇게 해서 플러그인은 왼쪽 클릭을 가져가고, 스크롤 휠은 계속 카메라를 움직입니다. `build()` 후에는 `self.viewer`, `self.camera`, `self.scene`이 설정되므로, 훅은 엔티티(entity)의 상태를 읽거나 씬에 그릴 수 있습니다.
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLE_STATE, EVENT_HANDLED, ViewerPlugin
+
+
+class MyPlugin(ViewerPlugin):
+    def on_key_press(self, symbol: int, modifiers: int) -> EVENT_HANDLE_STATE:
+        if symbol == ord("x"):
+            # ... handle the key ...
+            return EVENT_HANDLED  # the viewer does not act on "x"
+        return None
+
+    def on_draw(self) -> None:
+        self.scene.clear_debug_objects()  # markers persist, so clear the previous frame first
+        self.scene.draw_debug_sphere((0.0, 0.0, 1.0), radius=0.05)
+```
+
+플러그인의 키는 `register_keybinds()`로 등록해, 기본 키와 함께 도움말 텍스트에 나타나게 합니다.
+
+### 강체 끌기 {/* #dragging-bodies */}
+
+`gs.vis.viewer_plugins.MouseInteractionPlugin`은 마우스로 강체를 끕니다. `use_force=True`이면 스프링 힘으로 강체를 커서 쪽으로 당기고, `use_force=False`이면 대신 강체의 위치를 직접 설정합니다. `--use-force` 플래그와 배치 빌드를 포함한 전체 스크립트는 [`examples/viewer_plugin/mouse_interaction.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mouse_interaction.py)입니다.
+
+```python title="examples/viewer_plugin/mouse_interaction.py"
+scene.viewer.add_plugin(
+    gs.vis.viewer_plugins.MouseInteractionPlugin(
+        use_force=args.use_force,
+        color=(0.1, 0.6, 0.8, 0.6),
+        use_visual_geom=args.use_visual_geom,
+    )
+)
+```
+
+`color`는 끌기 마커의 RGBA이고, `spring_slack`은 `use_force=True`일 때 강체가 커서 아래로 얼마나 처지는지를 미터 단위로 정합니다. `use_visual_geom`은 [선택 플러그인](#picking-with-screen-to-world-rays)과 마찬가지로 커서가 선택하는 지오메트리를 정합니다.
+
+### 화면-월드 레이로 선택 {/* #picking-with-screen-to-world-rays */}
+
+<Video src="/media/videos/viewer_plugin_mesh_point.mp4" label="강체 메시 위의 점을 클릭하면 MeshPointSelectorPlugin이 구로 표시하는 모습" />
+
+물체를 클릭하는 일과 3D에서 끄는 일에는 모두 카메라에서 커서를 지나는 레이가 필요합니다. `ViewerPlugin` 대신 `RaycasterViewerPlugin`을 상속합니다. 이 클래스는 씬의 강체 충돌 지오메트리에 대한 레이캐스터를 만들고, 강체가 움직이면 `update_on_sim_step()`에서 동기화합니다. 이 클래스의 `_screen_position_to_ray(x, y)`는 `Ray`(월드 프레임의 원점과 방향)를 반환합니다. `self._raycaster.cast(*ray)`는 월드 프레임의 `distance`, `position`, `normal`과, 레이가 맞힌 `geom`을 담은 `RayHit`을 반환합니다. `geom.link`는 그 geom을 소유한 링크입니다.
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLED, RaycasterViewerPlugin
+
+
+class PickerPlugin(RaycasterViewerPlugin):
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if button != 1:  # left button only
+            return None
+        ray = self._screen_position_to_ray(x, y)
+        hit = self._raycaster.cast(*ray)
+        if hit is not None and hit.geom is not None:
+            link = hit.geom.link
+            world_pos = hit.position  # shape (3,), world frame
+            # ... use the hit ...
+            return EVENT_HANDLED
+        return None
+```
+
+대신 시각 메시를 대상으로 레이를 쏘려면 `use_visual_geom=True`를 전달합니다. 그러면 선택이 그려진 모습을 따르고, 시각 지오메트리만 가진 엔티티에도 닿습니다. 이때 히트는 `RigidVisGeom`을 담습니다. 이 방식은 스텝마다 모든 시각 삼각형을 다시 훑으므로, 세밀한 지오메트리에서는 충돌 메시보다 비용이 큽니다. 또한 `gs.entities.Rigid(..., use_visual_raycasting=True)`처럼 spec에 `use_visual_raycasting=True`를 설정한 엔티티만 봅니다. [레이캐스터 센서](../sensing/raycaster.mdx)와 같은 옵트인입니다.
+
+[`examples/viewer_plugin/mesh_point_selector.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mesh_point_selector.py)는 이 방식으로 완전한 플러그인을 만듭니다. 스크립트에 정의된 `MeshPointSelectorPlugin`은 클릭할 때마다 강체 메시 위의 점을 선택하고 `on_draw()`에서 구로 그립니다. 뷰어가 닫히면 그 점을 링크 좌표로 CSV 파일에 쓰며, 이 파일이 센서를 장착할 로컬 위치를 줍니다. 각 히트를 링크의 프레임으로 변환하므로, 선택한 점은 강체와 함께 움직입니다.
+
+```python title="examples/viewer_plugin/mesh_point_selector.py"
+link_pos = tensor_to_array(link.get_pos())
+link_quat = tensor_to_array(link.get_quat())
+
+local_pos = gu.inv_transform_by_trans_quat(world_pos, link_pos, link_quat)
+```
+
+`link.get_pos()`는 링크의 월드 위치이고, `link.get_quat()`는 스칼라가 앞에 오는 `(w, x, y, z)` 형식의 링크 방향입니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [인터랙티브 GUI와 디버깅](./interactive-debugging.mdx): GUI 패널과 디버그 그리기.
+- [레이캐스터 센서](../sensing/raycaster.mdx): 같은 레이캐스팅을 센서로 사용.

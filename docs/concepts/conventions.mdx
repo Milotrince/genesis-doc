@@ -1,0 +1,116 @@
+---
+sidebar_position: 1
+---
+
+# Conventions
+
+## Coordinate system and rotations
+
+<RotationExplorer />
+
+Genesis World uses a right-handed, Z-up world frame. The dashed axes in the figure are the world axes, seen from the side of the [default viewer camera](api:gs.options.ViewerOptions.camera_pos), which looks back at the origin from `+X`: `+X` points toward the viewer, `+Y` to its right, and `+Z` up. Gravity points down `-Z`.
+
+A rotation is either a quaternion or a set of Euler angles, and the figure converts between them as you drag the sliders. The solid axes are the rotated frame.
+
+- **Quaternions** are `(w, x, y, z)`: `w` is the scalar part and `x, y, z` the vector part, in the scalar-first Hamilton convention. Every API that takes or returns a quaternion uses this order.
+- **Euler angles** are extrinsic x-y-z, in degrees, following SciPy: rotate about the world X axis, then the world Y axis, then the world Z axis. Morphs take them as `euler`, and `quat` overrides `euler` when you give both.
+
+```python
+# 90 degrees about +Z, written both ways
+gs.morphs.Box(size=(0.1, 0.1, 0.1), euler=(0, 0, 90))
+gs.morphs.Box(size=(0.1, 0.1, 0.1), quat=(0.7071, 0.0, 0.0, 0.7071))  # (w, x, y, z)
+```
+
+[`gs.euler_to_quat`](api:gs.euler_to_quat) converts these Euler angles to a quaternion. Back the other way, pass the same convention to [`gs.quat_to_xyz`](api:gs.quat_to_xyz) as `gs.quat_to_xyz(quat, rpy=True, degrees=True)`: with its default arguments it returns intrinsic angles in radians.
+
+## Gravity
+
+[Gravity](api:gs.options.SimOptions.gravity) defaults to `(0, 0, -9.81)`, which is 9.81 m/s² along `-Z`. Set it for the whole scene with `gs.options.SimOptions(gravity=...)`, or for one solver with the `gravity` field of its options. Change it at runtime through the solver, for example `scene.rigid_solver.set_gravity(gravity, envs_idx)`. [Options system](../guides/using-the-api/options-system.mdx#global-and-per-solver-settings) explains how the two levels combine.
+
+## Units
+
+Genesis World converts no units, and every default it ships is in SI units, so give every value in SI:
+
+- **Length** in meters, **mass** in kilograms, **time** in seconds.
+- **Angles** in radians, except the Euler angles of a morph, which are in degrees.
+- **Derived quantities** follow: density in kg/m³, force in newtons, torque in newton-meters, acceleration in m/s².
+
+The [timestep](api:gs.options.SimOptions.dt) is a duration in seconds:
+
+```python
+gs.options.SimOptions(dt=0.01)  # seconds
+```
+
+A few APIs use a unit that suits their domain better. The propellers of a drone take their speed in RPM, and the temperature-grid sensor reports degrees Celsius. Their pages and docstrings state the unit.
+
+## Tensor shapes and batching
+
+A scene built with `n_envs > 0` runs that many [parallel environments](../guides/get-started/parallel-simulation.mdx), and every per-environment value gains a leading batch dimension. We write shapes with the batch dimension in brackets:
+
+```text
+distances  # shape ([n_envs,] n_probes)
+points     # shape ([n_envs,] n_probes, 3)
+```
+
+`[n_envs,]` means that the dimension is present when the scene is built with `n_envs > 0`, and absent otherwise. A scene built with `scene.build(n_envs=4096)` returns tensors with a leading dimension of 4096. A scene built without `n_envs` has no batch dimension, which differs from a batch dimension of size 1.
+
+## Index arguments
+
+`envs_idx` and the index arguments of an entity (`dofs_idx_local`, `links_idx_local`, `qs_idx_local`, and the like) accept the same forms:
+
+- an integer, a `range`, or a `slice`
+- a list, a tuple, a NumPy array, or a PyTorch tensor of indices
+- a boolean array or tensor, used as a mask, which must span the full dimension it selects from
+- `None`, which selects everything, and is the default
+
+Negative indices count from the end, as in Python, so `envs_idx=-1` is the last environment. [Naming and indexing](../guides/using-the-api/naming-and-indexing.mdx) explains the difference between local and global indices.
+
+## Data types and precision
+
+The API returns **PyTorch tensors** on the device that `gs.init()` selected, `gs.device`. Their dtype follows the precision of `gs.init()`:
+
+- **Floats** are `float32` with `precision="32"`, and `float64` with `precision="64"`.
+- **Indices** (of entities, links, dofs, and environments) are `int32` at either precision.
+
+`gs.init()` leaves the default dtype and device of PyTorch unchanged. Create your own tensors with `dtype=gs.tc_float` (or `gs.tc_int`) and `device=gs.device`, so that they match what the API returns and need no copy. [Initialization and backends](../guides/using-the-api/initialization.mdx) explains how to choose the precision.
+
+## Axis conversion at import time
+
+Mesh formats disagree about which axis points up, and OBJ and STL do not record it at all. The `file_meshes_are_zup` option of a file morph says which convention its meshes follow:
+
+- **`True`:** the mesh is Z-up, and Genesis World loads its coordinates as they are.
+- **`False`:** the mesh is Y-up, and Genesis World converts it with `(X, Y, Z) → (X, -Z, Y)`.
+
+Left unset on [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh), the option follows the format. A glTF file (`.gltf`, `.glb`) is [Y-up by specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units), so Genesis World converts it, and it loads every other format as Z-up. A URDF or MJCF morph loads the meshes it references as Z-up unless you pass `file_meshes_are_zup=False`. A USD stage records its own up axis, so [`gs.morphs.USD`](api:genesis.options.morphs.USD) takes no such option.
+
+```python
+obj = scene.add_entity(
+    gs.morphs.Mesh(
+        file="my_obj_file.obj",
+        file_meshes_are_zup=False,  # Y-up mesh, converted to Z-up on import
+    ),
+)
+obj.vgeoms[0].vmesh.metadata["imported_as_zup"]  # False: the Y-up conversion ran
+```
+
+Blender writes a Z-up glTF when you clear its **+Y Up** export option. Re-export it with **+Y Up**, its default, rather than passing `file_meshes_are_zup=True`: Genesis World honors that on a glTF file by adding a compensating rotation to the morph's `offset_quat`.
+
+### One Y-up mapping
+
+Several rotations map a Y-up mesh to Z-up, and they differ in which axis they treat as forward, so two meshes labeled Y-up can still import at different orientations. We use one mapping, `(X, Y, Z) → (X, -Z, Y)`, which is **Y-up, -Z forward**. It is the default of Blender's exporters, a common tool for robotics assets. A mesh exported from Blender with its default settings therefore arrives at the orientation you saw in Blender. A glTF file does so on its own, and an OBJ or STL file, or a mesh a URDF references, does so with `file_meshes_are_zup=False`.
+
+<Figure src="/media/images/blender_gltf_export.png" alt="Blender glTF exporter panel with the +Y Up transform option enabled">
+  Blender's glTF exporter with **+Y Up** enabled, its default. Genesis World converts the file on import, with no option to set.
+</Figure>
+
+<Figure src="/media/images/blender_yup_export.png" alt="Blender Wavefront OBJ exporter panel showing the up-axis and forward-axis settings">
+  Blender's OBJ exporter sets the up axis and the forward axis. For Y-up and -Z forward, load the file with `file_meshes_are_zup=False`. For Z-up, keep the default.
+</Figure>
+
+The Blender manual documents the transform settings of the [glTF](https://docs.blender.org/manual/en/2.83/addons/import_export/scene_gltf2.html#transform), [OBJ](https://docs.blender.org/manual/en/4.0/files/import_export/obj.html#object-properties), and [STL](https://docs.blender.org/manual/fr/3.6/addons/import_export/mesh_stl.html#transform) exporters.
+
+## See also
+
+- [Physics](./physics/index.mdx): the models and algorithms of the solvers.
+- [Loading assets](../guides/assets/loading-assets.mdx): morphs and model files in practice.
+- [Initialization and backends](../guides/using-the-api/initialization.mdx): the backend, the device, and the precision.

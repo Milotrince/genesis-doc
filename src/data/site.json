@@ -1,0 +1,97 @@
+{
+  "title": "Genesis World",
+  "tagline": "A simulation platform for physical AI",
+  "githubUrl": "https://github.com/Genesis-Embodied-AI/genesis-world",
+  "locales": {
+    "en": {
+      "label": "English",
+      "htmlLang": "en"
+    },
+    "fr": {
+      "label": "Français",
+      "htmlLang": "fr"
+    },
+    "zh-Hans": {
+      "label": "简体中文",
+      "htmlLang": "zh-Hans"
+    },
+    "ja": {
+      "label": "日本語",
+      "htmlLang": "ja"
+    },
+    "ko": {
+      "label": "한국어",
+      "htmlLang": "ko"
+    }
+  },
+  "installCommands": [
+    "pip install genesis-world",
+    "uv add genesis-world"
+  ],
+  "footer": [
+    {
+      "title": "Docs",
+      "items": [
+        {
+          "label": "Get started",
+          "to": "/guides/get-started/installation/"
+        },
+        {
+          "label": "Concepts",
+          "to": "/concepts/"
+        },
+        {
+          "label": "Guides",
+          "to": "/guides/"
+        },
+        {
+          "label": "API reference",
+          "to": "/api/"
+        }
+      ]
+    },
+    {
+      "title": "Community",
+      "items": [
+        {
+          "label": "Contributing",
+          "href": "https://github.com/Genesis-Embodied-AI/genesis-world?tab=contributing-ov-file"
+        },
+        {
+          "label": "Issues",
+          "href": "https://github.com/Genesis-Embodied-AI/genesis-world/issues"
+        },
+        {
+          "label": "Discussions",
+          "href": "https://github.com/Genesis-Embodied-AI/genesis-world/discussions"
+        }
+      ]
+    },
+    {
+      "title": "More",
+      "items": [
+        {
+          "label": "GitHub",
+          "href": "https://github.com/Genesis-Embodied-AI/genesis-world"
+        },
+        {
+          "label": "PyPI",
+          "href": "https://pypi.org/project/genesis-world/"
+        },
+        {
+          "label": "Genesis AI",
+          "href": "https://www.genesis.ai/"
+        }
+      ]
+    }
+  ],
+  "copyrightOwner": "Genesis AI",
+  "principles": [
+    "readable",
+    "fast",
+    "state",
+    "differentiable",
+    "perception",
+    "scale"
+  ]
+}

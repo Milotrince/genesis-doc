@@ -1,0 +1,175 @@
+---
+sidebar_position: 7
+source_hash: 8237f9358150
+---
+
+# 肌肉驱动
+
+<Video src="/media/videos/muscle.mp4" label="一个 MPM 球体和一个 FEM 球体在相同的正弦驱动下收缩和舒张" />
+
+肌肉材料是嵌有**肌肉纤维**的弹性材料。每一步你设置一个驱动值，纤维沿其方向施加一个应力，该应力与驱动值和材料刚度成正比，因此物体沿纤维方向收缩。两个求解器可以仿真肌肉，并且接受相同的调用：
+
+- [`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle) 按**粒子**驱动物质点法（material point method，MPM）求解器。
+- [`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle) 按四面体**单元**驱动有限元法（finite element method，FEM）求解器。
+
+## 最小示例 {/* #minimal-example */}
+
+[`examples/tutorials/advanced_muscle.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_muscle.py) 在一个无重力的场景中放置一个 MPM 球体和一个 FEM 球体，并用正弦波让两者脉动，如上方视频所示。与普通可变形体相比，肌肉还需要两样东西。第一是 `Muscle` 材料：
+
+```python title="examples/tutorials/advanced_muscle.py"
+E, nu = 3.0e4, 0.45
+rho = 1000.0
+
+robot_mpm = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.5, 0.2, 0.3),
+        radius=0.1,
+    ),
+    material=gs.materials.MPM.Muscle(
+        E=E,
+        nu=nu,
+        rho=rho,
+        model="neohooken",
+    ),
+)
+
+robot_fem = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.5, -0.2, 0.3),
+        radius=0.1,
+    ),
+    material=gs.materials.FEM.Muscle(
+        E=E,
+        nu=nu,
+        rho=rho,
+        model="stable_neohookean",
+    ),
+)
+```
+
+第二是在每一步之前调用 `set_actuation`，取代关节控制方法：
+
+```python title="examples/tutorials/advanced_muscle.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+scene.reset()
+for i in range(horizon):
+    actu = [0.2 * (0.5 + np.sin(0.01 * np.pi * i))]
+    robot_mpm.set_actuation(actu)
+    robot_fem.set_actuation(actu)
+    scene.step()
+```
+
+两个求解器对本构模型的命名不同：MPM 接受 `"corotation"` 或 `"neohooken"`，FEM 接受 `"linear"`、`"stable_neohookean"` 或 `"linear_corotated"`。[MPM](../../concepts/physics/soft-solvers/mpm.mdx#muscle) 和 [FEM](../../concepts/physics/soft-solvers/fem.mdx#muscles) 页面介绍了每个求解器计算的应力。
+
+## 时间步长与重力 {/* #time-step-and-gravity */}
+
+刚度大的软体需要较短的积分间隔。示例在 [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions) 上设置 0.5 ms 的场景步长，并在每个求解器上设置 0.05 ms 的间隔，因此每个求解器在每个场景步中运行 `5e-4 / 5e-5 = 10` 个子步。所有生效的求解器运行相同数量的子步，所以要给每个求解器设置相同的 `dt`：
+
+```python title="examples/tutorials/advanced_muscle.py"
+dt = 5e-4
+substep_dt = 5e-5
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=dt,
+        gravity=(0, 0, 0),
+    ),
+    rigid_options=gs.options.RigidOptions(
+        dt=substep_dt,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        dt=substep_dt,
+        lower_bound=(-1.0, -1.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    fem_options=gs.options.FEMOptions(
+        dt=substep_dt,
+        damping=45.0,
+    ),
+    # ...
+)
+```
+
+`gravity=(0, 0, 0)` 让球体悬浮，因此它们的运动只来自肌肉。MPM 求解器在 `lower_bound` 与 `upper_bound` 之间的盒子内进行仿真，到达盒子边缘的粒子会停在那里，因此盒子的大小要能容纳物体的全部运动。
+
+## 肌肉分组与纤维方向 {/* #muscle-groups-and-fiber-directions */}
+
+<Video src="/media/videos/worm.mp4" label="一个蠕虫形状的 MPM 物体随着其后下部肌肉组的收缩和舒张向前爬行" />
+
+在你划分之前，肌肉物体只有一个分组（[`n_groups`](api:genesis.engine.materials.MPM.muscle.Muscle.n_groups) 为 1），所有纤维都沿 +Z 方向。此时一个驱动值会让整个物体沿该轴收缩，球体只会脉动，不会向前移动。要让物体向前移动，把它分成多个组，并为每个部分指定纤维方向。在材料上用 `n_groups` 声明分组数量：
+
+```python title="examples/tutorials/advanced_worm.py"
+worm = scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file="meshes/worm/worm.obj",
+        pos=(0.3, 0.3, 0.001),
+        scale=0.1,
+        euler=(90, 0, 0),
+    ),
+    material=gs.materials.MPM.Muscle(
+        E=5e5,
+        nu=0.45,
+        rho=10000.0,
+        model="neohooken",
+        n_groups=4,
+    ),
+    # ...
+)
+
+scene.build(n_envs=3)
+```
+
+构建之后，[`set_muscle`](api:genesis.engine.entities.mpm_entity.MPMEntity.set_muscle) 为每个单位（MPM 中是粒子，FEM 中是单元）指定分组和纤维方向：
+
+- `muscle_group`：每个单位一个 `[0, n_groups)` 范围内的整数。
+- `muscle_direction`：每个单位一个纤维方向，或者所有单位共用一个向量。传入单位向量：Genesis World 按原样使用它们，FEM 求解器遇到其他长度会报错。
+
+[`examples/tutorials/advanced_worm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_worm.py) 按粒子位置把蠕虫分成上下、前后四部分，并让所有纤维沿 +Y 方向：
+
+```python title="examples/tutorials/advanced_worm.py"
+if isinstance(worm.material, gs.materials.MPM.Muscle):
+    pos = worm.get_particles_pos()[0]
+    n_units = worm.n_particles
+elif isinstance(worm.material, gs.materials.FEM.Muscle):
+    pos = worm.get_verts_pos()[0, worm.get_el2v()].mean(dim=1)
+    n_units = worm.n_elements
+else:
+    raise NotImplementedError
+pos_max, pos_min = pos.max(dim=0).values, pos.min(dim=0).values
+pos_range = pos_max - pos_min
+
+lu_thr, fh_thr = 0.3, 0.6
+muscle_group = torch.zeros((n_units,), dtype=gs.tc_int, device=gs.device)
+mask_upper = pos[:, 2] > (pos_min[2] + pos_range[2] * lu_thr)
+mask_fore = pos[:, 1] < (pos_min[1] + pos_range[1] * fh_thr)
+muscle_group[mask_upper & mask_fore] = 0  # upper fore body
+muscle_group[mask_upper & ~mask_fore] = 1  # upper hind body
+muscle_group[~mask_upper & mask_fore] = 2  # lower fore body
+muscle_group[~mask_upper & ~mask_fore] = 3  # lower hind body
+
+muscle_direction = (0.0, 1.0, 0.0)
+
+worm.set_muscle(
+    muscle_group=muscle_group,
+    muscle_direction=muscle_direction,
+)
+```
+
+现在 `set_actuation` 为每个分组接收一个值，形状为 `(n_groups,)`。只让后下部分组脉动，蠕虫就会向前爬行：
+
+```python title="examples/tutorials/advanced_worm.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+scene.reset()
+for i in range(horizon):
+    actu = (0.0, 0.0, 0.0, 1.0 * (0.5 + math.sin(0.005 * math.pi * i)))
+    worm.set_actuation(actu)
+    scene.step()
+```
+
+## 用刚性骨架驱动软体 {/* #driving-a-soft-body-with-a-rigid-skeleton */}
+
+肌肉材料还可以构成[混合实体（entity）](./hybrid-entities.mdx)的皮肤：刚性骨架带有你控制的关节，MPM 皮肤跟随其连杆运动。通过关节控制它，使用 `control_dofs_position`、`control_dofs_velocity` 或 `control_dofs_force`，而不是 `set_actuation`。
+
+## 另请参阅 {/* #see-also */}
+
+- [混合实体](./hybrid-entities.mdx)：由刚性骨架驱动的软皮肤。
+- [可变形体与流体](./deformables-and-fluids.mdx)：在 MPM、FEM、PBD 和 SPH 求解器之间做出选择。

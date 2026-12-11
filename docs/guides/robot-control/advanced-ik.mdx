@@ -1,0 +1,117 @@
+---
+sidebar_position: 2
+---
+
+# Advanced and parallel IK
+
+<Video src="/media/videos/ik_multilink.mp4" label="A Franka arm moving both fingertips along a circle to follow two target frames drawn in the viewer" />
+
+The runnable sources are [`examples/tutorials/advanced_IK_multilink.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_IK_multilink.py) and [`examples/tutorials/batched_IK.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/batched_IK.py).
+
+## IK for several links
+
+[`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics) places one link with the inverse kinematics (IK) solver of [Inverse kinematics and motion planning](./ik-and-motion-planning.mdx). When a task constrains several links, such as the two fingertips of a gripper or the two hands of a dual-arm robot, solve for all of them together with [`inverse_kinematics_multilink()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink). Separate solves would each move the shared joints, and a later solve would undo an earlier one. The joint solve finds one configuration that satisfies every target.
+
+The call takes parallel lists, with one link, one position, and one orientation per target:
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+left_finger = robot.get_link("left_finger")
+right_finger = robot.get_link("right_finger")
+# ...
+q = robot.inverse_kinematics_multilink(
+    links=[left_finger, right_finger],
+    poss=[target_pos_left, target_pos_right],
+    quats=[target_quat, target_quat],
+    rot_mask=[False, False, True],  # only restrict direction of z-axis
+)
+```
+
+A target need not be a full 6-dof pose. [`pos_mask` and `rot_mask`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink) are boolean masks of length 3 that select the position axes and the rotation axes the solver must match. `rot_mask=[False, False, True]` asks only that the z-axis of each fingertip point along the z-axis of `target_quat`, which leaves the heading of the fingertip in the horizontal plane free. Each constraint you drop gives the solver more freedom, so it converges more often.
+
+To place a point other than the origin of a link on the target, such as a tool center point, pass `local_points`, one point per link in the frame of that link (`local_point` for `inverse_kinematics()`). Pass `return_error=True` to also get the remaining pose error of each target, to check that the solver converged. Quaternions are scalar-first `(w, x, y, z)`, so `target_quat = np.array([0, 1, 0, 0])` points the z-axis of the fingertip straight down.
+
+The example demonstrates the solver alone, without dynamics. It writes each solution straight to the robot instead of stepping the simulation, and setting the state redraws the viewer. [`gs.tools.Rate`](api:genesis.utils.tools.Rate) holds each pose for one timestep of wall time, so that the poses play at the pace of the simulation:
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+# The poses follow the target along a continuous path, so they are shown at the pace of the simulation
+rate = gs.tools.Rate(1.0 / scene.dt)
+# ...
+# Note that this IK is for visualization purposes, so here we do not call scene.step(), but only set the state,
+# which redraws the viewer. In actual control applications, you should instead use robot.control_dofs_position()
+# and scene.step().
+robot.set_dofs_position(q)
+rate.sleep()
+```
+
+The target frames in the video are debug markers: [`scene.draw_debug_frame()`](api:gs.Scene.draw_debug_frame) draws them and [`scene.update_debug_objects()`](api:gs.Scene.update_debug_objects) moves them at each iteration. They take no part in the simulation. See [Interactive debugging](../viewer/interactive-debugging.mdx) for the debug drawing functions.
+
+## IK across parallel environments
+
+In a scene built with several environments, one call solves every environment. Use it to generate demonstrations or drive policy rollouts without a Python loop over the environments. The example builds 16 environments and turns the hand of each robot around a circle at its own speed.
+
+<Video src="/media/videos/batched_IK.mp4" label="Sixteen Franka arms in a grid, each moving its hand around a circle at a different speed" />
+
+The only change from a single environment is the batch dimension of the targets, whose leading axis is `n_envs`:
+
+```python title="examples/tutorials/batched_IK.py"
+n_envs = 16
+scene.build(n_envs=n_envs, env_spacing=(1.0, 1.0))
+
+target_quat = np.tile(np.array([0, 1, 0, 0]), [n_envs, 1])  # pointing downwards
+center = np.tile(np.array([0.4, -0.2, 0.25]), [n_envs, 1])
+angular_speed = np.random.uniform(-10, 10, n_envs)
+r = 0.1
+ee_link = robot.get_link("hand")
+```
+
+Inside the loop, `pos` and `quat` carry the batch dimension, and the solver returns one configuration per environment. Here `target_pos` has shape `(n_envs, 3)` and `target_quat` shape `(n_envs, 4)`:
+
+```python title="examples/tutorials/batched_IK.py"
+target_pos = np.zeros([n_envs, 3])
+target_pos[:, 0] = center[:, 0] + np.cos(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 1] = center[:, 1] + np.sin(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 2] = center[:, 2]
+# ...
+q = robot.inverse_kinematics(
+    link=ee_link,
+    pos=target_pos,
+    quat=target_quat,
+    rot_mask=[False, False, True],  # for demo purpose: only restrict direction of z-axis
+)
+
+robot.set_qpos(q)
+scene.step()
+```
+
+The returned `q` has shape `([n_envs,] n_dofs)`. A target of shape `(3,)` or `(4,)` applies to every environment, and a target of shape `(n_envs, 3)` or `(n_envs, 4)` gives each environment its own. The masks have length 3 and apply to every environment. `inverse_kinematics_multilink()` batches the same way, with each entry of `poss` and `quats` carrying the leading `n_envs` axis. Pass `envs_idx` to solve some of the environments only.
+
+:::tip
+
+On a GPU backend the solver handles every environment in parallel. See [Parallel simulation](../get-started/parallel-simulation.mdx) for how batched environments run, and [Control your robot](../get-started/control-your-robot.mdx) to drive the solution through the controllers instead of setting it.
+
+:::
+
+## Forward kinematics and the Jacobian
+
+IK rests on two lower-level operations that the solver also exposes. **Forward kinematics** maps a joint configuration to the poses of the links. The **Jacobian** maps joint velocities to the spatial velocity of a link: IK uses it at every iteration, and it is the basis of Jacobian-transpose control and of manipulability analysis.
+
+[`get_jacobian()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_jacobian) is a method of the entity and uses its current configuration. [`forward_kinematics_query()`](api:genesis.engine.solvers.kinematic_solver.KinematicSolver.forward_kinematics_query) is a method of the solver, because it evaluates a configuration you give instead of the one the solver holds:
+
+```python
+ee_link = robot.get_link("hand")
+
+# Rows 0-2 are linear and rows 3-5 angular, with one column per dof.
+jacobian = robot.get_jacobian(link=ee_link)  # shape ([n_envs,] 6, n_dofs)
+
+qpos = robot.get_qpos()
+links_pos, links_quat = robot.solver.forward_kinematics_query(robot, qpos)
+# links_pos: m, world frame, shape ([n_envs,] n_links, 3)
+# links_quat: (w, x, y, z), world frame, shape ([n_envs,] n_links, 4)
+```
+
+`get_jacobian()` takes an optional `local_point`, a point in the frame of the link at which to evaluate the Jacobian instead of the origin of the link. `forward_kinematics_query()` returns the pose of every link of the entity, and takes `envs_idx` to evaluate some of the environments. It restores the configuration of the solver before it returns, so the query leaves the simulation unchanged.
+
+## See also
+
+- [Path planning](./path-planning.mdx): collision-free paths to the configurations IK returns.
+- [Control your robot](../get-started/control-your-robot.mdx): position, velocity, and force control in depth.

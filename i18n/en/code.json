@@ -1,0 +1,1020 @@
+{
+  "home.description": {
+    "message": "Documentation for Genesis World, a simulation platform for physical AI."
+  },
+  "api.section.properties": {
+    "message": "Properties and attributes"
+  },
+  "api.kind.property": {
+    "message": "property"
+  },
+  "api.kind.class": {
+    "message": "class"
+  },
+  "api.kind.options": {
+    "message": "options"
+  },
+  "api.kind.function": {
+    "message": "function"
+  },
+  "api.kind.method": {
+    "message": "method"
+  },
+  "api.kind.module": {
+    "message": "module"
+  },
+  "api.section.parameters": {
+    "message": "Parameters"
+  },
+  "api.section.otherParameters": {
+    "message": "Other parameters"
+  },
+  "api.section.attributes": {
+    "message": "Attributes"
+  },
+  "api.section.returns": {
+    "message": "Returns"
+  },
+  "api.section.yields": {
+    "message": "Yields"
+  },
+  "api.section.raises": {
+    "message": "Raises"
+  },
+  "api.section.warns": {
+    "message": "Warns"
+  },
+  "api.source": {
+    "message": "source"
+  },
+  "api.default": {
+    "message": "default"
+  },
+  "home.gallery.group.control": {
+    "message": "Robot control"
+  },
+  "home.gallery.group.soft": {
+    "message": "Soft bodies and fluids"
+  },
+  "home.gallery.group.sensing": {
+    "message": "Sensors"
+  },
+  "home.gallery.group.learning": {
+    "message": "Policy learning"
+  },
+  "home.gallery.group.visual": {
+    "message": "Rendering and viewer"
+  },
+  "home.gallery.title": {
+    "message": "Gallery"
+  },
+  "home.examples.run": {
+    "message": "Run an example"
+  },
+  "home.hero.code": {
+    "message": "Show the code of this scene"
+  },
+  "home.lead": {
+    "message": "Multi-physics simulation for physical AI."
+  },
+  "home.cta.start": {
+    "message": "Get started"
+  },
+  "home.hero.scenes": {
+    "message": "Scenes"
+  },
+  "home.install.title": {
+    "message": "Install"
+  },
+  "home.install.body": {
+    "message": "Genesis World needs Python 3.12 to 3.14 and PyTorch. Install it with pip, or add it to a uv project."
+  },
+  "home.install.guide": {
+    "message": "Installation guide"
+  },
+  "home.install.copied": {
+    "message": "Copied"
+  },
+  "home.install.copy": {
+    "message": "Copy"
+  },
+  "home.principles.readable.title": {
+    "message": "Readable and Pythonic"
+  },
+  "home.principles.readable.body": {
+    "message": "Written for maximum readability and flexibility, so you can iterate quickly."
+  },
+  "home.principles.fast.title": {
+    "message": "Fast at full accuracy"
+  },
+  "home.principles.fast.body": {
+    "message": "Accelerated for massive parallelization on GPU and CPU."
+  },
+  "home.principles.state.title": {
+    "message": "One scene, one state"
+  },
+  "home.principles.state.body": {
+    "message": "Solvers share data, and couplers resolve the interaction, enabling stable convergence."
+  },
+  "home.principles.differentiable.title": {
+    "message": "Differentiable by design"
+  },
+  "home.principles.differentiable.body": {
+    "message": "Gradients flow through every solver, so you can optimize through the simulation."
+  },
+  "home.principles.perception.title": {
+    "message": "Perception built in"
+  },
+  "home.principles.perception.body": {
+    "message": "Cameras, tactile and contact sensors run alongside the physics, in every environment."
+  },
+  "home.principles.scale.title": {
+    "message": "One code path at every scale"
+  },
+  "home.principles.scale.body": {
+    "message": "The same program runs one environment on a laptop and thousands on a GPU."
+  },
+  "home.principles.title": {
+    "message": "Design principles"
+  },
+  "coupling.legacy.pair": {
+    "message": "The legacy coupler resolves {pair}, switched by the {flag} flag."
+  },
+  "coupling.pair": {
+    "message": "Resolved by this coupler: {pair}."
+  },
+  "coupling.self": {
+    "message": "This coupler leaves {solver}-{solver} contact to the {solver} solver: see its page for what it models."
+  },
+  "coupling.none": {
+    "message": "No contact between {pair} with this coupler."
+  },
+  "coupling.title": {
+    "message": "Which coupler resolves which solver pair"
+  },
+  "coupling.caption": {
+    "message": "One coupler serves the whole scene, chosen by the type of coupler_options. "
+  },
+  "coupling.open": {
+    "message": "Open the coupler's page"
+  },
+  "coupling.coupler": {
+    "message": "Coupler"
+  },
+  "coupling.legacy": {
+    "message": "Legacy (default)"
+  },
+  "coupling.legend.on": {
+    "message": "coupled"
+  },
+  "coupling.legend.self": {
+    "message": "within one solver"
+  },
+  "damping.stable": {
+    "message": "both updates decay, the explicit one a little faster than the exact curve and the implicit one a little slower"
+  },
+  "damping.flips": {
+    "message": "the explicit update overshoots: the velocity flips sign every substep"
+  },
+  "damping.diverges": {
+    "message": "the explicit update diverges: the velocity grows every substep"
+  },
+  "damping.title": {
+    "message": "Explicit and implicit damping of one dof"
+  },
+  "damping.caption": {
+    "message": "A dof of inertia m and damping b, released at 1 m/s with no other force. The explicit update v - h (b / m) v is stable only while h b / m < 2. The rigid solver solves (m + h b) v' = m v instead, which decays for any substep h."
+  },
+  "damping.damping": {
+    "message": "damping b"
+  },
+  "damping.mass": {
+    "message": "inertia m"
+  },
+  "damping.substep": {
+    "message": "substep h"
+  },
+  "damping.legend.implicit": {
+    "message": "implicit damping (Genesis World)"
+  },
+  "damping.legend.explicit": {
+    "message": "explicit update"
+  },
+  "damping.legend.exact": {
+    "message": "exact solution"
+  },
+  "droneMixer.hover": {
+    "message": "hovers"
+  },
+  "droneMixer.climb": {
+    "message": "climbs"
+  },
+  "droneMixer.sink": {
+    "message": "sinks"
+  },
+  "droneMixer.title": {
+    "message": "Propeller mixing on a Crazyflie 2.X"
+  },
+  "droneMixer.caption": {
+    "message": "Top view, +x to the right and +y up. Each propeller pushes KF rpm² along its axis and twists the drone by KM rpm² spin about it, with the KF, KM, mass and propeller positions of the shipped cf2x.urdf. The level-attitude vertical acceleration counts gravity at {gravity} m/s²."
+  },
+  "droneMixer.base": {
+    "message": "common RPM"
+  },
+  "droneMixer.roll": {
+    "message": "+y side"
+  },
+  "droneMixer.pitch": {
+    "message": "-x side"
+  },
+  "droneMixer.yaw": {
+    "message": "CCW pair"
+  },
+  "droneMixer.thrust": {
+    "message": "Total thrust"
+  },
+  "droneMixer.torques": {
+    "message": "Torque about x, y, z"
+  },
+  "droneMixer.arrow": {
+    "message": "The arrow points where the thrust tilts."
+  },
+  "droneMixer.summary": {
+    "message": "Hover RPM {hover}. Held level, the drone {vertical} at {acc} m/s²."
+  },
+  "fem.title": {
+    "message": "Cantilever beam under three elastic models"
+  },
+  "fem.caption": {
+    "message": "A 2D reduction of the FEM solver: a beam 1 m long and 0.12 m thick, of density 1000 kg/m³, meshed into triangles in place of tetrahedra and clamped on the left, sagging under gravity and a downward load on its tip, set as a multiple of the weight of the beam. Each model uses the stress formula of FEM.Elastic. Triangles turn coral where their area grew and blue where it shrank. Linear elasticity treats the rotation of a triangle as strain, so the beam stretches as it bends. The stable Neo-Hookean and linear corotated models keep the area. Drag the beam to pull on it."
+  },
+  "fem.model": {
+    "message": "model"
+  },
+  "fem.load": {
+    "message": "tip load"
+  },
+  "fem.pause": {
+    "message": "Pause"
+  },
+  "fem.play": {
+    "message": "Play"
+  },
+  "fem.release": {
+    "message": "Drop from straight"
+  },
+  "fem.label": {
+    "message": "A beam of triangles clamped to a wall on the left, bending under its own weight. Its shape and the color of its triangles follow the selected elastic model, Young's modulus, Poisson's ratio and tip load."
+  },
+  "fem.legend.grow": {
+    "message": "area grew (J > 1)"
+  },
+  "fem.legend.shrink": {
+    "message": "area shrank (J < 1)"
+  },
+  "fem.legend.rest": {
+    "message": "rest shape"
+  },
+  "fem.readout": {
+    "message": "Tip drop {drop} m, total area {area}."
+  },
+  "fem.note.linear": {
+    "message": "Both the explicit and the implicit solver support this model."
+  },
+  "fem.note.snh": {
+    "message": "Only the explicit solver supports this model."
+  },
+  "fem.note.corotated": {
+    "message": "Only the implicit solver supports this model."
+  },
+  "cone.stick": {
+    "message": "sticks"
+  },
+  "cone.slip": {
+    "message": "slides, the friction saturates at the limit"
+  },
+  "cone.title": {
+    "message": "Pyramidal and elliptic friction cones"
+  },
+  "cone.caption": {
+    "message": "The tangent plane of one contact, for a normal force of 1. Drag the point to set the tangential force the contact must resist."
+  },
+  "cone.elliptic": {
+    "message": "Elliptic: sqrt(ft1² + ft2²) ≤ μ fn"
+  },
+  "cone.pyramidal": {
+    "message": "Pyramidal (default): |ft1| + |ft2| ≤ μ fn"
+  },
+  "batch.title": {
+    "message": "Batched tensor shapes"
+  },
+  "batch.caption": {
+    "message": "Click a column header to select dofs and a row header to select environments. With n_envs=0 there is no batch axis, and no envs_idx to pass."
+  },
+  "indexing.title": {
+    "message": "Local and global dof indices"
+  },
+  "indexing.caption": {
+    "message": "The rigid solver stores the dofs of every rigid entity in one array. An entity's methods take local indices and add its dof_start for you."
+  },
+  "indexing.noDofs": {
+    "message": "fixed, no dofs"
+  },
+  "indexing.local": {
+    "message": "local index"
+  },
+  "indexing.global": {
+    "message": "global index, of"
+  },
+  "mpm.title": {
+    "message": "A block of one MPM material dropped on the floor"
+  },
+  "mpm.caption": {
+    "message": "A 2D reduction of the MPM solver of Genesis World, with the same transfers, grid update and constitutive models: a block of 0.3 m by 0.3 m falls under gravity onto a rigid floor, coupled with the default coup_friction of 0.1, in a grid of 64 cells per meter. The colors mark the squares the block started in, so they show how it shears. Each material starts from the defaults of its class. A substep too long for the stiffness makes the velocities diverge, as in the 3D solver."
+  },
+  "mpm.material": {
+    "message": "material"
+  },
+  "mpm.substep": {
+    "message": "substep"
+  },
+  "mpm.pause": {
+    "message": "Pause"
+  },
+  "mpm.play": {
+    "message": "Play"
+  },
+  "mpm.reset": {
+    "message": "Reset"
+  },
+  "mpm.diverged": {
+    "message": "the velocities diverged: the substep is too long for this stiffness. Shorten the substep or lower E, then reset."
+  },
+  "mpm.speed": {
+    "message": "{substeps} substeps per frame, played at {speed}× real time. Genesis World suggests a substep of at most {suggested} ms at this grid density."
+  },
+  "pd.under": {
+    "message": "underdamped: it overshoots and rings"
+  },
+  "pd.over": {
+    "message": "overdamped: no overshoot, but slow"
+  },
+  "pd.critical": {
+    "message": "critically damped: the fastest response without overshoot"
+  },
+  "pd.title": {
+    "message": "PD position control of one joint"
+  },
+  "pd.caption": {
+    "message": "The force is kp (target - q) - kv q', clipped to the force range, acting on the joint's inertia, stepped at dt as the rigid solver steps it. The damping ratio kv / (2 sqrt(kp I)) decides the shape of the response, and the timestep decides whether the integration keeps up with it."
+  },
+  "pd.inertia": {
+    "message": "inertia"
+  },
+  "pd.limit": {
+    "message": "force range"
+  },
+  "pd.diverged": {
+    "message": "At this timestep the integration diverges: reduce dt, or let the default integrator take kv."
+  },
+  "pd.overshoot": {
+    "message": "Overshoot"
+  },
+  "pd.notSettled": {
+    "message": "not settled within 2 s"
+  },
+  "pd.settled": {
+    "message": "settled to 2% at"
+  },
+  "pbd.title": {
+    "message": "Position-based cloth in 2D"
+  },
+  "pbd.aria": {
+    "message": "A cloth simulated with position-based dynamics. Drag a particle with the pointer to pull the cloth."
+  },
+  "pbd.caption": {
+    "message": "A 2D reduction of the PBD model of Genesis World: the same prediction, stretch and bending projections, and velocity update, with the defaults of PBD.Cloth and without collisions. Edges stretched more than 1% of their rest length turn coral. The iterations slider sets both the stretch and the bending iterations, and the side-on view shows the sheet edge-on, where the bending constraint acts."
+  },
+  "pbd.view": {
+    "message": "view"
+  },
+  "pbd.view.sheet": {
+    "message": "sheet, face-on"
+  },
+  "pbd.view.strand": {
+    "message": "sheet, side-on"
+  },
+  "pbd.iterations": {
+    "message": "iterations"
+  },
+  "pbd.pause": {
+    "message": "Pause"
+  },
+  "pbd.play": {
+    "message": "Play"
+  },
+  "pbd.reset": {
+    "message": "Reset"
+  },
+  "pbd.hint": {
+    "message": "Drag a particle to pull the cloth."
+  },
+  "pbd.strain": {
+    "message": "the stretch of the longest edge beyond its rest length"
+  },
+  "recording.title": {
+    "message": "Which steps a recording camera renders"
+  },
+  "recording.caption": {
+    "message": "Frames are a whole number of steps apart: round(realtime_factor / (fps * dt)), at least one. The video is encoded at realtime_factor / (steps per frame * dt), so one second of video covers realtime_factor seconds of simulated time."
+  },
+  "recording.start": {
+    "message": "start_recording()"
+  },
+  "recording.steps": {
+    "message": "step {n}"
+  },
+  "recording.legend": {
+    "message": "one frame every {n} steps"
+  },
+  "recording.exact": {
+    "message": "Requested {fps} fps is on the step grid: encoded at {rec} fps."
+  },
+  "recording.rounded": {
+    "message": "Requested {fps} fps is off the step grid: Genesis World logs a warning and encodes at {rec} fps."
+  },
+  "recording.playback": {
+    "message": "One second of video covers {rf} s of simulated time."
+  },
+  "rotation.title": {
+    "message": "Euler angles, quaternion and matrix"
+  },
+  "rotation.caption": {
+    "message": "Dashed axes are the world frame, solid axes the rotated frame. Euler angles are extrinsic x-y-z in degrees, and quaternions are (w, x, y, z)."
+  },
+  "rotation.matrix": {
+    "message": "Rotation matrix (columns are the rotated axes)"
+  },
+  "sensors.measure": {
+    "message": "I need to measure"
+  },
+  "sensors.quantity.motion": {
+    "message": "motion"
+  },
+  "sensors.quantity.contact": {
+    "message": "contact and force"
+  },
+  "sensors.quantity.geometry": {
+    "message": "distance and shape"
+  },
+  "sensors.quantity.image": {
+    "message": "images"
+  },
+  "sensors.quantity.temperature": {
+    "message": "temperature"
+  },
+  "sensorReadout.title": {
+    "message": "Measured and ground-truth reads of one sensor"
+  },
+  "sensorReadout.caption": {
+    "message": "Each step stores one snapshot: the true value plus Gaussian noise, rounded to the resolution. read() returns the snapshot of delay / dt steps earlier, while read_ground_truth() returns the true value of the current step. dt = 0.01 s."
+  },
+  "sensorReadout.delay": {
+    "message": "delay"
+  },
+  "sensorReadout.noise": {
+    "message": "noise"
+  },
+  "sensorReadout.resolution": {
+    "message": "resolution"
+  },
+  "sensorReadout.steps": {
+    "message": "step"
+  },
+  "sensorReadout.legend": {
+    "message": "gray: read_ground_truth()   coral: read()"
+  },
+  "sensorReadout.atStep": {
+    "message": "At step"
+  },
+  "sensorReadout.returns": {
+    "message": "returns"
+  },
+  "sensorReadout.and": {
+    "message": "and"
+  },
+  "sph.title": {
+    "message": "2D dam break with SPH"
+  },
+  "sph.caption": {
+    "message": "A column of liquid 0.48 m wide and 0.64 m tall collapses in a closed box, 768 particles of 0.02 m. It is a 2D reduction of the SPH model of Genesis World: the same cubic kernel, density sum, walls, viscosity, surface tension and DFSPH solves, with 2 ms substeps played at about half speed. The density solve iterates until the mean density error falls below the tolerance, at least once."
+  },
+  "sph.mu": {
+    "message": "viscosity mu"
+  },
+  "sph.surfaceTension": {
+    "message": "surface tension"
+  },
+  "sph.tolerance": {
+    "message": "max density error"
+  },
+  "sph.colorBy": {
+    "message": "color"
+  },
+  "sph.colorBy.speed": {
+    "message": "speed"
+  },
+  "sph.colorBy.error": {
+    "message": "density error"
+  },
+  "sph.label": {
+    "message": "A column of SPH liquid released in a box, which collapses, runs across the floor and splashes against the far wall."
+  },
+  "sph.pause": {
+    "message": "Pause"
+  },
+  "sph.play": {
+    "message": "Play"
+  },
+  "sph.reset": {
+    "message": "Reset"
+  },
+  "sph.legend.speed": {
+    "message": "Accent: speed, full at 3 m/s."
+  },
+  "sph.legend.error": {
+    "message": "Accent: compression, full at a density error of 1%."
+  },
+  "sph.stats": {
+    "message": "t = {t} s. Density solve: {iters} iterations, mean density error {err}%."
+  },
+  "sph.viscosityWarning": {
+    "message": "At this viscosity, dt × mu exceeds 0.01 h², the limit at which Genesis World warns that the substep is too long: the viscosity can add energy instead of removing it."
+  },
+  "pipeline.rigid.fk": {
+    "message": "Forward kinematics"
+  },
+  "pipeline.rigid.fk.about": {
+    "message": "Walk each kinematic tree from its root, placing every link and geom from the joint positions."
+  },
+  "pipeline.rigid.mass": {
+    "message": "Mass matrix"
+  },
+  "pipeline.rigid.mass.about": {
+    "message": "Assemble M(q) from composite-rigid-body inertias and factorize it once for the substep."
+  },
+  "pipeline.rigid.forces": {
+    "message": "Forces before contact"
+  },
+  "pipeline.rigid.forces.about": {
+    "message": "Actuation, joint damping and stiffness, gravity, Coriolis terms and external forces give the unconstrained acceleration."
+  },
+  "pipeline.rigid.broad": {
+    "message": "Broadphase"
+  },
+  "pipeline.rigid.broad.about": {
+    "message": "Cull the geom pairs whose bounding boxes do not overlap."
+  },
+  "pipeline.rigid.narrow": {
+    "message": "Narrowphase"
+  },
+  "pipeline.rigid.narrow.about": {
+    "message": "Compute the contact points, normals and penetrations of the pairs that remain."
+  },
+  "pipeline.rigid.constraints": {
+    "message": "Constraint solve"
+  },
+  "pipeline.rigid.constraints.about": {
+    "message": "Turn contacts, joint limits and equalities into forces, and correct the acceleration."
+  },
+  "pipeline.rigid.integrate": {
+    "message": "Integration"
+  },
+  "pipeline.rigid.integrate.about": {
+    "message": "Update the velocity from the acceleration, then the position from the new velocity."
+  },
+  "pipeline.step.pre": {
+    "message": "Solvers"
+  },
+  "pipeline.step.pre.about": {
+    "message": "Every active solver advances its entities by one substep, up to the point where they meet."
+  },
+  "pipeline.step.couple": {
+    "message": "Coupler"
+  },
+  "pipeline.step.couple.about": {
+    "message": "The coupler exchanges contact forces between entities of different solvers."
+  },
+  "pipeline.step.post": {
+    "message": "Solvers, after coupling"
+  },
+  "pipeline.step.post.about": {
+    "message": "Each solver finishes its substep with the coupling forces applied."
+  },
+  "pipeline.step.callbacks": {
+    "message": "Pre-step callbacks"
+  },
+  "pipeline.step.callbacks.about": {
+    "message": "Callbacks registered with scene.register_pre_step_callback() run first, and any of them can skip the step."
+  },
+  "pipeline.step.recorders": {
+    "message": "Recorders"
+  },
+  "pipeline.step.recorders.about": {
+    "message": "Recorders read the state the step starts from, with the commands it is about to consume."
+  },
+  "pipeline.step.errors": {
+    "message": "Error check"
+  },
+  "pipeline.step.errors.about": {
+    "message": "Errors the solvers flagged during the previous step are raised now, between steps, never in the middle of one."
+  },
+  "pipeline.step.sensors": {
+    "message": "Sensors"
+  },
+  "pipeline.step.sensors.about": {
+    "message": "Sensors compute their readings once, so every read() within this step returns the same value."
+  },
+  "pipeline.step.visualizer": {
+    "message": "Visualizer"
+  },
+  "pipeline.step.visualizer.about": {
+    "message": "The viewer and the cameras that follow entities update to the new state."
+  },
+  "pipeline.title.step": {
+    "message": "What scene.step() runs"
+  },
+  "pipeline.title.rigid": {
+    "message": "One substep of the rigid solver"
+  },
+  "pipeline.caption.step": {
+    "message": "A step advances dt. The physics runs substeps times over dt / substeps, and the state is exposed between steps only."
+  },
+  "pipeline.caption.rigid": {
+    "message": "Each stage links to the page that explains it."
+  },
+  "pipeline.view": {
+    "message": "View"
+  },
+  "pipeline.view.rigid": {
+    "message": "Rigid substep"
+  },
+  "pipeline.pause": {
+    "message": "Pause"
+  },
+  "pipeline.play": {
+    "message": "Play"
+  },
+  "pipeline.readMore": {
+    "message": "Read more"
+  },
+  "theme.colorToggle.ariaLabel.mode.dark": {
+    "message": "dark mode",
+    "description": "The name for the dark color mode"
+  },
+  "theme.colorToggle.ariaLabel.mode.light": {
+    "message": "light mode",
+    "description": "The name for the light color mode"
+  },
+  "theme.colorToggle.ariaLabel": {
+    "message": "Switch between dark and light mode (currently {mode})",
+    "description": "The ARIA label for the color mode toggle"
+  },
+  "theme.docs.breadcrumbs.navAriaLabel": {
+    "message": "Breadcrumbs",
+    "description": "The ARIA label for the breadcrumbs"
+  },
+  "footer.humans": {
+    "message": "Made by humans, for humans."
+  },
+  "search.filter.all": {
+    "message": "All"
+  },
+  "search.placeholder": {
+    "message": "Search the docs"
+  },
+  "search.trigger": {
+    "message": "Search"
+  },
+  "search.unavailable": {
+    "message": "Search is available in a production build (npm run build && npm run serve)."
+  },
+  "search.noResults": {
+    "message": "No results."
+  },
+  "notFound.title": {
+    "message": "Page not found"
+  },
+  "notFound.moved": {
+    "message": "This page is now at {link}."
+  },
+  "notFound.lead": {
+    "message": "There is no page at this address. Search the docs, or start from one of these sections:"
+  },
+  "theme.navbar.mobileLanguageDropdown.label": {
+    "message": "Languages",
+    "description": "The label for the mobile language switcher dropdown"
+  },
+  "theme.ErrorPageContent.title": {
+    "message": "This page crashed.",
+    "description": "The title of the fallback page when the page crashed"
+  },
+  "theme.BackToTopButton.buttonAriaLabel": {
+    "message": "Scroll back to top",
+    "description": "The ARIA label for the back to top button"
+  },
+  "theme.blog.archive.title": {
+    "message": "Archive",
+    "description": "The page & hero title of the blog archive page"
+  },
+  "theme.blog.archive.description": {
+    "message": "Archive",
+    "description": "The page & hero description of the blog archive page"
+  },
+  "theme.blog.paginator.navAriaLabel": {
+    "message": "Blog list page navigation",
+    "description": "The ARIA label for the blog pagination"
+  },
+  "theme.blog.paginator.newerEntries": {
+    "message": "Newer entries",
+    "description": "The label used to navigate to the newer blog posts page (previous page)"
+  },
+  "theme.blog.paginator.olderEntries": {
+    "message": "Older entries",
+    "description": "The label used to navigate to the older blog posts page (next page)"
+  },
+  "theme.blog.post.paginator.navAriaLabel": {
+    "message": "Blog post page navigation",
+    "description": "The ARIA label for the blog posts pagination"
+  },
+  "theme.blog.post.paginator.newerPost": {
+    "message": "Newer post",
+    "description": "The blog post button label to navigate to the newer/previous post"
+  },
+  "theme.blog.post.paginator.olderPost": {
+    "message": "Older post",
+    "description": "The blog post button label to navigate to the older/next post"
+  },
+  "theme.tags.tagsPageLink": {
+    "message": "View all tags",
+    "description": "The label of the link targeting the tag list page"
+  },
+  "theme.colorToggle.ariaLabel.mode.system": {
+    "message": "system mode",
+    "description": "The name for the system color mode"
+  },
+  "theme.docs.paginator.navAriaLabel": {
+    "message": "Docs pages",
+    "description": "The ARIA label for the docs pagination"
+  },
+  "theme.docs.paginator.previous": {
+    "message": "Previous",
+    "description": "The label used to navigate to the previous doc"
+  },
+  "theme.docs.paginator.next": {
+    "message": "Next",
+    "description": "The label used to navigate to the next doc"
+  },
+  "theme.docs.tagDocListPageTitle.nDocsTagged": {
+    "message": "One doc tagged|{count} docs tagged",
+    "description": "Pluralized label for \"{count} docs tagged\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.docs.tagDocListPageTitle": {
+    "message": "{nDocsTagged} with \"{tagName}\"",
+    "description": "The title of the page for a docs tag"
+  },
+  "theme.docs.versionBadge.label": {
+    "message": "Version: {versionLabel}"
+  },
+  "theme.docs.versions.unreleasedVersionLabel": {
+    "message": "This is unreleased documentation for {siteTitle} {versionLabel} version.",
+    "description": "The label used to tell the user that he's browsing an unreleased doc version"
+  },
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "This is documentation for {siteTitle} {versionLabel}, which is no longer actively maintained.",
+    "description": "The label used to tell the user that he's browsing an unmaintained doc version"
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": {
+    "message": "For up-to-date documentation, see the {latestVersionLink} ({versionLabel}).",
+    "description": "The label used to tell the user to check the latest version"
+  },
+  "theme.docs.versions.latestVersionLinkLabel": {
+    "message": "latest version",
+    "description": "The label used for the latest version suggestion link label"
+  },
+  "theme.common.editThisPage": {
+    "message": "Edit this page",
+    "description": "The link label to edit the current page"
+  },
+  "theme.common.headingLinkTitle": {
+    "message": "Direct link to {heading}",
+    "description": "Title for link to heading"
+  },
+  "theme.lastUpdated.atDate": {
+    "message": " on {date}",
+    "description": "The words used to describe on which date a page has been last updated"
+  },
+  "theme.lastUpdated.byUser": {
+    "message": " by {user}",
+    "description": "The words used to describe by who the page has been last updated"
+  },
+  "theme.lastUpdated.lastUpdatedAtBy": {
+    "message": "Last updated{atDate}{byUser}",
+    "description": "The sentence used to display when a page has been last updated, and by who"
+  },
+  "theme.NotFound.title": {
+    "message": "Page Not Found",
+    "description": "The title of the 404 page"
+  },
+  "theme.navbar.mobileVersionsDropdown.label": {
+    "message": "Versions",
+    "description": "The label for the navbar versions dropdown on mobile view"
+  },
+  "theme.tags.tagsListLabel": {
+    "message": "Tags:",
+    "description": "The label alongside a tag list"
+  },
+  "theme.admonition.caution": {
+    "message": "caution",
+    "description": "The default label used for the Caution admonition (:::caution)"
+  },
+  "theme.admonition.danger": {
+    "message": "Danger"
+  },
+  "theme.admonition.info": {
+    "message": "Info"
+  },
+  "theme.admonition.note": {
+    "message": "Note"
+  },
+  "theme.admonition.tip": {
+    "message": "Tip"
+  },
+  "theme.admonition.warning": {
+    "message": "Warning"
+  },
+  "theme.AnnouncementBar.closeButtonAriaLabel": {
+    "message": "Close",
+    "description": "The ARIA label for close button of announcement bar"
+  },
+  "theme.blog.sidebar.navAriaLabel": {
+    "message": "Blog recent posts navigation",
+    "description": "The ARIA label for recent posts in the blog sidebar"
+  },
+  "theme.DocSidebarItem.expandCategoryAriaLabel": {
+    "message": "Expand sidebar category '{label}'",
+    "description": "The ARIA label to expand the sidebar category"
+  },
+  "theme.DocSidebarItem.collapseCategoryAriaLabel": {
+    "message": "Collapse sidebar category '{label}'",
+    "description": "The ARIA label to collapse the sidebar category"
+  },
+  "theme.IconExternalLink.ariaLabel": {
+    "message": "(opens in new tab)",
+    "description": "The ARIA label for the external link icon"
+  },
+  "theme.NavBar.navAriaLabel": {
+    "message": "Main",
+    "description": "The ARIA label for the main navigation"
+  },
+  "theme.NotFound.p1": {
+    "message": "We could not find what you were looking for.",
+    "description": "The first paragraph of the 404 page"
+  },
+  "theme.NotFound.p2": {
+    "message": "Please contact the owner of the site that linked you to the original URL and let them know their link is broken.",
+    "description": "The 2nd paragraph of the 404 page"
+  },
+  "theme.TOCCollapsible.toggleButtonLabel": {
+    "message": "On this page",
+    "description": "The label used by the button on the collapsible TOC component"
+  },
+  "theme.blog.post.readMore": {
+    "message": "Read more",
+    "description": "The label used in blog post item excerpts to link to full blog posts"
+  },
+  "theme.blog.post.readMoreLabel": {
+    "message": "Read more about {title}",
+    "description": "The ARIA label for the link to full blog posts from excerpts"
+  },
+  "theme.blog.post.readingTime.plurals": {
+    "message": "One min read|{readingTime} min read",
+    "description": "Pluralized label for \"{readingTime} min read\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.CodeBlock.copy": {
+    "message": "Copy",
+    "description": "The copy button label on code blocks"
+  },
+  "theme.CodeBlock.copied": {
+    "message": "Copied",
+    "description": "The copied button label on code blocks"
+  },
+  "theme.CodeBlock.copyButtonAriaLabel": {
+    "message": "Copy code to clipboard",
+    "description": "The ARIA label for copy code blocks button"
+  },
+  "theme.CodeBlock.wordWrapToggle": {
+    "message": "Toggle word wrap",
+    "description": "The title attribute for toggle word wrapping button of code block lines"
+  },
+  "theme.docs.breadcrumbs.home": {
+    "message": "Home page",
+    "description": "The ARIA label for the home page in the breadcrumbs"
+  },
+  "theme.docs.sidebar.collapseButtonTitle": {
+    "message": "Collapse sidebar",
+    "description": "The title attribute for collapse button of doc sidebar"
+  },
+  "theme.docs.sidebar.collapseButtonAriaLabel": {
+    "message": "Collapse sidebar",
+    "description": "The title attribute for collapse button of doc sidebar"
+  },
+  "theme.docs.sidebar.navAriaLabel": {
+    "message": "Docs sidebar",
+    "description": "The ARIA label for the sidebar navigation"
+  },
+  "theme.docs.sidebar.closeSidebarButtonAriaLabel": {
+    "message": "Close navigation bar",
+    "description": "The ARIA label for close button of mobile sidebar"
+  },
+  "theme.navbar.mobileSidebarSecondaryMenu.backButtonLabel": {
+    "message": "← Back to main menu",
+    "description": "The label of the back button to return to main menu, inside the mobile navbar sidebar secondary menu (notably used to display the docs sidebar)"
+  },
+  "theme.docs.sidebar.toggleSidebarButtonAriaLabel": {
+    "message": "Toggle navigation bar",
+    "description": "The ARIA label for hamburger menu button of mobile navigation"
+  },
+  "theme.navbar.mobileDropdown.collapseButton.expandAriaLabel": {
+    "message": "Expand the dropdown",
+    "description": "The ARIA label of the button to expand the mobile dropdown navbar item"
+  },
+  "theme.navbar.mobileDropdown.collapseButton.collapseAriaLabel": {
+    "message": "Collapse the dropdown",
+    "description": "The ARIA label of the button to collapse the mobile dropdown navbar item"
+  },
+  "theme.docs.sidebar.expandButtonTitle": {
+    "message": "Expand sidebar",
+    "description": "The ARIA label and title attribute for expand button of doc sidebar"
+  },
+  "theme.docs.sidebar.expandButtonAriaLabel": {
+    "message": "Expand sidebar",
+    "description": "The ARIA label and title attribute for expand button of doc sidebar"
+  },
+  "theme.blog.post.plurals": {
+    "message": "One post|{count} posts",
+    "description": "Pluralized label for \"{count} posts\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.blog.tagTitle": {
+    "message": "{nPosts} tagged with \"{tagName}\"",
+    "description": "The title of the page for a blog tag"
+  },
+  "theme.blog.author.pageTitle": {
+    "message": "{authorName} - {nPosts}",
+    "description": "The title of the page for a blog author"
+  },
+  "theme.blog.authorsList.pageTitle": {
+    "message": "Authors",
+    "description": "The title of the authors page"
+  },
+  "theme.blog.authorsList.viewAll": {
+    "message": "View all authors",
+    "description": "The label of the link targeting the blog authors page"
+  },
+  "theme.blog.author.noPosts": {
+    "message": "This author has not written any posts yet.",
+    "description": "The text for authors with 0 blog post"
+  },
+  "theme.contentVisibility.unlistedBanner.title": {
+    "message": "Unlisted page",
+    "description": "The unlisted content banner title"
+  },
+  "theme.contentVisibility.unlistedBanner.message": {
+    "message": "This page is unlisted. Search engines will not index it, and only users having a direct link can access it.",
+    "description": "The unlisted content banner message"
+  },
+  "theme.contentVisibility.draftBanner.title": {
+    "message": "Draft page",
+    "description": "The draft content banner title"
+  },
+  "theme.contentVisibility.draftBanner.message": {
+    "message": "This page is a draft. It will only be visible in dev and be excluded from the production build.",
+    "description": "The draft content banner message"
+  },
+  "theme.docs.DocCard.categoryDescription.plurals": {
+    "message": "1 item|{count} items",
+    "description": "The default description for a category card in the generated index about how many items this category includes"
+  },
+  "theme.ErrorPageContent.tryAgain": {
+    "message": "Try again",
+    "description": "The label of the button to try again rendering when the React error boundary captures an error"
+  },
+  "theme.common.skipToMainContent": {
+    "message": "Skip to main content",
+    "description": "The skip to content label used for accessibility, allowing to rapidly navigate to main content with keyboard tab/enter navigation"
+  },
+  "theme.tags.tagsPageTitle": {
+    "message": "Tags",
+    "description": "The title of the tag list page"
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "width": 680,
+  "height": 392,
+  "alt": {
+    "en": "Python on the CPU queues scene.step(), the rewards and terminations, and the reset setters on the GPU, and each call returns at once. done.any().item() also goes in the queue, and the CPU waits until the GPU has drained it to receive one bool.",
+    "ja": "CPU 上の Python は scene.step()、報酬と終了判定、リセット用のセッターを GPU のキューに入れ、各呼び出しはすぐに戻ります。done.any().item() もキューに入り、CPU は GPU がキューを空にするまで待って bool を 1 つ受け取ります。",
+    "ko": "CPU의 Python은 scene.step(), 보상과 종료, 리셋 setter를 GPU 큐에 넣으며, 각 호출은 즉시 반환됩니다. done.any().item()도 큐에 들어가며, CPU는 bool 하나를 받기 위해 GPU가 큐를 비울 때까지 기다립니다.",
+    "fr": "Python sur le CPU met en file scene.step(), les récompenses et terminaisons, et les setters de réinitialisation sur le GPU, et chaque appel rend la main aussitôt. done.any().item() entre aussi dans la file, et le CPU attend que le GPU l'ait vidée pour recevoir un bool.",
+    "zh-Hans": "CPU 上的 Python 把 scene.step()、奖励与终止条件、重置用的 setter 放入 GPU 队列，每次调用立即返回。done.any().item() 也进入队列，CPU 一直等到 GPU 清空队列，才得到一个 bool。"
+  },
+  "groups": [
+    {
+      "label": {
+        "en": "Python on the CPU",
+        "ja": "CPU 上の Python",
+        "ko": "CPU의 Python",
+        "fr": "Python sur le CPU",
+        "zh-Hans": "CPU 上的 Python"
+      },
+      "x": 14,
+      "y": 12,
+      "w": 324,
+      "h": 368
+    },
+    {
+      "label": {
+        "en": "GPU",
+        "ja": "GPU",
+        "ko": "GPU",
+        "fr": "GPU",
+        "zh-Hans": "GPU"
+      },
+      "x": 362,
+      "y": 12,
+      "w": 304,
+      "h": 368
+    }
+  ],
+  "nodes": [
+    {
+      "id": "step",
+      "x": 160,
+      "y": 67,
+      "w": 240,
+      "label": {
+        "en": "scene.step()",
+        "ja": "scene.step()",
+        "ko": "scene.step()",
+        "fr": "scene.step()",
+        "zh-Hans": "scene.step()"
+      }
+    },
+    {
+      "id": "rewards",
+      "x": 160,
+      "y": 125,
+      "w": 240,
+      "label": {
+        "en": "Rewards, terminations",
+        "ja": "報酬、終了判定",
+        "ko": "보상, 종료",
+        "fr": "Récompenses, terminaisons",
+        "zh-Hans": "奖励、终止条件"
+      }
+    },
+    {
+      "id": "reset",
+      "x": 160,
+      "y": 183,
+      "w": 240,
+      "label": {
+        "en": "Reset setters",
+        "ja": "リセット用のセッター",
+        "ko": "리셋 setter",
+        "fr": "Setters de réinitialisation",
+        "zh-Hans": "重置用的 setter"
+      }
+    },
+    {
+      "id": "sync",
+      "x": 160,
+      "y": 262.0,
+      "w": 240,
+      "tone": "accent",
+      "label": {
+        "en": "done.any().item()",
+        "ja": "done.any().item()",
+        "ko": "done.any().item()",
+        "fr": "done.any().item()",
+        "zh-Hans": "done.any().item()"
+      },
+      "detail": {
+        "en": "waits until the GPU\nhas drained its queue",
+        "ja": "GPU がキューを空にする\nまで待つ",
+        "ko": "GPU가 큐를 비울\n때까지 대기",
+        "fr": "attend que le GPU\nait vidé sa file",
+        "zh-Hans": "一直等到 GPU\n清空队列"
+      }
+    },
+    {
+      "id": "bool",
+      "x": 160,
+      "y": 343.0,
+      "w": 240,
+      "label": {
+        "en": "One bool",
+        "ja": "bool 1 つ",
+        "ko": "bool 하나",
+        "fr": "Un bool",
+        "zh-Hans": "一个 bool"
+      }
+    },
+    {
+      "id": "queue",
+      "x": 514,
+      "y": 154,
+      "w": 250,
+      "label": {
+        "en": "GPU queue",
+        "ja": "GPU のキュー",
+        "ko": "GPU 큐",
+        "fr": "File du GPU",
+        "zh-Hans": "GPU 队列"
+      },
+      "detail": {
+        "en": "each call returns at once,\nthe GPU works through it",
+        "ja": "呼び出しはすぐに戻り、\nGPU が順に処理する",
+        "ko": "각 호출은 즉시 반환,\nGPU가 큐를 처리",
+        "fr": "chaque appel revient aussitôt,\nle GPU la traite",
+        "zh-Hans": "每次调用立即返回，\nGPU 依次处理"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "step",
+      "to": "queue"
+    },
+    {
+      "from": "rewards",
+      "to": "queue"
+    },
+    {
+      "from": "reset",
+      "to": "queue"
+    },
+    {
+      "from": "sync",
+      "to": "queue"
+    },
+    {
+      "from": "queue",
+      "to": "bool",
+      "label": {
+        "en": "once drained",
+        "ja": "空になった後",
+        "ko": "비운 뒤",
+        "fr": "une fois vidée",
+        "zh-Hans": "清空后"
+      },
+      "fromSide": "bottom",
+      "toSide": "right"
+    }
+  ]
+}

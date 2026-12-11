@@ -1,0 +1,103 @@
+{
+  "width": 450,
+  "height": 413,
+  "alt": {
+    "en": "In the forward pass, an input tensor with requires_grad=True sets a state through a setter or a control_* call. Each scene.step() saves the state it starts from and advances to the next state, and a getter computes the loss. loss.backward() then propagates the gradient back to the input.",
+    "ja": "順伝播では、requires_grad=True の入力テンソルがセッターまたは control_* で状態を設定します。各 scene.step() は開始時の状態を保存して次の状態に進み、ゲッターが損失を計算します。loss.backward() は勾配を入力まで逆伝播します。",
+    "ko": "순전파에서 requires_grad=True인 입력 텐서가 setter 또는 control_* 호출로 상태를 설정합니다. 각 scene.step()은 시작 상태를 저장하고 다음 상태로 진행하며, getter가 손실을 계산합니다. 이후 loss.backward()가 기울기를 입력까지 역전파합니다.",
+    "fr": "Dans la passe avant, un tenseur d'entrée avec requires_grad=True fixe un état par un setter ou un appel control_*. Chaque scene.step() sauvegarde l'état dont il part et avance jusqu'à l'état suivant, puis un getter calcule la perte. loss.backward() propage ensuite le gradient jusqu'à l'entrée.",
+    "zh-Hans": "前向传播中，requires_grad=True 的输入张量通过 setter 或 control_* 设置状态。每次 scene.step() 保存其起始状态并推进到下一个状态，getter 计算损失。loss.backward() 随后将梯度反向传播回输入。"
+  },
+  "groups": [
+    {
+      "label": { "en": "Forward pass", "ja": "順伝播", "ko": "순전파", "fr": "Passe avant", "zh-Hans": "前向传播" },
+      "x": 14,
+      "y": 14,
+      "w": 300,
+      "h": 385
+    }
+  ],
+  "nodes": [
+    {
+      "id": "input",
+      "x": 164,
+      "y": 78,
+      "w": 220,
+      "tone": "accent",
+      "label": { "en": "Input tensor", "ja": "入力テンソル", "ko": "입력 텐서", "fr": "Tenseur d'entrée", "zh-Hans": "输入张量" },
+      "code": "requires_grad=True"
+    },
+    {
+      "id": "s0",
+      "x": 164,
+      "y": 181.5,
+      "w": 220,
+      "label": { "en": "State", "ja": "状態", "ko": "상태", "fr": "État", "zh-Hans": "状态" },
+      "detail": {
+        "en": "saved by the step",
+        "ja": "ステップが保存",
+        "ko": "스텝이 저장",
+        "fr": "sauvegardé par le pas",
+        "zh-Hans": "由该步保存"
+      }
+    },
+    {
+      "id": "s1",
+      "x": 164,
+      "y": 276,
+      "w": 220,
+      "label": { "en": "State", "ja": "状態", "ko": "상태", "fr": "État", "zh-Hans": "状态" }
+    },
+    {
+      "id": "loss",
+      "x": 164,
+      "y": 362,
+      "w": 220,
+      "label": { "en": "Loss", "ja": "損失", "ko": "손실", "fr": "Perte", "zh-Hans": "损失" }
+    }
+  ],
+  "edges": [
+    {
+      "from": "input",
+      "to": "s0",
+      "label": {
+        "en": "setter or control_*",
+        "ja": "セッターまたは control_*",
+        "ko": "setter 또는 control_*",
+        "fr": "setter ou control_*",
+        "zh-Hans": "setter 或 control_*"
+      }
+    },
+    {
+      "from": "s0",
+      "to": "s1",
+      "label": {
+        "en": "scene.step()",
+        "ja": "scene.step()",
+        "ko": "scene.step()",
+        "fr": "scene.step()",
+        "zh-Hans": "scene.step()"
+      }
+    },
+    {
+      "from": "s1",
+      "to": "loss",
+      "label": { "en": "getter", "ja": "ゲッター", "ko": "getter", "fr": "getter", "zh-Hans": "getter" }
+    },
+    {
+      "from": "loss",
+      "to": "input",
+      "fromSide": "right",
+      "toSide": "right",
+      "via": [[380, 362], [380, 78]],
+      "dashed": true,
+      "label": {
+        "en": "loss.backward()",
+        "ja": "loss.backward()",
+        "ko": "loss.backward()",
+        "fr": "loss.backward()",
+        "zh-Hans": "loss.backward()"
+      }
+    }
+  ]
+}

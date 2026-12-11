@@ -1,0 +1,104 @@
+---
+sidebar_position: 3
+source_hash: cf805f9f923c
+---
+
+# Nyx 渲染器
+
+<Video src="/media/videos/nyx_rendering.mp4" label="Nyx 渲染器生成的 Genesis World 仿真照片级真实感画面" />
+
+**Nyx** 是我们为 Genesis World 打造的 GPU 路径追踪器。它为机器人数据集、演示和合成感知渲染基于物理的照片级真实感画面，支持基于物理的渲染（PBR）材质、高动态范围图像（HDRI）环境贴图、解析光源、3D 高斯泼溅（Gaussian splat）、多相机与多环境，以及逐像素的对象拾取。
+
+Nyx 通过 `scene.add_sensor(NyxCameraOptions(...))` 以**相机传感器**的形式接入场景，而不是作为[相机](./cameras.mdx#rendering-backends)中介绍的作用于整个场景的渲染器。因此，同一个场景可以为控制回路配备快速的光栅化相机，同时用一台 Nyx 相机生成你要保存的画面。Nyx 在 `scene.step()` 期间渲染，你从 `cam.read().rgb` 读回每一帧。在照片级真实感渲染方面，它取代已弃用的 Luisa 光线追踪器。
+
+## 安装 {/* #installation */}
+
+Nyx 以独立的 `gs-nyx` 包发布：
+
+```bash
+pip install gs-nyx
+```
+
+在 Genesis World 旁边导入插件，检查安装是否成功：
+
+```python
+import genesis as gs
+import gs_nyx.nyx_py_renderer as npr
+import gs_nyx.nyx_py_sdk as nps
+from gs_nyx_plugin.nyx_camera_options import NyxCameraOptions
+```
+
+`NyxCameraOptions`、各类资产（`nps.EnvironmentMapAsset`、`nps.LightFieldAsset`）和渲染模式（`npr.ERenderMode`）都来自 `gs-nyx`。Genesis World 提供它们所接入的传感器接口 `scene.add_sensor()`。
+
+## 最小示例 {/* #minimal-example */}
+
+<Figure src="/media/images/nyx_hello.png" alt="平面上的一颗金色 PBR 球，由 Nyx 在 HDRI 环境贴图下渲染" width="80%" />
+
+这个场景渲染平面上的一颗金色 PBR 球，只用一张 HDRI 环境贴图照明。Nyx 仓库中的 [`examples/01_hello_nyx.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/01_hello_nyx.py) 是完整脚本，它还会加载资产，并把画面保存为 PNG 文件：
+
+```python
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01), show_viewer=False)
+scene.add_entity(morph=gs.morphs.Plane(plane_size=(10.0, 10.0)))
+scene.add_entity(
+    morph=gs.morphs.Mesh(file=PBR_BALL, pos=(0.0, 0.0, 0.0)),
+    surface=gs.surfaces.Gold(),
+)
+
+# How the environment map is encoded.
+env_map = nps.EnvironmentMapAsset()
+env_map.texture = ENV_MAP  # path to an .hdr file
+env_map.layout = nps.EEnvMapLayout.LongLat
+env_map.multiplier = 8
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(-1.0, 1.0, 1.2),
+        lookat=(0.0, 0.0, 0.1),
+        fov=20.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=(env_map,),
+    )
+)
+
+scene.build(n_envs=1)
+scene.step()  # Nyx renders during the step
+
+rgb = cam.read().rgb[0].cpu().numpy()  # frame of environment 0, shape (H, W, 3)
+```
+
+`cam.read().rgb` 是一个 torch 张量，每个环境对应一张图像。`spp`（每像素采样数）和 `render_mode` 在质量和速度之间权衡。迭代调试时，我们推荐使用 `FastPathTracer`。
+
+## 渲染高斯泼溅 {/* #rendering-a-gaussian-splat */}
+
+<Figure src="/media/images/nyx_gaussian_splat.png" alt="一株采集得到的植物高斯泼溅立在 Genesis World 的平面上，由 Nyx 渲染" />
+
+Nyx 把采集得到的 **3D 高斯泼溅**与仿真几何体渲染在同一帧路径追踪画面中。高斯泼溅是声明在 Nyx 相机上的 `LightFieldAsset`，而不是 Genesis World 的实体（entity）：Nyx 在 `scene.build()` 时收集所有 Nyx 传感器的 `light_fields`，并在每一步渲染它们。高斯泼溅自带随视角变化的颜色，因此环境贴图只照亮它旁边的仿真几何体。
+
+下面的相机把一株采集得到的植物放在平面上。Nyx 仓库中的 [`examples/05_gaussian_splat.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/05_gaussian_splat.py) 是完整脚本：
+
+```python
+plant = nps.LightFieldAsset()
+plant.type = nps.ELightFieldType.GaussianField
+plant.uri = PLANT_PLY  # path to the captured .ply splat
+# Rotate the capture upright in the Z-up world of Genesis World.
+plant.rotation = nps.quaternion(0.0, 0.0, -0.70710678, 0.70710678)
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(1.0, 1.5, 0.8),
+        lookat=(0.0, 0.0, 0.1),
+        fov=30.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=[env_map],
+        light_fields=[plant],
+    )
+)
+```
+
+## 另请参阅 {/* #see-also */}
+
+[Nyx 示例](https://github.com/Genesis-Embodied-AI/genesis-nyx/tree/main/examples)涵盖挂载相机、材质、光源类型、对象拾取，以及多相机和多环境渲染。每个选项的说明见 [Nyx 文档](https://genesis-embodied-ai.github.io/genesis-nyx/)。

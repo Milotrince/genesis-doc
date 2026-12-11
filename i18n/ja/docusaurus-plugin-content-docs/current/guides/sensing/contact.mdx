@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+source_hash: 4cdaffbbb0ff
+---
+
+# 接触センサーと力センサー
+
+[`Contact`](api:genesis.options.sensors.options.Contact)、[`ContactForce`](api:genesis.options.sensors.options.ContactForce)、[`JointTorque`](api:genesis.options.sensors.options.JointTorque) は、剛体エンティティ（entity）のリンクやジョイントがシーンの他の部分とどう相互作用しているかを、剛体ソルバーが解いた接触と力から直接読み取ります。リンクごとまたは自由度（dof）ごとに 1 つの値を返します。サーフェス全体にわたる密な読み取りが必要な場合は、[触覚センサー](./tactile.mdx)を使ってください。
+
+<Figure src="/media/images/contact_force_sensor.png" alt="地面の上に立つ Go2 四足歩行ロボット。各足に、その足の ContactForce センサーが報告する接触力を示すマゼンタの矢印が描かれている" />
+
+| センサー | `read()` が返すもの | 形状 | 座標系と単位 |
+|---|---|---|---|
+| `Contact` | 接触中フラグ | `([n_envs,] 1)` | bool |
+| `ContactForce` | リンクにかかる正味の接触力 | `([n_envs,] 3)` | リンク座標系、N |
+| `JointTorque` | 自由度ごとのアクチュエーター出力 | `([n_envs,] n_dofs)` | 回転自由度は N·m、直動自由度は N |
+
+## 接触と接触力 {/* #contact-and-contact-force */}
+
+`Contact` は 1 つのリンクが何かに触れているかどうかを報告し、`ContactForce` はそのリンクにかかる正味の接触力をリンクの座標系に回転して報告します。完全なスクリプト [`examples/sensors/contact_force_go2.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/contact_force_go2.py) は、Go2 四足歩行ロボットの各足にセンサーを 1 つずつ取り付け、上の図のように力を矢印で描画します。`--no-force` を渡すと、代わりに `Contact` を使います。
+
+```python title="examples/sensors/contact_force_go2.py"
+foot_link_names = ("FR_foot", "FL_foot", "RR_foot", "RL_foot")
+go2 = scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0.0, 0.0, 0.2),
+        links_to_keep=foot_link_names,
+    )
+)
+
+for link_name in foot_link_names:
+    if not args.no_force:
+        sensor_options = gs.sensors.ContactForce(
+            entity_idx=go2.idx,
+            link_idx_local=go2.get_link(link_name).idx_local,
+            draw_debug=True,
+        )
+    # ... a Contact sensor under --no-force, and the options of its plot ...
+    sensor = scene.add_sensor(sensor_options)
+```
+
+シーンをビルドしてステップを進めた後、力を読み取ります。
+
+```python
+force = sensor.read()  # N, in the link frame, shape ([n_envs,] 3)
+```
+
+どちらのセンサーも `filter_link_idx` を受け取ります。これは**グローバル**なリンクインデックスのリストで、センサーのリンクとこれらのリンクとの接触を無視します。たとえば自己接触を除いた、地面から足にかかる力だけを読み取るといった、読み取りの範囲を絞るのに使います。`Contact` は、リンク上の接触の数が [`threshold`](api:genesis.options.sensors.options.Contact.threshold) を超えたときにフラグを立てます。`ContactForce` は、大きさが [`min_force`](api:genesis.options.sensors.options.ContactForce.min_force) 未満の軸を 0 にし、各軸を [`max_force`](api:genesis.options.sensors.options.ContactForce.max_force) でクリップします。
+
+## ジョイントトルク {/* #joint-torque */}
+
+`JointTorque` は、各アクチュエーターが出力軸で発生する出力を測定します。回転自由度ではトルク、直動自由度では力です。接触はこの読み取り値に、ジョイントが供給する出力の変化として現れます。そのため、接触するリンクに接触センサーを付けなくても相互作用を検出できます。読み取り値は次のとおりです。
+
+```python
+actuator_force = tau_control - armature * qacc + tau_frictionloss + tau_damping
+```
+
+ここで `qacc` は拘束を解いた後のジョイント加速度です。重力、コリオリ力、接触荷重はすべて `qacc` を通じて入ります。そのため、自由空間を動くアームは重力とコリオリの荷重を読み取り、障害物に押し付けたアームはさらに接触反力も読み取ります。
+
+完全なスクリプト [`examples/sensors/joint_torque_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/joint_torque_franka.py) は、Franka アームを固定した箱に押し付け、指令トルクと測定トルクをプロットします。
+
+```python title="examples/sensors/joint_torque_franka.py"
+motors_dof = (0, 1, 2, 3, 4, 5, 6)
+# ...
+joint_torque = scene.add_sensor(
+    gs.sensors.JointTorque(
+        entity_idx=franka.idx,
+        dofs_idx_local=motors_dof,
+    )
+)
+# ...
+tau_sensor = joint_torque.read()
+```
+
+`read()` は `dofs_idx_local` の自由度ごとに 1 つの出力を、形状 `([n_envs,] n_dofs)` で返します。`dofs_idx_local=None` はエンティティのすべての自由度を選択します。
+
+## センサーを使わずに接触を読み取る {/* #reading-contacts-without-a-sensor */}
+
+直前のステップの個々の接触を調べるには、剛体エンティティの [`get_contacts()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_contacts) を呼び出します。これは、そのエンティティが関わる接触ごとに 1 エントリを持つテンソルの `dict` を返し、スクリプトやデバッグに便利です。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene()
+plane = scene.add_entity(gs.morphs.Plane())
+ball = scene.add_entity(gs.morphs.Sphere(radius=0.2, pos=(0.0, 0.0, 0.5)))
+
+scene.build()
+for _ in range(200):
+    scene.step()
+
+contacts = ball.get_contacts()
+positions = contacts["position"]  # world frame, m, shape (n_contacts, 3)
+forces = contacts["force_a"]  # force on geom A, N, shape (n_contacts, 3)
+```
+
+スカラーとインデックスのフィールドは形状 `([n_envs,] n_contacts)`、ベクトルのフィールドは `([n_envs,] n_contacts, 3)` です。
+
+| キー | 意味 |
+|---|---|
+| `geom_a`、`geom_b` | 接触している 2 つの geom のグローバルインデックス。`scene.rigid_solver.geoms[idx]` で geom を取得できます。 |
+| `link_a`、`link_b` | それらを所有するリンクのグローバルインデックス。`scene.rigid_solver.links[idx]` でリンクを取得できます。 |
+| `position` | ワールド座標系での接触点、m。 |
+| `normal` | 接触法線。ワールド座標系の単位ベクトルです。 |
+| `penetration` | めり込み深さ、m。geom どうしが重なっているときに正になります。 |
+| `force_a`、`force_b` | geom A と geom B にかかる接触力。大きさが等しく向きが逆です。N。 |
+| `valid_mask` | どの行が実際の接触かを示します。並列環境の場合にだけ存在します。 |
+
+`with_entity` を渡すと、別の 1 つのエンティティとの接触だけを残します。そのエンティティ自身を渡すと自己衝突だけを残し、`exclude_self_contact=True` を渡すと自己衝突を除外します。
+
+```python
+contacts = ball.get_contacts(with_entity=plane)
+```
+
+シーンの状態を変更した後は、次のステップで接触を再び検出するまで、`get_contacts()` は `None` を返します。
+
+:::note
+
+並列環境では、テンソルを矩形に保つため、すべてのフィールドを全環境で最大の接触数までパディングします。使う前に、形状 `(n_envs, n_contacts)` の `valid_mask` で行をフィルターしてください。並列環境のないシーンは実際の接触だけを返し、`valid_mask` は返しません。
+
+:::
+
+個々の接触点ではなく各リンクにかかる接触力の合計が必要な場合は、[`get_links_net_contact_force()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_links_net_contact_force) を呼び出します。これは、ソルバーがエンティティのすべてのリンクに加えた外部接触力をワールド座標系で返します。
+
+```python
+net = ball.get_links_net_contact_force()  # world frame, N, shape ([n_envs,] n_links, 3)
+```
+
+地面の上で静止しているボールでは、この力は重さと釣り合います。制御ループや学習ループでは、これらの呼び出しよりセンサーを使ってください。`ContactForce` は 1 つのリンクについて同じ種類の量をそのリンクの座標系で返し、さらに履歴、ノイズ、遅延を加えます。
+
+## 関連項目 {/* #see-also */}
+
+- [触覚センサー](./tactile.mdx): 触覚スキン向けの、taxel ごとの密な接触の読み取り。
+- [センサー](./index.mdx): 測定値と真値（ground truth）の読み取り、履歴、`scene.read_sensors()` によるバッチ読み取り。
+- [カスタムセンサー](./custom-sensors/index.mdx): センサーのパイプラインと、独自のセンサー種別を追加する方法。

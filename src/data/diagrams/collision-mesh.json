@@ -1,0 +1,219 @@
+{
+  "width": 646,
+  "height": 418,
+  "alt": {
+    "en": "With convexify=True, a mesh whose hull error exceeds the threshold is split into convex pieces by CoACD, and any other mesh becomes one convex hull. Each hull is decimated to decimate_face_num and collides as a convex shape. With convexify=False, the mesh is watertightened unless watertighten=None, decimated if decimate=True, and collides through a signed distance field.",
+    "ja": "convexify=True では、凸包の誤差がしきい値を超えるメッシュは CoACD で凸形状の部品に分割され、それ以外のメッシュは凸包 1 つになります。各凸包は decimate_face_num まで間引かれ、凸形状として衝突します。convexify=False では、メッシュは watertighten=None でなければ水密化され、decimate=True なら間引かれ、符号付き距離場で衝突します。",
+    "ko": "convexify=True이면 헐 오차가 임계값을 넘는 메시는 CoACD가 볼록 조각으로 분할하고, 나머지 메시는 볼록 헐 하나가 됩니다. 각 헐은 decimate_face_num까지 단순화되어 볼록 형상으로 충돌합니다. convexify=False이면 watertighten=None이 아닐 때 메시를 수밀하게 만들고, decimate=True일 때 단순화한 뒤, 부호 있는 거리장으로 충돌합니다.",
+    "fr": "Avec convexify=True, un maillage dont l'erreur d'enveloppe dépasse le seuil est découpé en morceaux convexes par CoACD, et tout autre maillage devient une enveloppe convexe. Chaque enveloppe est décimée à decimate_face_num et entre en collision comme une forme convexe. Avec convexify=False, le maillage est rendu étanche sauf si watertighten=None, décimé si decimate=True, et entre en collision par un champ de distance signée.",
+    "zh-Hans": "convexify=True 时，凸包误差超过阈值的网格由 CoACD 拆分为凸块，其他网格成为一个凸包。每个凸包简化到 decimate_face_num，并作为凸体参与碰撞。convexify=False 时，除非 watertighten=None，网格先水密化，若 decimate=True 则简化，然后通过有符号距离场进行碰撞。"
+  },
+  "nodes": [
+    {
+      "id": "convexify",
+      "x": 362,
+      "y": 33.0,
+      "w": 170,
+      "tone": "accent",
+      "label": {
+        "en": "convexify",
+        "ja": "convexify",
+        "ko": "convexify",
+        "fr": "convexify",
+        "zh-Hans": "convexify"
+      }
+    },
+    {
+      "id": "error",
+      "x": 203,
+      "y": 141.0,
+      "w": 220,
+      "label": {
+        "en": "Hull error above\nthreshold?",
+        "ja": "凸包の誤差が\nしきい値を超える？",
+        "ko": "헐 오차가\n임계값 초과?",
+        "fr": "Erreur d'enveloppe\nau-dessus du seuil ?",
+        "zh-Hans": "凸包误差\n超过阈值？"
+      }
+    },
+    {
+      "id": "watertight",
+      "x": 520,
+      "y": 141,
+      "w": 220,
+      "label": {
+        "en": "Watertighten",
+        "ja": "水密化",
+        "ko": "수밀화",
+        "fr": "Rendre étanche",
+        "zh-Hans": "水密化"
+      },
+      "detail": {
+        "en": "unless watertighten=None",
+        "ja": "watertighten=None でなければ",
+        "ko": "watertighten=None이 아니면",
+        "fr": "sauf si watertighten=None",
+        "zh-Hans": "除非 watertighten=None"
+      }
+    },
+    {
+      "id": "hull",
+      "x": 106,
+      "y": 250,
+      "w": 172,
+      "label": {
+        "en": "One convex hull",
+        "ja": "凸包 1 つ",
+        "ko": "볼록 헐 하나",
+        "fr": "1 enveloppe convexe",
+        "zh-Hans": "一个凸包"
+      }
+    },
+    {
+      "id": "coacd",
+      "x": 300,
+      "y": 250,
+      "w": 172,
+      "label": {
+        "en": "CoACD",
+        "ja": "CoACD",
+        "ko": "CoACD",
+        "fr": "CoACD",
+        "zh-Hans": "CoACD"
+      },
+      "detail": {
+        "en": "splits the mesh\ninto convex pieces",
+        "ja": "メッシュを凸形状の\n部品に分割",
+        "ko": "메시를 볼록 조각으로\n분할",
+        "fr": "découpe le maillage\nen morceaux convexes",
+        "zh-Hans": "把网格拆分\n为凸块"
+      }
+    },
+    {
+      "id": "decimate",
+      "x": 520,
+      "y": 250,
+      "w": 220,
+      "label": {
+        "en": "Decimate",
+        "ja": "間引き",
+        "ko": "단순화",
+        "fr": "Décimer",
+        "zh-Hans": "简化"
+      },
+      "detail": {
+        "en": "if decimate=True",
+        "ja": "decimate=True なら",
+        "ko": "decimate=True이면",
+        "fr": "si decimate=True",
+        "zh-Hans": "若 decimate=True"
+      }
+    },
+    {
+      "id": "convex",
+      "x": 203,
+      "y": 366.0,
+      "w": 240,
+      "tone": "quiet",
+      "label": {
+        "en": "Convex collision",
+        "ja": "凸形状の衝突検出",
+        "ko": "볼록 충돌",
+        "fr": "Collision convexe",
+        "zh-Hans": "凸体碰撞检测"
+      },
+      "detail": {
+        "en": "each hull decimated\nto decimate_face_num",
+        "ja": "各凸包を\ndecimate_face_num まで間引く",
+        "ko": "각 헐을\ndecimate_face_num까지 단순화",
+        "fr": "chaque enveloppe décimée\nà decimate_face_num",
+        "zh-Hans": "每个凸包简化到\ndecimate_face_num"
+      },
+      "href": "/concepts/physics/rigid-solver/collision-detection/#narrow-phase"
+    },
+    {
+      "id": "sdf",
+      "x": 520,
+      "y": 366.0,
+      "w": 220,
+      "tone": "quiet",
+      "label": {
+        "en": "SDF collision",
+        "ja": "SDF による衝突",
+        "ko": "SDF 충돌",
+        "fr": "Collision SDF",
+        "zh-Hans": "SDF 碰撞"
+      },
+      "detail": {
+        "en": "through a signed\ndistance field",
+        "ja": "符号付き距離場\nによる",
+        "ko": "부호 있는\n거리장으로",
+        "fr": "par un champ de\ndistance signée",
+        "zh-Hans": "通过有符号\n距离场"
+      },
+      "href": "/concepts/physics/rigid-solver/collision-detection/#narrow-phase"
+    }
+  ],
+  "edges": [
+    {
+      "from": "convexify",
+      "to": "error",
+      "label": {
+        "en": "True",
+        "ja": "True",
+        "ko": "True",
+        "fr": "True",
+        "zh-Hans": "True"
+      }
+    },
+    {
+      "from": "convexify",
+      "to": "watertight",
+      "label": {
+        "en": "False",
+        "ja": "False",
+        "ko": "False",
+        "fr": "False",
+        "zh-Hans": "False"
+      }
+    },
+    {
+      "from": "error",
+      "to": "hull",
+      "label": {
+        "en": "no",
+        "ja": "いいえ",
+        "ko": "아니요",
+        "fr": "non",
+        "zh-Hans": "否"
+      }
+    },
+    {
+      "from": "error",
+      "to": "coacd",
+      "label": {
+        "en": "yes",
+        "ja": "はい",
+        "ko": "예",
+        "fr": "oui",
+        "zh-Hans": "是"
+      }
+    },
+    {
+      "from": "hull",
+      "to": "convex"
+    },
+    {
+      "from": "coacd",
+      "to": "convex"
+    },
+    {
+      "from": "watertight",
+      "to": "decimate"
+    },
+    {
+      "from": "decimate",
+      "to": "sdf"
+    }
+  ]
+}

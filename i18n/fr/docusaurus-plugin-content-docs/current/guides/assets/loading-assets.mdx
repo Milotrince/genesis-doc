@@ -1,0 +1,69 @@
+---
+sidebar_position: 1
+source_hash: 95c57cf40a84
+---
+
+# Charger des assets
+
+Un robot, un objet rigide, un élément de décor statique : presque tout ce que vous placez dans une scène provient d'un fichier d'asset, chargé par un **morph**. Un morph contient la géométrie d'une entité (entity) et sa pose initiale, et vous le passez comme premier argument à `scene.add_entity()`.
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.1),
+)
+```
+
+| Morph | Formats | Usage |
+|---|---|---|
+| [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) | `.xml` | modèles MuJoCo de robots et de scènes |
+| [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) | `.urdf`, `.xacro` | descriptions de robots, `.xacro` étant développé au chargement |
+| [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) | `.obj`, `.stl`, `.dae`, `.glb`, `.gltf` | objets sans articulation |
+| [`gs.morphs.USD`](api:genesis.options.morphs.USD) | `.usd`, `.usda`, `.usdc`, `.usdz` | stages Universal Scene Description, voir [Importer des assets USD](./usd-import.mdx) |
+
+Les primitives de forme [`gs.morphs.Plane`](api:genesis.options.morphs.Plane), [`Box`](api:genesis.options.morphs.Box), [`Cylinder`](api:genesis.options.morphs.Cylinder) et [`Sphere`](api:genesis.options.morphs.Sphere), ainsi que le [`Terrain`](api:genesis.options.morphs.Terrain) procédural, ne demandent aucun fichier. [`gs.morphs.Drone`](api:genesis.options.morphs.Drone) charge un URDF de drone dans une [entité drone](../physics/drones.mdx). [Bonjour, Genesis World](../get-started/hello-genesis-world.mdx) présente pas à pas un premier chargement.
+
+## Pose et échelle {/* #pose-and-scale */}
+
+Chaque morph prend une pose initiale, et chaque morph de fichier une échelle :
+
+```python
+scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0, 0, 0.4),  # meters, world frame
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+- **`pos` :** la position en mètres, dans le repère monde direct, axe Z vers le haut.
+- **`euler` :** l'orientation en angles extrinsèques x-y-z en degrés, selon la convention de SciPy. Passez plutôt **`quat`** pour un quaternion `(w, x, y, z)` à scalaire en premier, qui a priorité sur `euler`.
+- **`scale` :** un facteur uniforme. `gs.morphs.Mesh` accepte aussi un tuple par axe `(sx, sy, sz)`.
+
+[Conventions](../../concepts/conventions.mdx) définit en détail les repères, les rotations et les unités, y compris la façon dont Genesis World convertit un maillage à axe Y vers le haut.
+
+## Base fixe ou libre {/* #fixed-or-free-base */}
+
+Un fichier MJCF déclare l'articulation entre la base du robot et le monde : la base est donc fixe ou flottante, comme l'auteur l'a écrite. Un URDF n'a pas une telle articulation : sa base est libre, reliée au monde par une articulation à 6 **degrés de liberté** (dofs), sauf si vous définissez `fixed=True`. Il en va de même pour `gs.morphs.Mesh`.
+
+```python
+arm = scene.add_entity(gs.morphs.URDF(file="urdf/panda_bullet/panda.urdf", fixed=True))
+```
+
+URDF fusionne aussi dans son parent chaque segment attaché par une articulation fixe, car moins de segments se simulent plus vite avec la même dynamique. Un segment fusionné perd son propre repère : listez donc dans `links_to_keep` tout segment que vous désignez encore par son nom, comme le repère d'un effecteur terminal pour la [cinématique inverse](../robot-control/ik-and-motion-planning.mdx) (inverse kinematics). Définissez `merge_fixed_links=False` pour garder chaque segment.
+
+## Résolution des chemins de fichiers {/* #how-file-paths-are-resolved */}
+
+Un chemin `file` relatif est résolu d'abord par rapport à votre répertoire de travail, puis par rapport au répertoire d'assets fourni avec Genesis World (`genesis/assets`). C'est pourquoi `file="xml/franka_emika_panda/panda.xml"` charge le modèle Franka livré avec le paquet. Un chemin introuvable aux deux endroits lève une erreur.
+
+Les morphs MJCF et URDF acceptent aussi une description construite en mémoire : une chaîne XML ou un élément `xml.etree.ElementTree` à la place du chemin. Une chaîne qui s'analyse comme du XML est lue comme le modèle lui-même et ne passe pas par la résolution de chemin.
+
+## Voir aussi {/* #see-also */}
+
+- [Morph](../../api/engine/entity/morph/index.mdx) : chaque morph et ses options.
+- [Importer des assets USD](./usd-import.mdx) : systèmes articulés, matériaux et géométrie de collision depuis un stage USD.
+- [Traitement des maillages](./mesh-processing.mdx) : comment Genesis World construit la géométrie de collision d'un maillage, et que changer quand un maillage entre mal en collision, se simule lentement ou se charge lentement.

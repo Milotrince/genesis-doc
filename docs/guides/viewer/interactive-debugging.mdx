@@ -1,0 +1,157 @@
+---
+sidebar_position: 2
+---
+
+# Interactive GUI and debugging
+
+<Video src="/media/videos/viewer_plugin_imgui_overlay.mp4" label="The ImGui panel over the viewer: simulation controls, joint sliders of a Franka arm, and visualization toggles" />
+
+The tools on this page show what a scene is doing: where an entity sits, where a frame or a contact point lands, and how the scene responds when you drive it by hand, without writing a plot.
+
+## Inspecting objects interactively
+
+Every Genesis World class prints a formatted, colored summary of its type, its state, and its attributes. Build a scene, open a Python shell on it, and type the name of an object instead of reading its source. This works in IPython, `pdb`, `ipdb`, and the plain Python shell. [`examples/tutorials/interactive_debugging.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/interactive_debugging.py) builds a scene and opens IPython on it (install it first with `pip install ipython`):
+
+```python title="examples/tutorials/interactive_debugging.py"
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(show_viewer=False)
+
+plane = scene.add_entity(gs.morphs.Plane())
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+
+cam_0 = scene.add_camera()
+scene.build()
+
+# enter IPython's interactive mode
+import IPython
+
+IPython.embed()
+```
+
+Walk the scene from the top down. `scene` shows its type, `<gs.Scene>`, then its attributes: `is_built` is `True`, the timestep [`dt`](api:genesis.options.solvers.SimOptions.dt) is `0.01` s, `uid` identifies the scene, and `solvers` lists the physics solvers.
+
+<Figure src="/media/images/interactive_scene.png" alt="IPython summary of a gs.Scene, listing attributes such as is_built, dt, uid, and solvers" />
+
+Follow any attribute deeper. `scene.solvers` is a `gs.List`, which prints the same way:
+
+<Figure src="/media/images/interactive_solvers.png" alt="IPython summary of scene.solvers, printed as a gs.List of physics solvers" />
+
+An entity prints its geoms and links:
+
+<Figure src="/media/images/interactive_franka.png" alt="IPython summary of the Franka entity, listing its geoms and links" />
+
+A link, here `franka.links[0]`, prints its collision geoms (`geoms`), its visual geoms (`vgeoms`), its index in the scene (`idx`), its `entity`, and its `joints`. `get_mass()` returns its mass.
+
+<Figure src="/media/images/interactive_link.png" alt="IPython summary of a single link, listing geoms, vgeoms, idx, entity, and joints" />
+
+## Drawing debug geometry
+
+The `scene.draw_debug_*` methods draw markers into the viewer and into the debug cameras, so you can see where a target pose, a bounding box, or a frame lands. The markers take no part in the physics. Call them after `scene.build()`. Each call returns a handle that removes that marker later. These calls draw one marker of each kind:
+
+```python
+debug_box = scene.draw_debug_box(
+    bounds=[[-0.25, -0.25, 0], [0.25, 0.25, 0.5]],  # [min, max] corners, meters
+    color=(1, 0, 1, 1),  # RGBA in [0, 1]
+    wireframe=True,
+    wireframe_radius=0.005,
+)
+debug_line = scene.draw_debug_line(start=(0.5, -0.25, 0.5), end=(0.5, 0.25, 0.5), radius=0.01, color=(1, 0, 0, 1))
+debug_arrow = scene.draw_debug_arrow(pos=(1, 0, 0), vec=(0, 0, 1), radius=0.02, color=(1, 0, 0, 0.5))
+debug_sphere = scene.draw_debug_sphere(pos=(1.5, 0, 0.5), radius=0.1, color=(0, 0, 1, 0.5))
+sphere_positions = np.array([[2, 0, 0.3], [2, 0, 0.5], [2, 0, 0.7]])
+debug_spheres = scene.draw_debug_spheres(poss=sphere_positions, radius=0.05, color=(1, 1, 0, 0.5))
+
+T = np.eye(4)
+T[:3, 3] = [2.5, 0, 0.5]  # translation, meters
+debug_frame = scene.draw_debug_frame(T=T, axis_length=0.5, origin_size=0.03, axis_radius=0.02)
+```
+
+[`examples/tutorials/draw_debug.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/draw_debug.py) draws the same markers and removes them one by one while the scene steps. A frame takes a 4×4 transform, and draws its axes in red, green, and blue unless you pass a `color`. A marker stays until you remove it, by its handle or all at once:
+
+```python
+scene.clear_debug_object(debug_box)
+scene.clear_debug_objects()
+```
+
+| Method | Draws |
+|---|---|
+| [`draw_debug_line`](api:genesis.engine.scene.Scene.draw_debug_line) | a segment from `start` to `end` |
+| [`draw_debug_arrow`](api:genesis.engine.scene.Scene.draw_debug_arrow) | an arrow from `pos` along `vec` |
+| [`draw_debug_sphere`](api:genesis.engine.scene.Scene.draw_debug_sphere), [`draw_debug_spheres`](api:genesis.engine.scene.Scene.draw_debug_spheres) | one sphere, or one per row of `poss` |
+| [`draw_debug_points`](api:genesis.engine.scene.Scene.draw_debug_points) | a point per row of `poss` |
+| [`draw_debug_box`](api:genesis.engine.scene.Scene.draw_debug_box) | an axis-aligned box between two corners |
+| [`draw_debug_frame`](api:genesis.engine.scene.Scene.draw_debug_frame), [`draw_debug_frames`](api:genesis.engine.scene.Scene.draw_debug_frames) | one coordinate frame, or one per transform |
+| [`draw_debug_mesh`](api:genesis.engine.scene.Scene.draw_debug_mesh) | a `trimesh.Trimesh` |
+| [`draw_debug_trajectory`](api:genesis.engine.scene.Scene.draw_debug_trajectory) | a polyline through a series of points |
+| [`draw_debug_path`](api:genesis.engine.scene.Scene.draw_debug_path) | a planned joint trajectory of an entity, through its forward kinematics |
+| [`draw_debug_frustum`](api:genesis.engine.scene.Scene.draw_debug_frustum) | the view frustum of a camera |
+
+The scene draws two kinds of marker on its own: the contact arrows of `visualize_contact`, and the markers of the sensors created with `draw_debug=True`. They show what the last step computed, and the viewer redraws them at every refresh. A setter that moves the scene, such as `entity.set_pos()`, hides them in the environments it changes until the next step, since the contacts and readings they show belong to the previous pose.
+
+## Interactive GUI panel
+
+The GUI panel is a Dear ImGui overlay on the viewer. It has:
+
+- Play, pause, single-step, reset, and record buttons, and a slider for `realtime_factor`
+- An entity browser with a slider per **dof**, editable while paused, and a wireframe toggle per entity
+- Toggles for shadows, the debug view, world and link frames, contact islands, hibernation, camera frustums, and normals
+- The position, look-at point, and field of view of the viewer camera, with a reset
+- An "Add Entity / Stage" form and a "Rebuild Scene" button, which rebuild the scene with your edits without restarting the script
+
+The panel controls environment 0 of a batched scene.
+
+:::note
+
+The panel needs the `render` extras:
+
+```bash
+pip install "genesis-world[render]"
+```
+
+Where no prebuilt `imgui-bundle` wheel exists for your Python and operating system, `pip` builds it from source, which requires CMake. Enabling the panel without it raises an error that points to this command.
+
+:::
+
+Set `enable_gui=True` on the viewer options. The viewer attaches the panel and manages the scene through it, so a plain [`gs.Scene`](api:genesis.engine.scene.Scene) is the whole setup:
+
+```python
+scene = gs.Scene(
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(2.0, 2.0, 1.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        enable_gui=True,
+    ),
+    show_viewer=True,
+)
+```
+
+`scene.step()` honors the panel: it advances only while the panel plays, and applies a pending rebuild first. The panel takes the keyboard, so `enable_gui=True` disables the help text and the default keybindings of the viewer, and raises if you set either of them to `True` explicitly.
+
+To add controls of your own, find the attached plugin and register a panel. The callback receives the ImGui module, so it can call any of its widgets:
+
+```python
+from genesis.ext.pyrender.overlay import ImGuiOverlayPlugin
+
+plugin = next(p for p in scene.viewer.plugins if isinstance(p, ImGuiOverlayPlugin))
+
+
+def custom_panel(imgui):
+    imgui.text("Custom Demo Panel")
+    imgui.text("This panel was registered via register_panel()")
+
+
+plugin.register_panel(custom_panel)
+```
+
+The full example, [`examples/gui/imgui_joint_control.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/gui/imgui_joint_control.py), loads a Franka arm and a box and shows every part of the panel.
+
+## See also
+
+- [Viewer interaction and plugins](./viewer-plugins.mdx): keybindings and viewer plugins of your own.
+- [Visualization](./visualization.mdx): the viewer, the debug view, and the `gs` command.
+- [Cameras](../rendering/cameras.mdx): rendering and recording.

@@ -1,0 +1,103 @@
+---
+sidebar_position: 8
+source_hash: 7814f4badb6f
+---
+
+# ハイブリッドエンティティ
+
+<Video src="/media/videos/hybrid_robot.mp4" label="柔らかい MPM の外皮を持つ 2 リンクのアームが、剛体のボールを地面の上で払う" />
+
+ハイブリッドエンティティ（entity）は、柔らかい外皮の内側にある剛体の骨格で、Genesis World はこれを 1 つの物体としてシミュレートします。骨格は制御対象のジョイントを持ち、外皮は骨格のまわりで変形して接触時に押し返します。柔軟なマニピュレーター、ソフトグリッパー、ジョイントのある骨格で動きつつ変形する表面で外界に触れる生物などに使います。動画のアームは [`examples/tutorials/advanced_hybrid_robot.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_hybrid_robot.py) で構築しています。
+
+## 外皮が骨格に追従する仕組み {/* #how-the-skin-follows-the-skeleton */}
+
+ハイブリッドエンティティは同じシーンの 2 つのエンティティを組み合わせます。morph から読み込んだ骨格の [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity) と、外皮の [`MPMEntity`](api:genesis.engine.entities.mpm_entity.MPMEntity) です。外皮の各粒子は 1 つのリンクに属し、物質点法（material point method、MPM）のサブステップごとに、カップリングがその粒子を、リンクが現在保持する位置へ引き寄せます。
+
+<Diagram id="hybrid-coupling" />
+
+つまり、エンティティは剛体の自由度（degree of freedom）を通して動かし、外皮はそれに追従します。`damping` は差を埋める速度を小さくするので、両方向のカップリングが柔らかくなります。`soft_dv_coef` は、その速度のうち外皮の粒子が受け持つ割合を設定します。外皮は MPM のマテリアルでなければなりません。エンティティはマテリアルの筋肉グループを通して各粒子をリンクに結び付けるので、[`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle) を使います。
+
+## シーンの設定 {/* #scene-setup */}
+
+ハイブリッドのシーンには、外皮を囲む MPM の領域と、小さなタイムステップに見合うだけ柔らかい剛体の接触応答が必要です。例のシーンは次のとおりです。
+
+```python title="examples/tutorials/advanced_hybrid_robot.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=3e-3,
+        substeps=10,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        gravity=(0, 0, -9.8),
+        # ...
+        # Prevent the rigid contact solver from being too stiff otherwise this would cause large impulse, especially
+        # because the simulation timestep must be very small to ensure numerical stability of rigid body dynamics.
+        constraint_timeconst=0.02,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        gravity=(0, 0, 0),  # mimic gravity compensation
+        enable_CPIC=True,
+        lower_bound=(0.0, 0.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    # ...
+)
+```
+
+`enable_CPIC=True` は、粒子が骨格の細いリンクをすり抜けるのを防ぎます。MPM の領域の端に達した外皮の粒子はそこで止まり、骨格が動き続ける一方で、外皮が見えない壁に引っかかったように見えます。エンティティの可動範囲全体が収まるように `lower_bound` と `upper_bound` の大きさを決めます。
+
+## エンティティの追加 {/* #adding-the-entity */}
+
+骨格には [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) を、マテリアルには剛体のマテリアルと柔らかいマテリアルを 1 つずつ持つ [`gs.materials.Hybrid`](api:genesis.engine.materials.hybrid.Hybrid) を渡します。
+
+```python
+robot = scene.add_entity(
+    morph=gs.morphs.URDF(
+        file="urdf/simple/two_link_arm.urdf",
+        pos=(0.5, 0.5, 0.3),
+        scale=0.2,
+        fixed=True,
+    ),
+    material=gs.materials.Hybrid(
+        material_rigid=gs.materials.Rigid(
+            gravity_compensation=1.0,  # cancels gravity on the skeleton
+        ),
+        material_soft=gs.materials.MPM.Muscle(
+            E=1e4,  # Young's modulus in Pa
+            nu=0.45,  # Poisson ratio
+            rho=1000.0,  # kg/m^3
+            model="neohooken",
+        ),
+        thickness=0.05,  # meters of skin grown outward from each link
+        damping=1000.0,
+    ),
+)
+```
+
+外皮は Genesis World が生成します。衝突用の geom を持つ各リンクについて、その geom の表面を `thickness` だけ外側にオフセットし、その内部をリンクに結び付けた MPM 粒子で満たします。MPM ソルバーの重力をオフにし、骨格に `gravity_compensation=1.0` を設定しているので、アームは垂れ下がらずに姿勢を保ちます。
+
+[`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) も使えますが、手順は逆になります。Genesis World はメッシュを粒子で満たし、そこから骨格を抽出し、その骨格から剛体のリンクを構築します。マテリアルのコールバック `func_instantiate_soft_from_rigid`、`func_instantiate_rigid_from_soft`、`func_instantiate_rigid_soft_association` で、これらの各手順を置き換えられます。`use_default_coupling=True` にすると、上記の粒子ごとのカップリングの代わりに、シーンのカプラーが、剛体と MPM のエンティティをカップリングするときと同じように 2 つの部分をカップリングします。
+
+## 制御 {/* #control */}
+
+ハイブリッドエンティティは剛体エンティティの制御メソッドを受け付けて骨格に転送します。値は骨格の自由度ごとに 1 つです。
+
+```python
+for i in range(1000):
+    dofs_ctrl = [1.0 * np.sin(2 * np.pi * i * 0.001)] * robot.n_dofs
+    robot.control_dofs_velocity(dofs_ctrl)
+    scene.step()
+```
+
+`control_dofs_position`、`control_dofs_force`、およびゲッターの `get_dofs_position`、`get_dofs_velocity`、`get_dofs_force` も骨格に作用します。外皮には独自の制御はなく、リンクが動くことで動きます。2 つの部分を個別に読み取ったり描画したりするには、[`part_rigid`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_rigid) と [`part_soft`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_soft) を使います。
+
+:::tip
+
+ハイブリッドのダイナミクスは硬い系です。シミュレーションが不安定な場合は、外皮の剛性 `E` を変える前に、`dt` を下げる、`damping` を上げる、または `constraint_timeconst` を大きくして剛体の接触を柔らかくします。
+
+:::
+
+## 関連項目 {/* #see-also */}
+
+- [筋肉駆動](./muscle-actuation.mdx): 単体の MPM と FEM の物体の駆動。
+- [変形体と流体](./deformables-and-fluids.mdx): MPM、FEM、PBD、SPH のソルバーの選び方。

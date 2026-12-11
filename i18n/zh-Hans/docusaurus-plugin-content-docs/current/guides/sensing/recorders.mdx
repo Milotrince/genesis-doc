@@ -1,0 +1,132 @@
+---
+sidebar_position: 8
+source_hash: a93d9e8ea8b7
+---
+
+# 记录数据
+
+**记录器**按计划从仿真中采样数据，把数据写入文件或画到实时图中，因此步进循环里不需要日志代码。你在构建之前描述要记录什么以及如何记录，然后照常步进场景。
+
+<Video src="/media/videos/imu.mp4" label="一台 Franka 机械臂在画圆，旁边是记录器绘制的 IMU 读数实时曲线" />
+
+完整脚本是 [`examples/sensors/imu_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/imu_franka.py)。它像视频中那样实时绘制 IMU 读数，并把读数保存到一个 `.npz` 文件：
+
+```python title="examples/sensors/imu_franka.py"
+scene.add_recorder(
+    data_func=lambda: imu.read()._asdict(),
+    rec_options=gs.recorders.NPZFile(filename="out/imu_data.npz"),
+)
+```
+
+该调用在每一步采集 IMU 读数，并在记录停止时把读数写入 `out/imu_data.npz`。
+
+## 记录的工作方式 {/* #how-recording-works */}
+
+每次调用 [`scene.add_recorder()`](api:gs.Scene.add_recorder) 都会向场景的 [`RecorderManager`](api:genesis.recorders.recorder_manager.RecorderManager) 注册一个记录器。记录器把一个**数据函数**与来自 `gs.recorders` 的**记录器选项**配对。数据函数是一个无参数的可调用对象，返回标量、数组或由它们组成的 `dict`，选项则说明如何处理这些数据。随后管理器在场景的整个生命周期中驱动每个记录器：
+
+1. `scene.build()` 构建并启动每个记录器：文件被打开，绘图窗口出现。
+2. 在每次 `scene.step()` 之前，管理器按选项设定的频率调用数据函数，并把结果交给记录器。因此一个样本是某一步开始时的状态，连同该步使用的控制输入，无论这些输入是由 setter 还是由步前回调写入的。
+3. `scene.stop_recording()` 或场景的销毁会记录运行停止时的状态（不受采样频率限制），然后每个记录器刷新并关闭。重置整个场景时也会记录重置后留下的状态。
+
+:::warning
+
+请在 `scene.build()` 之前添加所有记录器。`scene.add_recorder()`、`scene.start_recording()` 和 `sensor.start_recording()` 在已构建的场景上会报错，因为记录器在构建期间打开它们的文件和窗口。
+
+:::
+
+`NPZFile` 和 `CSVFile` 在后台线程上写入，`VideoFile` 在其编码器自己的线程上编码，因此它们对每步耗时的影响很小。绘图器和 `TrajectoryFile` 运行在步进场景的线程上。
+
+还有两个相关工具记录的是别的内容。可视化相机在构建之后用 `camera.start_recording()` 录制视频，不经过记录器管理器：见[相机](../rendering/cameras.mdx)。[`scene.start_recording()`](api:gs.Scene.start_recording) 在每一步把场景的完整状态记录到可回放的轨迹文件中：见[检查点与仿真状态](../using-the-api/checkpoints.mdx)。
+
+## 记录传感器 {/* #recording-a-sensor */}
+
+对于[传感器](./index.mdx)，`sensor.start_recording()` 是最简短的写法：它把传感器的 `read()` 用作数据函数，因此你只需传入记录器选项。
+
+```python
+imu = scene.add_sensor(gs.sensors.IMU(entity_idx=franka.idx))
+imu.start_recording(gs.recorders.NPZFile(filename="out/imu_data.npz"))
+```
+
+## 记录任意数据 {/* #recording-any-data */}
+
+要记录其他内容，或组合、变换传感器读数，向 `scene.add_recorder()` 传入你自己的数据函数，后跟记录器选项。在折线图中，`dict` 的每个键对应一个带标签的子图。下面摘自示例的代码把 IMU 的测量值与真值（ground truth）并排绘制：
+
+```python title="examples/sensors/imu_franka.py"
+xyz = ("x", "y", "z")
+labels = {"lin_acc": xyz, "true_lin_acc": xyz, "ang_vel": xyz, "true_ang_vel": xyz}
+
+def data_func():
+    data = imu.read()
+    true_data = imu.read_ground_truth()
+    return {
+        "lin_acc": data.lin_acc,
+        "true_lin_acc": true_data.lin_acc,
+        "ang_vel": data.ang_vel,
+        "true_ang_vel": true_data.ang_vel,
+    }
+
+# ...
+scene.add_recorder(
+    data_func,
+    gs.recorders.MPLLinePlot(labels=labels, title="IMU Ground Truth Data"),
+)
+```
+
+## 可用的记录器 {/* #available-recorders */}
+
+从 `gs.recorders` 中任选以下一种作为记录器选项传入。**文件写入器**把数据保存到磁盘：
+
+| 记录器 | 写入 | 说明 |
+|---|---|---|
+| [`NPZFile`](api:genesis.options.recorders.NPZFile) | `.npz` | 把所有样本保存在内存中，停止时一次性写入。接受数组和由数组组成的字典。 |
+| [`CSVFile`](api:genesis.options.recorders.CSVFile) | `.csv` | 每个样本一行。`header` 指定列名，`save_every_write=True` 在每行之后刷新。 |
+| [`VideoFile`](api:genesis.options.recorders.VideoFile) | `.mp4` | 用 PyAV 在帧到达时即时编码。每个样本是形状为 `(H, W)` 或 `(H, W, 3)` 的 `uint8` 图像。 |
+| [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile) | `.gstraj` | 场景的状态，每步一帧，供 `gs.Scene.load_trajectory()` 定位和回放。由于数据源是场景本身，请用 `scene.start_recording()` 注册它。 |
+
+**绘图器**实时绘制数据，设置 `save_to_filename` 时还会保存动画：
+
+| 记录器 | 显示 | 数据 |
+|---|---|---|
+| [`PyQtLinePlot`](api:genesis.options.recorders.PyQtLinePlot) | 实时折线图，基于 PyQtGraph | 标量、元组，或由它们组成的字典 |
+| [`MPLLinePlot`](api:genesis.options.recorders.MPLLinePlot) | 实时折线图，基于 Matplotlib | 标量、元组，或由它们组成的字典 |
+| [`MPLImagePlot`](api:genesis.options.recorders.MPLImagePlot) | 实时图像 | `(H, W)`，或 1、3、4 通道的 `(H, W, C)` |
+| [`MPLVectorFieldPlot`](api:genesis.options.recorders.MPLVectorFieldPlot) | 投影到平面上的 3D 向量，按幅值着色 | 固定 `positions` 处的 `(N, 3)` |
+
+PyQtGraph 和 Matplotlib 是可选依赖。示例在安装了 PyQtGraph 时使用 `PyQtLinePlot`，否则退回到 `MPLLinePlot`，两者都未安装时跳过实时绘图。它依据 `genesis.recorders.plotters` 中的 `IS_PYQTGRAPH_AVAILABLE` 和 `IS_MATPLOTLIB_AVAILABLE` 做出判断。
+
+其他示例展示了更多记录器：[`examples/manipulation/grasp_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_env.py) 中的相机图像与视频，[`examples/sensors/joint_torque_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/joint_torque_franka.py) 中的关节力矩，以及 [`examples/sensors/tactile_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/tactile_franka.py) 中的触觉向量场。
+
+## 采样频率与缓冲 {/* #sampling-rate-and-buffering */}
+
+每个记录器都接受相同的三个定时选项：
+
+- [`hz`](api:genesis.options.recorders.RecorderOptions.hz) 是以每秒样本数计的采样频率。不设置时，记录器每一步都采样。Genesis World 会调整 `hz`，使一个样本恰好跨越整数个步，并在调整时发出警告。
+- [`buffer_size`](api:genesis.options.recorders.RecorderOptions.buffer_size) 限制在后台线程上运行的记录器的队列长度，0 表示不限。
+- [`buffer_full_wait_time`](api:genesis.options.recorders.RecorderOptions.buffer_full_wait_time) 是队列已满时等待空位的时长（秒），超时后丢弃最早的样本。
+
+```python
+scene.add_recorder(
+    data_func=lambda: franka.get_qpos(),
+    rec_options=gs.recorders.NPZFile(filename="qpos.npz", hz=50),
+)
+```
+
+## 错误与重置 {/* #errors-and-resets */}
+
+记录器内部的失败（例如向已满的磁盘写入）会在步进场景的线程上抛出。运行在该线程上的记录器立即从 `scene.step()` 抛出，运行在后台线程上的记录器则在之后的某一步抛出。失败的记录器不再记录任何内容，重置场景会重新启动其他记录器，而 `scene.stop_recording()` 仍会刷新已写入的内容。
+
+重置场景后，每个记录器继续写入同一个文件。
+
+## 停止记录 {/* #stopping-the-recording */}
+
+程序结束时仍在运行的记录会停止并刷新，但不记录最终样本，因此简短的脚本不需要收尾代码。调用 [`scene.stop_recording()`](api:gs.Scene.stop_recording) 可以提前停止并刷新所有记录器，例如在脚本继续执行之前先写完某个文件：
+
+```python
+scene.stop_recording()  # flushes the files and closes the plot windows
+```
+
+## 另请参阅 {/* #see-also */}
+
+- [记录 API 参考](../../api/recording/index.mdx)：记录器管理器、各记录器，以及每个记录器选项类。
+- [传感器](./index.mdx)：可供记录的传感器。
+- [相机传感器](./camera-sensors.mdx)：RGB 图像，可与 `VideoFile` 和 `MPLImagePlot` 搭配使用。

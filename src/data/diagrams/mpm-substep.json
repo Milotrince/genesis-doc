@@ -1,0 +1,157 @@
+{
+  "width": 556,
+  "height": 339,
+  "alt": {
+    "en": "One MPM substep: the deformation and stress of each particle are transferred to the grid as mass and momentum, the grid applies gravity, the coupling and the walls, the velocity and affine field are transferred back to the particles, and the particles are advected. The grid is cleared every substep, so the particles hold the state.",
+    "ja": "MPM の 1 substep。各粒子の変形と応力を質量と運動量としてグリッドへ移し、グリッドで重力、カップリング、壁を適用し、速度とアフィン場を粒子へ戻し、粒子を移流します。グリッドは substep ごとに消去されるので、状態は粒子が保持します。",
+    "ko": "MPM substep 하나: 각 입자의 변형과 응력이 질량과 운동량으로 그리드에 전달되고, 그리드가 중력, 커플링, 벽을 적용하며, 속도와 아핀 필드가 입자로 다시 전달되고, 입자가 이류됩니다. 그리드는 매 substep 초기화되므로 상태는 입자가 가집니다.",
+    "fr": "Un substep MPM : la déformation et la contrainte de chaque particule passent à la grille comme masse et impulsion, la grille applique la gravité, le couplage et les parois, la vitesse et le champ affine reviennent aux particules, et les particules sont advectées. La grille est vidée à chaque substep, donc ce sont les particules qui portent l'état.",
+    "zh-Hans": "MPM 的一个 substep：每个粒子的变形与应力以质量和动量的形式传到网格，网格施加重力、耦合和边界墙，速度和仿射场传回粒子，然后平流粒子。网格在每个 substep 之后清空，因此状态由粒子保存。"
+  },
+  "groups": [
+    {
+      "label": {
+        "en": "Particles",
+        "ja": "粒子",
+        "ko": "입자",
+        "fr": "Particules",
+        "zh-Hans": "粒子"
+      },
+      "x": 16,
+      "y": 16,
+      "w": 224,
+      "h": 307
+    },
+    {
+      "label": {
+        "en": "Grid, cleared every substep",
+        "ja": "グリッド、substep ごとに消去",
+        "ko": "그리드, 매 substep 초기화",
+        "fr": "Grille, vidée à chaque substep",
+        "zh-Hans": "网格，每个 substep 清空"
+      },
+      "x": 300,
+      "y": 16,
+      "w": 240,
+      "h": 307
+    }
+  ],
+  "nodes": [
+    {
+      "id": "stress",
+      "x": 128,
+      "y": 79.5,
+      "w": 196,
+      "tone": "accent",
+      "label": {
+        "en": "Deformation and stress",
+        "ja": "変形と応力",
+        "ko": "변형과 응력",
+        "fr": "Déformée et contrainte",
+        "zh-Hans": "变形与应力"
+      },
+      "detail": {
+        "en": "of each particle",
+        "ja": "各粒子の",
+        "ko": "각 입자의",
+        "fr": "de chaque particule",
+        "zh-Hans": "每个粒子的"
+      }
+    },
+    {
+      "id": "p2g",
+      "x": 420,
+      "y": 79.5,
+      "w": 212,
+      "label": {
+        "en": "Particle to grid",
+        "ja": "粒子からグリッドへ",
+        "ko": "입자에서 그리드로",
+        "fr": "Particule vers grille",
+        "zh-Hans": "粒子到网格"
+      },
+      "detail": {
+        "en": "mass and momentum",
+        "ja": "質量と運動量",
+        "ko": "질량과 운동량",
+        "fr": "masse et impulsion",
+        "zh-Hans": "质量与动量"
+      }
+    },
+    {
+      "id": "grid",
+      "x": 420,
+      "y": 178.5,
+      "w": 212,
+      "label": {
+        "en": "Grid update",
+        "ja": "グリッド更新",
+        "ko": "그리드 갱신",
+        "fr": "Mise à jour de la grille",
+        "zh-Hans": "网格更新"
+      },
+      "detail": {
+        "en": "gravity, coupling, walls",
+        "ja": "重力、カップリング、壁",
+        "ko": "중력, 커플링, 벽",
+        "fr": "gravité, couplage, parois",
+        "zh-Hans": "重力、耦合、边界墙"
+      }
+    },
+    {
+      "id": "g2p",
+      "x": 420,
+      "y": 277.5,
+      "w": 212,
+      "label": {
+        "en": "Grid to particle",
+        "ja": "グリッドから粒子へ",
+        "ko": "그리드에서 입자로",
+        "fr": "Grille vers particule",
+        "zh-Hans": "网格到粒子"
+      },
+      "detail": {
+        "en": "velocity, affine field",
+        "ja": "速度、アフィン場",
+        "ko": "속도, 아핀 필드",
+        "fr": "vitesse, champ affine",
+        "zh-Hans": "速度、仿射场"
+      }
+    },
+    {
+      "id": "advect",
+      "x": 128,
+      "y": 277.5,
+      "w": 196,
+      "label": {
+        "en": "Advect the particles",
+        "ja": "粒子を移流",
+        "ko": "입자 이류",
+        "fr": "Particules advectées",
+        "zh-Hans": "平流粒子"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "stress",
+      "to": "p2g"
+    },
+    {
+      "from": "p2g",
+      "to": "grid"
+    },
+    {
+      "from": "grid",
+      "to": "g2p"
+    },
+    {
+      "from": "g2p",
+      "to": "advect"
+    },
+    {
+      "from": "advect",
+      "to": "stress"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+---
+source_hash: fa0d85acc76a
+---
+
+# 예제
+
+Genesis World와 함께 제공되는 각 강화 학습(reinforcement learning, RL) 예제는 하나의 작업을 위한 완전한 파이프라인입니다. 관측, 행동, 보상을 갖춘 gym 스타일의 환경, 학습 스크립트, 그리고 뷰어에서 정책을 재생하는 평가 스크립트로 이루어집니다.
+
+| 예제 | 로봇 | 행동 | 학습 |
+|---|---|---|---|
+| [보행](./locomotion.mdx) | Unitree Go2 사족 보행 로봇 | 조인트 위치 목표 | PPO, 4096개 환경 |
+| [드론 호버링](./drone-hover.mdx) | Crazyflie 쿼드로터 | 로터 속도 | PPO, 8192개 환경 |
+| [매니퓰레이션](./manipulation.mdx) | Franka 팔 | 엔드 이펙터 움직임 | PPO 교사 정책, 이후 행동 복제로 학습하는 비전 학생 정책 |
+
+Genesis World에서 정책 학습이 처음이라면 셋 중 가장 작은 보행 예제부터 시작합니다.

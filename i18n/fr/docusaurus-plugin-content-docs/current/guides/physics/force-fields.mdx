@@ -1,0 +1,92 @@
+---
+sidebar_position: 10
+source_hash: 1558894365b4
+---
+
+# Champs de force
+
+Un champ de force ajoute une accélération aux particules d'une scène à chaque sous-pas, en fonction de leur position, de leur vitesse et du temps simulé. Utilisez-en un pour pousser un liquide de côté avec du vent, faire tourbillonner des particules dans un vortex, ajouter de la traînée ou les agiter avec de la turbulence. Ici, un vortex autour de l'axe x fait tourbillonner un bloc de particules simulées par dynamique basée sur les positions (position-based dynamics, PBD) :
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=1e-2, substeps=2, gravity=(0.0, 0.0, 0.0)))
+particles = scene.add_entity(
+    morph=gs.morphs.Box(pos=(0.0, 1.0, 0.5), size=(0.05, 0.05, 0.05)),
+    material=gs.materials.PBD.Particle(),
+)
+vortex = scene.add_force_field(
+    gs.force_fields.Vortex(
+        direction=(1.0, 0.0, 0.0),  # axis of the vortex
+        center=(0.0, 1.0, 0.5),  # a point on the axis, meters
+        strength_perpendicular=10.0,  # swirl, counter-clockwise about the axis
+        strength_radial=3.0,  # pull toward the axis
+        falloff_max=0.5,  # no effect beyond 0.5 m from the axis
+    )
+)
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## Ce sur quoi agit un champ de force {/* #what-a-force-field-acts-on */}
+
+Un champ de force renvoie une **accélération** en m/s², indépendante de la masse, plutôt qu'une force en newtons, puisqu'un champ prend une valeur en chaque point de l'espace, où une force n'a aucune densité par laquelle diviser. Genesis World l'intègre dans la vitesse de chaque point concerné sous la forme `vel += acc * substep_dt`.
+
+Chaque champ enregistré sur la scène agit sur les particules des solveurs PBD et d'hydrodynamique des particules lissées (smoothed particle hydrodynamics, SPH), et sur la grille de fond du solveur de la méthode des points matériels (material point method, MPM). Les entités (entity) rigides et celles de la méthode des éléments finis (finite element method, FEM) ignorent les champs de force. Poussez plutôt un segment rigide avec [`apply_links_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.apply_links_external_wrench), appelée sur son entité. Une particule PBD fixée en place avec `fix_particles` les ignore aussi.
+
+Chaque champ calcule son accélération à partir de quatre arguments. `pos` et `vel` sont la position et la vitesse du point, en mètres et en m/s. `t` est le temps simulé de son environnement en secondes, que `scene.reset()` remet à zéro. `i` est l'indice de la particule dans son solveur, ou `-1` pour un nœud de la grille MPM.
+
+## Cycle de vie {/* #lifecycle */}
+
+1. Créez le champ à partir de `gs.force_fields`.
+2. Enregistrez-le avec [`scene.add_force_field`](api:genesis.engine.scene.Scene.add_force_field) avant `scene.build()`, puisque les solveurs compilent les champs dans leurs noyaux à la construction. L'appel renvoie le champ, et l'appeler après la construction lève une exception.
+3. Faites avancer la scène. Chaque sous-pas additionne les champs actifs dans l'accélération de chaque point concerné.
+
+Un champ est actif dès sa création. Appelez `field.deactivate()` pour arrêter sa contribution et `field.activate()` pour la reprendre, à tout moment après la construction, sans rien recompiler. `field.active` lit l'état courant.
+
+## Champs disponibles {/* #available-fields */}
+
+Chaque champ hérite de [`gs.force_fields.ForceField`](api:genesis.engine.force_fields.ForceField). Les vecteurs suivent le repère direct de la scène, Z vers le haut, et Genesis World normalise chaque `direction` et lève une exception sur une direction nulle ou non finie.
+
+| Champ | Accélération | Paramètres |
+|---|---|---|
+| [`Constant`](api:genesis.engine.force_fields.Constant) | `strength * direction` partout | `direction`, `strength` (m/s²) |
+| [`Wind`](api:genesis.engine.force_fields.Wind) | `strength * direction` à l'intérieur d'un cylindre infini le long de `direction`, nulle à l'extérieur | `direction`, `strength` (m/s²), `radius` (m), `center` (m) |
+| [`Point`](api:genesis.engine.force_fields.Point) | Vers `position` pour une `strength` positive, à l'opposé pour une négative, multipliée par `1 / (r + 1)^falloff_pow` à la distance `r` | `strength` (m/s²), `position` (m), `falloff_pow`, `flow` |
+| [`Drag`](api:genesis.engine.force_fields.Drag) | `-linear * vel - quadratic * \|vel\| * vel` | `linear` (1/s), `quadratic` (1/m) |
+| [`Noise`](api:genesis.engine.force_fields.Noise) | Une valeur aléatoire dans `[-strength, strength]` sur chaque axe, tirée à nouveau à chaque évaluation | `strength` (m/s²) |
+| [`Vortex`](api:genesis.engine.force_fields.Vortex) | Un tourbillon autour d'un axe et une attraction vers celui-ci, complets à moins de `falloff_min` de l'axe, décroissants au-delà et nuls après `falloff_max`, moins `damping * vel` | `direction`, `center` (m), `strength_perpendicular`, `strength_radial`, `falloff_pow`, `falloff_min` (m), `falloff_max` (m), `damping` |
+| [`Turbulence`](api:genesis.engine.force_fields.Turbulence) | Un bruit de Perlin 3D de la position, qui varie continûment dans l'espace | `strength` (m/s²), `frequency`, `flow`, `seed` |
+| [`Custom`](api:genesis.engine.force_fields.Custom) | Toute fonction de `pos`, `vel`, `t` et `i` | `func` |
+
+`Point` et `Turbulence` prennent un coefficient `flow` qui ajoute `(acc - vel) * flow` à l'accélération, ce qui attire la vitesse de chaque point vers le champ. Une `strength_perpendicular` positive de `Vortex` fait tourner dans le sens antihoraire autour de `direction`, et une `strength_radial` positive attire vers l'intérieur.
+
+## Champs personnalisés {/* #custom-fields */}
+
+`Custom` prend une fonction Quadrants, c'est-à-dire une fonction Python décorée par `@qd.func`, de signature `f(pos, vel, t, i)`, qui renvoie l'accélération en m/s² sous forme de vecteur à 3 composantes. Celle-ci accélère les particules selon +x à un rythme qui croît avec le temps :
+
+```python
+import quadrants as qd
+
+@qd.func
+def acc_growing_with_time(pos, vel, t, i):
+    return qd.Vector([t, 0.0, 0.0], dt=gs.qd_float)  # m/s2
+
+scene.add_force_field(gs.force_fields.Custom(acc_growing_with_time))
+```
+
+Pour un bruit cohérent dans un champ personnalisé, construisez un [`gs.force_fields.PerlinNoiseField`](api:genesis.engine.force_fields.PerlinNoiseField), le générateur de bruit de Perlin 3D sur lequel repose `Turbulence`.
+
+## Remarques {/* #notes */}
+
+- **Les champs s'additionnent.** Un décalage `Constant`, un terme `Drag` et une rafale `Turbulence` se combinent en une seule accélération, et chaque solveur applique la somme en plus de sa propre gravité.
+- **Les champs ne sont pas exportés.** [`scene.export`](../using-the-api/checkpoints.mdx) refuse une scène contenant un champ de force, puisqu'un fichier de scène ne peut pas en décrire.
+
+## Voir aussi {/* #see-also */}
+
+- [Émetteurs de particules](./emitters.mdx) : des flux de particules que pousse un champ de force.
+- [Déformables et fluides](./deformables-and-fluids.mdx) : les solveurs PBD, SPH et MPM sur lesquels agissent les champs de force.
+- [API des champs de force](../../api/engine/force-field.mdx) : les paramètres et les valeurs par défaut de chaque champ.

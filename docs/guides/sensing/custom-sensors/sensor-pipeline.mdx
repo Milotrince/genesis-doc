@@ -1,0 +1,138 @@
+---
+sidebar_position: 1
+---
+
+# Sensor pipeline
+
+The sensor manager computes every sensor once per `scene.step()` and stores the result, so `read()` copies a stored snapshot instead of measuring anything. The hooks of a [custom sensor](./writing-a-sensor.mdx) are the stages shown here.
+
+<Diagram id="sensor-pipeline" />
+
+## Read is a lookup
+
+A real robot rarely acquires a value when its control loop asks for one. Firmware samples the hardware at its own rate, processes the signal, and writes a digital snapshot into shared memory, and the application reads whatever snapshot is there. Genesis World models sensors the same way: the manager writes each snapshot during `scene.step()`, and `read()` and `read_ground_truth()` copy it out. Two properties follow, and the rest of the pipeline preserves them:
+
+- **Reads are idempotent within a step.** Two reads in the same step return the same value, because nothing is recomputed between them. A controller, a logger, and a visualizer can read the same sensor without extra cost and without disagreeing.
+- **Imperfections are fixed at capture.** The pipeline adds the noise, bias, and drift when it writes the snapshot. A delayed read therefore returns the exact noisy value the sensor produced in the past.
+
+## What the manager stores
+
+The `SensorManager`, in [`genesis/engine/sensors/sensor_manager.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/sensor_manager.py), owns the storage of every sensor and drives the update at each step. A sensor holds no buffer of its own: the manager gives it a slice of its storage, and the sensor computes into that slice through a set of hooks.
+
+The manager groups the sensors by class, so that one pass computes every sensor of a class. Within a class, each sensor occupies a contiguous slice of one buffer, sorted by the entity it is attached to. Every sensor of a class therefore shares one dtype, while its shape is free: the pattern of a raycaster or the grid of a temperature sensor changes the shape of its reading without breaking the batching.
+
+The manager keeps four kinds of buffer:
+
+| Buffer | Holds | Read by |
+|---|---|---|
+| Intermediate cache, one per dtype | The working value of the current step, before `_post_process` | The hooks |
+| Timeline rings, one ground-truth and one measured per dtype | The values of past steps after `_apply_transform` and before the hardware imperfections | Stateful filters in `_apply_transform` |
+| Return-space rings, one ground-truth and one measured per class | The finished snapshot of each past step | Delay, history |
+| Return cache, one ground-truth and one measured per class | The value `read()` and `read_ground_truth()` copy | The reads |
+
+The manager allocates the return-space rings only for a class that needs them: one with a `delay`, a `history_length`, or an override of `_post_process`. Without them, the return cache is a view of the intermediate cache, and the step writes the value `read()` returns directly.
+
+## Per-step pipeline
+
+`SensorManager.step()` first rotates the timeline rings, so that the compute hooks write into a fresh slot 0 while slot 1 still holds the previous step. It then refreshes each [shared context](#shared-contexts) once, before any sensor reads it. Finally, for each class, it runs the stages of the diagram:
+
+1. `_update_shared_cache` computes the ground truth and the measured working value of every sensor of the class. `SimpleSensor` implements it as the fixed sequence of hooks in the diagram, which [Writing a custom sensor](./writing-a-sensor.mdx#optional-pipeline-hooks) describes one by one.
+2. `_post_process` converts each branch from the intermediate space to the return space, for instance a contact count to a boolean.
+3. The manager rotates the return-space rings and writes both finished snapshots into slot 0. It rotates them only after `_post_process`, so that during that call slot 0 still holds the previous output, which a stateful `_post_process` reads.
+4. The ground-truth return cache takes slot 0, and `_apply_delay` copies the slot of `delay` seconds earlier, shifted by the jitter, into the measured return cache.
+
+The manager applies `_post_process` once per branch per step rather than at each read. The number of conversions then stays independent of the number of readers, and a stateful conversion runs exactly once per step.
+
+## Ground truth and measured
+
+Every sensor carries the two branches of the diagram through the pipeline, and reads each with its own method:
+
+- **`read()`** returns the measured value, with the imperfections of the sensor and its readout delay. A controller meant to transfer to hardware should consume it.
+- **`read_ground_truth()`** returns the value of the same step without imperfections and without delay, with the same shape. Use it for rewards, logging, and debugging.
+
+The ground-truth branch carries the simulated quantity alone, so it never sees the readout delay: its return cache takes the current slot of its ring, while the measured branch samples an older one.
+
+## History and delay
+
+With [`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) set to `N`, `read()` returns the last `N` snapshots stacked along a new axis after the batch axis, index 0 being the current step:
+
+```python
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+    )
+)
+# ... after scene.build() and some steps ...
+window = contact.read()  # shape ([n_envs,] 4, 1)
+```
+
+History and delay both read the measured return-space ring, which holds the finished snapshot of each step. The timeline rings hold values from before the hardware imperfections, so they would return the wrong history. The manager sizes the ring for whichever reaches further back, the delay plus one slot for the jitter, or the history.
+
+## Shared contexts
+
+Some sensors need an expensive resource that is the same for several sensor types. A raycaster and a depth camera cast against the same geometry, and building the acceleration structure once per type would repeat the work. A **shared context** is such a resource, built once and read by every type that declares it.
+
+[`SharedSensorContext`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/base_sensor.py) is the base class. A sensor type names the context it uses as its second type parameter, and every type naming the same context class receives the one instance the manager owns:
+
+```python
+class RaycasterSensor(
+    KinematicSensorMixin, SimpleSensor[RaycasterOptions, RaycastContext, RaycasterSharedMetadata, RaycasterReturnType]
+): ...
+```
+
+A context differs from the **metadata** of a sensor class. Metadata gathers the per-sensor parameters of one class so that one kernel runs over all of them, and it grows with the number of sensors. A context is one resource read by several classes, and its size does not depend on the number of sensors.
+
+A context is an optimization alone, so it must leave every result unchanged. The manager keeps it consistent through a fixed lifecycle:
+
+- **`activate()`:** a sensor calls it from its own `build()`, when the geometry of the scene exists. The first call builds the resource, and later calls do nothing. A context that no sensor activates stays empty and costs nothing.
+- **`update()`:** the manager calls it once per step, before the classes update, so that every sensor reads the same refreshed resource. It does nothing while the context is inactive.
+- **`reset()`, `destroy()`:** the manager calls them on `scene.reset()` and when the scene is destroyed.
+
+Reading an inactive context raises, so a sensor can only read a resource that some sensor activated.
+
+## Reading a whole class at once
+
+For a consumer of every sensor, such as a logger or the observation of a policy, `scene.read_sensors()` and `entity.read_sensors()` return one tensor per sensor class in one call. Each maps a sensor-type tag, `gs.sensors.types.<Name>`, to a tensor of shape `([n_envs,] [history,] class_size)`, with the history axis present when a sensor of the class has history:
+
+```python
+data = scene.read_sensors()  # every sensor of the scene, grouped by class
+data = robot.read_sensors()  # the sensors attached to this entity
+```
+
+The result is a fresh tensor, which the caller may modify without touching the storage of the manager.
+
+## Options that shape the pipeline
+
+Two options classes feed the pipeline. `SensorOptions` holds the timing options every sensor has, and `SimpleSensorOptions` adds the imperfections that `SimpleSensor` applies in `_apply_hardware_imperfections`:
+
+| Option | Effect in the pipeline |
+|---|---|
+| [`delay`](api:genesis.options.sensors.options.SensorOptions.delay) | How far back, in seconds, `read()` samples the measured return-space ring. Genesis World rounds it to whole steps. |
+| [`jitter`](api:genesis.options.sensors.options.SensorOptions.jitter) | Extra delay drawn uniformly from `[0, jitter)` per environment at each step. At most `delay`, and at most one timestep. |
+| [`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) | When positive, `read()` returns the last `history_length` snapshots, index 0 being the current step. |
+| [`noise`](api:genesis.options.sensors.options.SimpleSensorOptions.noise) | Standard deviation of zero-mean Gaussian noise, drawn at each step. |
+| [`bias`](api:genesis.options.sensors.options.SimpleSensorOptions.bias) | Constant offset. |
+| [`random_walk`](api:genesis.options.sensors.options.SimpleSensorOptions.random_walk) | Standard deviation of the step of a drift that accumulates over the steps. |
+| [`resolution`](api:genesis.options.sensors.options.SimpleSensorOptions.resolution) | Quantization step: the reading is rounded to a multiple of it. 0.0 disables rounding. |
+
+`SimpleSensor` adds the random walk, then the noise, then the bias, and rounds the sum last. It applies them to the working value of the step, never to a timeline ring, so a stateful filter in `_apply_transform` never sees readout noise.
+
+## Sensors outside the ring pipeline
+
+The camera sensors render when you read them, so they set `uses_ring_pipeline = False` and allocate no ring. Delay, jitter, and history all need the return-space ring, so the base class rejects those options for such a sensor when you create it:
+
+```python
+# Sensor.__init__
+if not self.uses_ring_pipeline:
+    if options.delay > 0.0:
+        gs.raise_exception(f"{type(self).__name__} does not support `delay`; got delay={options.delay}.")
+```
+
+Every other built-in sensor (IMU, contact, contact force, joint torque, raycaster, depth camera, surface distance, temperature, and the tactile sensors) derives from `SimpleSensor` and runs the full pipeline.
+
+## See also
+
+- [Writing a custom sensor](./writing-a-sensor.mdx): the hooks to override to add your own sensor type, and their shape and dtype contracts.
+- [Sensors](../index.mdx): attaching and reading the built-in sensors.

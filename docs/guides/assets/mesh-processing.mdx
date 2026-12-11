@@ -1,0 +1,110 @@
+---
+sidebar_position: 2
+---
+
+# Mesh processing
+
+A mesh you load does two jobs. The **visual mesh** keeps every triangle the artist authored, so the entity looks right. The **collision mesh** feeds the physics, which runs fastest and most stably on simple, closed, convex geometry. A mesh from a scanner or an art tool is rarely any of those. When a mesh becomes a rigid entity, Genesis World therefore rebuilds its collision geometry and leaves the visual mesh as it is:
+
+<Diagram id="collision-mesh" />
+
+Two examples load meshes this way: [`examples/rigid/nonconvex_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/nonconvex_mesh.py) drops a ball into a concave tank, and [`examples/rigid/convex_decomposition.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/convex_decomposition.py) shows decomposed meshes colliding.
+
+## Seeing what the solver sees
+
+Load the mesh through [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh), and enable the [debug view](../viewer/visualization.mdx#debug-view) to check the result. The debug view draws the collision geometry of every rigid entity in place of its visual mesh:
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(debug=True),  # draw collision geometry
+)
+tank = scene.add_entity(
+    gs.morphs.Mesh(
+        file="meshes/tank.obj",
+        scale=5.0,
+        fixed=True,
+        euler=(90, 0, 0),  # extrinsic x-y-z, degrees
+    ),
+)
+```
+
+The pipeline applies to rigid entities only. A deformable entity uses its mesh differently (see [Meshes for deformable simulation](#meshes-for-deformable-simulation)).
+
+## Convexification and decomposition
+
+On a rigid entity, [`convexify`](api:genesis.options.morphs.Mesh.convexify) resolves to `True` unless you set it, which replaces each collision mesh with convex geometry. The default collision detection works on convex shapes. A single convex hull suits a box or a mug, but it fills in the cavity of a bowl, a tank, or a tool with a handle. For those, Genesis World splits the mesh into convex pieces with [CoACD](https://github.com/SarahWeiii/CoACD), which together follow the concave shape.
+
+Decomposition costs far more than one hull, so Genesis World runs it only where the hull is too coarse. It measures the volume error of the hull, `|V_hull / V_mesh - 1|`, and decomposes when that error exceeds a threshold:
+
+- **[`decompose_object_error_threshold`](api:genesis.options.morphs.Mesh.decompose_object_error_threshold):** the threshold for a basic rigid object.
+- **[`decompose_robot_error_threshold`](api:genesis.options.morphs.Mesh.decompose_robot_error_threshold):** the threshold for the links of an articulated robot. It defaults to `float("inf")`, so each link gets a single hull.
+
+Set a threshold to `0.0` to always decompose, or to `float("inf")` to never decompose.
+
+```python
+gs.morphs.Mesh(
+    file="concave.obj",
+    convexify=True,
+    decompose_object_error_threshold=0.0,  # always decompose
+)
+```
+
+Set `convexify=False` to keep the mesh concave instead. It then collides through a signed distance field (SDF), which requires a closed surface, so Genesis World first **watertightens** a mesh that is open or self-intersecting: it wraps it in one closed surface. [`watertighten`](api:genesis.options.morphs.Mesh.watertighten) sets how aggressively the wrap simplifies, from 0 (the mesh kept as is) to 8, and `None` skips the wrap.
+
+### Tuning CoACD
+
+When a decomposition runs, [`gs.options.CoacdOptions`](api:genesis.options.misc.CoacdOptions) trades the fit of the pieces against their number:
+
+```python
+gs.morphs.Mesh(
+    file="concave.obj",
+    coacd_options=gs.options.CoacdOptions(
+        threshold=0.05,  # concavity tolerance: lower fits tighter, with more hulls
+        max_convex_hull=-1,  # -1 for no cap on the number of hulls
+    ),
+)
+```
+
+Lower [`threshold`](api:genesis.options.misc.CoacdOptions.threshold) when the hulls miss a concavity that matters for contact, and cap the hull count with [`max_convex_hull`](api:genesis.options.misc.CoacdOptions.max_convex_hull) when collision detection takes too long. [`resolution`](api:genesis.options.misc.CoacdOptions.resolution) sets how finely the decomposition samples the shape, and [`preprocess_mode`](api:genesis.options.misc.CoacdOptions.preprocess_mode) whether it first repairs the input into a manifold.
+
+The [CoACD documentation](https://github.com/SarahWeiii/CoACD) describes the other options.
+
+## Decimation
+
+A collision mesh with many triangles slows collision detection and degrades numerical stability. Decimation simplifies it toward a target triangle count:
+
+```python
+gs.morphs.Mesh(
+    file="high_poly.obj",
+    decimate=True,
+    decimate_face_num=500,  # target triangle count
+    decimate_aggressiveness=2,  # 0 is lossless, 8 reaches the target at any cost
+)
+```
+
+- **[`decimate`](api:genesis.options.morphs.Mesh.decimate):** `True` by default when `convexify` is `True`, and `False` otherwise, because decimation removes the surface detail a concave collision mesh is kept for. Genesis World logs a warning for a mesh of more than 5000 faces left undecimated.
+- **[`decimate_face_num`](api:genesis.options.morphs.Mesh.decimate_face_num):** the target triangle count. Keep it above 100, since a lower target loses too much of the shape, and Genesis World warns below that.
+- **[`decimate_aggressiveness`](api:genesis.options.morphs.Mesh.decimate_aggressiveness):** an integer from 0 to 8. Level 0 is lossless, 2 preserves every feature of the shape, 5 may change the shape noticeably, and 8 reaches the target whatever the fidelity.
+
+## Meshes for deformable simulation
+
+A deformable entity skips the rigid pipeline. An FEM solid welds the surface of its mesh and fills it with tetrahedra, FEM cloth simulates the surface triangles directly, and a PBD entity remeshes the surface to a uniform edge length. Genesis World does this when the entity is created:
+
+```python
+entity = scene.add_entity(
+    morph=gs.morphs.Mesh(file="meshes/duck.obj"),
+    material=gs.materials.FEM.Elastic(E=1e5, nu=0.4),  # E in Pa, nu dimensionless
+)
+```
+
+[Deformables and fluids](../physics/deformables-and-fluids.mdx) covers the materials and their solvers.
+
+## Caching
+
+Decomposing or watertightening a mesh can take several seconds, so Genesis World caches every result under `~/.cache/genesis` (`$XDG_CACHE_HOME/genesis` on Linux when that variable is set), keyed on the input geometry and the options that produced it. A later load with the same inputs reads the cache, and a changed option reprocesses the mesh. Set `GS_CACHE_FILE_PATH` to move the cache elsewhere.
+
+## See also
+
+- [Loading assets](./loading-assets.mdx): formats, pose, and file paths.
+- [Conventions](../../concepts/conventions.mdx): coordinate frames and Y-up meshes.
+- [Collision detection](../../concepts/physics/rigid-solver/collision-detection.mdx): how the rigid solver uses convex and SDF geometry.

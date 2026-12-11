@@ -1,0 +1,359 @@
+---
+sidebar_position: 2
+source_hash: fc3046e1cea2
+---
+
+# 编写自定义传感器
+
+一个自定义传感器由两部分组成：用户构造的选项类，以及在每一步计算该类型所有传感器读数的传感器类。本页假定你已了解[传感器流水线](./sensor-pipeline.mdx)的运行时模型。
+
+基类位于 [`genesis/engine/sensors/base_sensor.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/base_sensor.py)。从 `SimpleSensor` 派生，只重写你需要的钩子。只有绕过流水线的传感器才直接从 `Sensor` 派生，相机正是通过 `BaseCameraSensor` 这样做的。
+
+## 最小可运行示例 {/* #minimal-working-example */}
+
+一个传感器包含三个类：用户构造的选项、该类所有传感器共享的元数据，以及传感器本身。这个传感器报告一个连杆到世界原点的距离，并截断到最大量程。`scene.add_sensor()` 可以直接接受它，它还从 `SimpleSensor` 继承了噪声、偏置、随机游走、分辨率、延迟、抖动和历史记录。
+
+```python
+# my_plugin/options.py
+from genesis.options.sensors.options import RigidSensorOptionsMixin, SimpleSensorOptions
+
+
+class MyProximity(
+    RigidSensorOptionsMixin["MyProximitySensor"],
+    SimpleSensorOptions["MyProximitySensor"],
+):
+    max_range: float = 1.0  # m
+```
+
+```python
+# my_plugin/sensor.py
+from dataclasses import dataclass
+
+import torch
+
+import genesis as gs
+from genesis.engine.sensors.base_sensor import (
+    RigidSensorMetadataMixin,
+    RigidSensorMixin,
+    SimpleSensor,
+    SimpleSensorMetadata,
+)
+from genesis.utils.misc import concat_with_tensor, make_tensor_field
+
+from .options import MyProximity
+
+
+@dataclass
+class MyProximityMetadata(RigidSensorMetadataMixin, SimpleSensorMetadata):
+    # One entry per sensor, concatenated over every sensor of this class at build time.
+    max_range: torch.Tensor = make_tensor_field((0,))
+
+
+class MyProximitySensor(
+    RigidSensorMixin[MyProximityMetadata],
+    SimpleSensor[MyProximity, None, MyProximityMetadata],
+):
+    def build(self):
+        # Called once per sensor. Append the parameters of this sensor to the tensors of the class, so that one
+        # kernel runs over every sensor.
+        super().build()
+        self._shared_metadata.max_range = concat_with_tensor(
+            self._shared_metadata.max_range,
+            float(self._options.max_range),
+            expand=(1,),
+        )
+
+    def _get_return_format(self) -> tuple[int, ...]:
+        return (1,)  # one scalar per sensor
+
+    @classmethod
+    def _get_cache_dtype(cls) -> torch.dtype:
+        return gs.tc_float
+
+    @classmethod
+    def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+        pos = shared_metadata.solver.get_links_pos(shared_metadata.links_idx)
+        if shared_metadata.solver.n_envs == 0:
+            pos = pos[None]  # (B, N, 3), with B = 1 in a scene without parallel environments
+        dist = pos.norm(dim=-1).clamp(max=shared_metadata.max_range)  # (B, N)
+        raw_data_T.copy_(dist.T)  # in place, (N, B)
+```
+
+## 需要编写的类 {/* #classes-you-write */}
+
+- **选项类：** 公开的选项，继承 `SimpleSensorOptions` 以及一个负责挂载的 mixin。它的类型参数以字符串形式指定传感器类，即 `SimpleSensorOptions["MyProximitySensor"]`。它是用户唯一需要构造的对象。
+- **元数据类：** 场景中该类所有传感器共享的状态。对 `SimpleSensor` 而言它继承 `SimpleSensorMetadata`，对直接派生自 `Sensor` 的传感器而言它继承 `SharedSensorMetadata`。
+- **传感器类：** 具体实现，继承 `SimpleSensor[OptionsT, ContextT, MetadataT]` 并重写下文的钩子。
+- **返回类型（可选）：** 一个 `NamedTuple`，作为第四个类型参数传入，用于返回多个张量的传感器。参见[返回 NamedTuple](#returning-a-namedtuple)。
+- **共享上下文（可选）：** 一个 `SharedSensorContext` 子类，作为第二个类型参数传入，用于其他传感器类型也会读取的资源。参见[在多种传感器类型之间共享资源](#sharing-a-resource-across-sensor-types)。
+
+完整签名是 `Sensor[OptionsT, ContextT, MetadataT, DataT]`：依次为选项、共享上下文（没有时为 `None`）、元数据和返回类型，返回类型默认为 `tuple`。
+
+## 注册 {/* #registration */}
+
+你永远不需要手动注册传感器。当 `Sensor` 的子类在第一个类型参数中指定其选项类时，`Sensor.__init_subclass__` 会在 Python 定义该类时把这一对类记录到 `SensorManager.SENSOR_TYPES_MAP` 中。之后用户构造选项并将其传给 `scene.add_sensor()`，后者找到传感器类、构建传感器并将其返回。
+
+代码可以放在以下两处之一：
+
+- **放在 Genesis World 内部：** 选项放在 `genesis/options/sensors/`，传感器放在 `genesis/engine/sensors/`。这两个包会导入其中的每个模块，因此这一对类在导入时即完成注册。
+- **放在你自己的包中：** 选项和传感器放在同一个包的两个同级模块中，例如 `my_plugin/options.py` 和 `my_plugin/sensor.py`。当 `scene.add_sensor()` 遇到其传感器类尚未注册的选项时，会依次导入选项模块的同级模块，直到其中之一完成注册。
+
+:::note
+
+`__init_subclass__` 还会在 Python 定义类时、任何场景存在之前检查两条规则。声明了自己选项类的传感器也必须声明其元数据类。重写了 `_post_process` 的传感器也必须重写 `_get_intermediate_format` 或 `_get_intermediate_dtype`（参见[转换为不同的返回类型](#converting-to-a-different-return-type)）。违反任一规则都会抛出 `TypeError`。
+
+:::
+
+## 必须重写的方法 {/* #required-overrides */}
+
+每个具体传感器都要重写两个方法，`SimpleSensor` 还要重写第三个：
+
+- **`_get_return_format(self)`** 返回该传感器读数的形状：`(N,)` 表示一个包含 `N` 个值的张量，而 `((3,), (3,), (3,))` 这样的形状元组表示多个张量。它是实例方法，因为形状可能由选项决定，射线投射器的射线图案就是如此。
+- **`_get_cache_dtype(cls)`** 返回读数的 dtype。它是类方法，因为同一类的所有传感器共用一个缓冲区中的一段连续切片，因而共用一个 dtype。两种 dtype 需要用两个类。
+- **`_update_raw_data(cls, shared_context, shared_metadata, raw_data_T)`** 计算该类所有传感器在当前步的真值（ground truth）。
+
+`raw_data_T` 的形状为 `(cols, B)`，批次维度 `B` 在最后，这样多个类共用一个缓冲区时，每个类的行是连续的。请原地写入它：
+
+```python
+@classmethod
+def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+    pos = shared_metadata.solver.get_links_pos(shared_metadata.links_idx)
+    if shared_metadata.solver.n_envs == 0:
+        pos = pos[None]  # (B, N, 3)
+    raw_data_T.copy_(pos.reshape(pos.shape[0], -1).T)  # (3 * N, B)
+```
+
+`shared_context` 是该类的共享上下文，或者为 `None`。管理器每一步对每个类调用每个钩子一次，从不按传感器或按环境调用，因此请在元数据的张量上做向量化计算。
+
+## 选择基类 {/* #choosing-a-base-class */}
+
+| 基类 | 适用场合 |
+|---|---|
+| `SimpleSensor[OptionsT, None, MetadataT]` | 几乎所有传感器。它运行完整的流水线：原始值、物理非理想因素、变换、硬件非理想因素、转换、延迟。 |
+| `SimpleSensor[OptionsT, None, MetadataT, DataT]` | 同样的流水线，`read()` 返回类型为 `DataT` 的 `NamedTuple`，IMU 即是如此。 |
+| `BaseCameraSensor[OptionsT]` | 在读取时渲染图像的传感器。参见[相机类传感器](#camera-style-sensors)。 |
+| `Sensor[OptionsT, None, MetadataT]` | 两种流水线都不适合的传感器。自行实现 `_update_shared_cache`，如果它从不使用时间线环形缓冲区，则设置 `uses_ring_pipeline = False`。 |
+
+Mixin 负责把传感器挂载到实体（entity）上：
+
+- **`RigidSensorOptionsMixin`、`KinematicSensorOptionsMixin`：** 用于挂载在刚体实体或任意运动学实体上的传感器的选项。它们添加 `entity_idx`、`link_idx_local`、`pos_offset` 和 `euler_offset`。
+- **`RigidSensorMixin`、`RigidSensorMetadataMixin`：** 用于传感器及其元数据。它们提供 `solver` 字段、`links_idx` 中每个传感器的全局连杆索引，以及设置函数 `set_pos_offset()` 和 `set_quat_offset()`。
+
+## 每个类的元数据 {/* #per-class-metadata */}
+
+元数据保存钩子为该类所有传感器读取的内容：对求解器的引用、在构建时拼接起来的逐传感器张量（`links_idx`、阈值、量程）、偏移、滤波器系数，以及用于跳过慢速路径的标志。
+
+`SimpleSensorMetadata` 已经保存了各种非理想因素（`noise`、`bias`、`random_walk`、`resolution`、`jitter_ts`）及其 `has_any_*` 标志。将它作为 dataclass 继承，并用 `make_tensor_field(shape)` 声明每个字段，该函数会分配一个空张量：
+
+```python
+@dataclass
+class MySharedMetadata(RigidSensorMetadataMixin, SimpleSensorMetadata):
+    thresholds: torch.Tensor = make_tensor_field((0,))
+    custom_offsets: torch.Tensor = make_tensor_field((0, 3))
+```
+
+在传感器的 `build()` 中，用 `concat_with_tensor` 追加该传感器的条目，如最小示例所示。管理器在构建场景时对每个传感器调用一次 `build()`。
+
+## 可选的流水线钩子 {/* #optional-pipeline-hooks */}
+
+`SimpleSensor` 对每个分支运行一组固定的钩子序列，并为每个钩子提供默认实现。只有在传感器需要时才重写某个钩子：
+
+- **真值分支：** `_update_raw_data`、`_apply_transform(is_measured=False)`、`_post_process(is_measured=False)`。
+- **测量值分支：** `_update_raw_data`、`_apply_physics_imperfections`、`_apply_transform(is_measured=True)`、`_apply_hardware_imperfections`、`_post_process(is_measured=True)`，然后是延迟。
+
+每个分支都有一个时间线环形缓冲区，保存其在 `_apply_transform` 之后、硬件非理想因素之前的值，因此有状态的 `_apply_transform` 读到的过去值不含读出噪声。三个非理想因素阶段的区别在于扰动在物理上的来源：
+
+- **`_apply_physics_imperfections(cls, shared_metadata, data, timeline)`** 在仿真器未建模的地方扰动物理量本身，例如场的波动。它在测量值分支上、`_apply_transform` 之前运行，因此其效果会经过传感器的响应模型。默认不做任何事。
+- **`_apply_transform(cls, shared_metadata, data, timeline, *, is_measured)`** 施加坐标系变换或敏感元件的有状态响应，例如热容或机械带宽。它在两个分支上都运行，因此把真值不应具有的敏感元件效应放在 `if is_measured:` 之下。原地修改 `data`，并用 `timeline.at(1)`、`timeline.at(2)` 读取过去的值。IMU 用它来按轴错位旋转读数，温度网格用它实现一阶滞后。
+- **`_apply_hardware_imperfections(cls, shared_metadata, measured_slot_0)`** 加入读出电路的扰动。`SimpleSensor` 在这里实现了 `noise`、`bias`、`random_walk` 和 `resolution`，并跳过 `has_any_*` 标志为假的项。只有需要其他模型时才重写它，并先调用 `super()` 以保留标准项：
+
+```python
+@classmethod
+def _apply_hardware_imperfections(cls, shared_metadata, measured_slot_0):
+    super()._apply_hardware_imperfections(shared_metadata, measured_slot_0)
+    # Noise proportional to the signal, drawn at each step
+    measured_slot_0 += torch.normal(0.0, shared_metadata.signal_noise_coeff) * measured_slot_0.abs()
+```
+
+如果一个 kernel 必须同时产生理想值和带噪声的值，因为噪声会改变 kernel 所走的分支，那么改为重写 `_update_current_timestep_data`。它在一次遍历中写入真值和带噪声的测量值，流水线的其余部分在此基础上继续运行。触觉传感器和表面距离探针就是这样工作的。
+
+### 转换为不同的返回类型 {/* #converting-to-a-different-return-type */}
+
+`_post_process(cls, shared_metadata, tensor, timeline, *, is_measured)` 将值从流水线的内部空间转换到 `read()` 返回的空间。当两者不同时重写它，例如 `ContactSensor` 的布尔阈值，或 `ContactForceSensor` 的死区与饱和。返回转换后的张量，管理器会将其写入返回空间环形缓冲区并施加延迟：
+
+```python
+@classmethod
+def _post_process(cls, shared_metadata, tensor, timeline, *, is_measured):
+    return tensor > shared_metadata.thresholds  # float inside, bool out
+```
+
+重写 `_post_process` 时也必须重写 `_get_intermediate_format` 或 `_get_intermediate_dtype`，否则 Genesis World 会抛出 `TypeError`。时间线环形缓冲区以中间空间存储值，因此中间缓冲区必须与返回缓冲区分开，否则读取过去槽位的滤波器会读到已转换的值。当转换保持形状和 dtype 不变时，将二者之一重写为返回返回空间值的方法，以声明独立的缓冲区：
+
+- **`_get_intermediate_format(self)`：** 内部缓冲区的形状，默认为 `_get_return_format()`。
+- **`_get_intermediate_dtype(cls)`：** 内部缓冲区的 dtype，默认为 `_get_cache_dtype()`。`ContactSensor` 返回 `gs.tc_float`，因为它的 kernel 统计接触数量，而读数是布尔值。
+
+## 返回 NamedTuple {/* #returning-a-namedtuple */}
+
+对于由多个张量组成的读数，声明一个 `NamedTuple` 并将其作为第四个类型参数传入。此时 `_get_return_format` 按字段顺序为每个字段返回一个形状：
+
+```python
+class IMUReturnType(NamedTuple):
+    lin_acc: torch.Tensor
+    ang_vel: torch.Tensor
+    mag: torch.Tensor
+
+
+class IMUSensor(RigidSensorMixin[IMUSharedMetadata], SimpleSensor[IMU, None, IMUSharedMetadata, IMUReturnType]):
+    def _get_return_format(self) -> tuple[tuple[int, ...], ...]:
+        return ((3,), (3,), (3,))  # one shape per field, in field order
+
+    @classmethod
+    def _get_cache_dtype(cls) -> torch.dtype:
+        return gs.tc_float  # one dtype for every field
+```
+
+管理器将一个传感器的各字段连续存储，`read()` 再把它们拆分到 `NamedTuple` 中。每个字段的形状为 `([n_envs,] *field_shape)`。
+
+## 在多种传感器类型之间共享资源 {/* #sharing-a-resource-across-sensor-types */}
+
+共享上下文与类的元数据不同，[共享上下文](./sensor-pipeline.mdx#shared-contexts)介绍了二者的区别。`RaycasterSensor` 和 `DepthCameraSensor` 都针对其投射射线的射线投射几何就是这样一个上下文：Genesis World 只为二者准备一次。无论是一种类型还是多种类型读取它，上下文都不得改变任何结果。
+
+`SharedSensorContext` 是抽象类，子类需要实现其完整的生命周期。激活之前读取资源必须抛出异常，上下文未激活时 `update()` 和 `reset()` 必须不做任何事：
+
+```python
+from genesis.engine.sensors.base_sensor import SharedSensorContext
+
+
+class MyBVHContext(SharedSensorContext):
+    def __init__(self, sim):
+        super().__init__(sim)  # stores the simulator, inactive
+        self._bvh = None
+
+    @property
+    def bvh(self):
+        if not self.is_active:
+            raise gs.GenesisException("MyBVHContext queried before activation.")
+        return self._bvh
+
+    def activate(self):  # idempotent: the build of the first sensor builds the resource
+        if self.is_active:
+            return
+        self._active = True
+        self._bvh = build_bvh(self._sim)
+
+    def update(self):  # once per step, before any sensor reads it
+        if self.is_active:
+            self._bvh.refresh()
+
+    def reset(self, envs_idx):  # on scene.reset()
+        if self.is_active:
+            self._bvh.flag_rebuild()
+
+    def destroy(self):  # when the scene is destroyed
+        self._bvh = None
+```
+
+将上下文作为第二个类型参数传入，在 `build()` 中激活它，并通过钩子的 `shared_context` 参数读取它：
+
+```python
+class MySensor(SimpleSensor[MyOptions, MyBVHContext, MySharedMetadata]):
+    def build(self):
+        super().build()
+        self._shared_context.activate()
+
+    @classmethod
+    def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+        raw_data_T.copy_(query(shared_context.bvh, ...))
+```
+
+声明同一上下文类的两种传感器类型共享同一个实例。管理器每一步在更新各个类之前刷新每个已激活的上下文一次，因此在 `_update_raw_data` 中上下文总是最新的。
+
+## 相机类传感器 {/* #camera-style-sensors */}
+
+`BaseCameraSensor` 直接派生自 `Sensor`，实现了内置相机（`RasterizerCameraSensor`、`RaytracerCameraSensor`、`BatchRendererCameraSensor`）读取时渲染的行为。它适用于渲染场景、而不是每一步读取物理量的传感器。它提供：
+
+- **读取时渲染，每步一次：** 同一步内的多次读取共享一次渲染，因此无需编写 `_update_shared_cache`。
+- **挂载到连杆：** 它根据 `pos`、`lookat` 和 `up`（或 `offset_T`）以及连杆的位姿，计算相机在世界中的位姿。
+- **RGB 读数：** 一个 `CameraReturnType`，包含一张形状为 `([n_envs,] H, W, 3)` 的 `uint8` 图像，尺寸由 `options.res` 决定。
+
+它不分配环形缓冲区，因此拒绝 `delay`、`jitter` 和 `history_length`。需要实现两个钩子：
+
+```python
+class MyCameraSensor(BaseCameraSensor[MyCameraOptions]):
+    def _apply_camera_transform(self, camera_T: torch.Tensor) -> None:
+        # camera_T is the (4, 4) transform of the camera in the world. Apply it to the camera of your renderer.
+        ...
+
+    def _render_current_state(self) -> None:
+        # Render into the slot of this camera in the image cache of the class. Called at most once per step.
+        ...
+```
+
+[`genesis/engine/sensors/camera.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/camera.py) 中的 `RasterizerCameraSensor` 是一个完整的示例。标准的非理想因素选项在这里不适用，因此请在 `_render_current_state` 内部建模非理想因素。对于其他类型的图像，例如深度或分割图，重写 `_get_return_format` 和 `_get_cache_dtype` 并调整图像缓存，或者直接从 `Sensor` 派生。
+
+## 内置传感器重写了哪些方法 {/* #what-the-built-in-sensors-override */}
+
+从与你的需求最接近的内置传感器入手。每个内置传感器都实现了 `_get_return_format` 和 `_get_cache_dtype`，下表列出了各自另外重写的方法：
+
+| 传感器 | 计算原始值的方法 | `_apply_transform` | `_post_process` |
+|---|---|---|---|
+| `JointTorqueSensor` | `_update_raw_data` | 默认 | 默认 |
+| `ContactSensor` | `_update_raw_data` | 默认 | 布尔阈值，中间 dtype 为浮点 |
+| `ContactForceSensor` | `_update_raw_data` | 默认 | 死区与饱和，中间 dtype 与返回 dtype 相同 |
+| `IMUSensor` | `_update_raw_data` | 轴错位 | 默认，返回 `NamedTuple` |
+| `RaycasterSensor`、`DepthCameraSensor` | `_update_raw_data` | 默认 | 默认，返回 `NamedTuple` |
+| `TemperatureGridSensor` | `_update_raw_data` | 一阶滞后，读取 `timeline.at(1)` | 默认 |
+| `SurfaceDistanceProbeSensor` | `_update_current_timestep_data` | 默认 | 默认 |
+| `ContactDepthProbeSensor` | `_update_current_timestep_data` | 迟滞 | 默认 |
+| `ContactProbeSensor` | `_update_current_timestep_data` | 迟滞 | 施密特触发器，通过 `timeline.at(0)` 读取自身上一次的输出 |
+| `KinematicTaxelSensor`、`ProximityTaxelSensor` | `_update_current_timestep_data` | 迟滞与串扰 | 默认，返回 `NamedTuple` |
+| `ElastomerTaxelSensor` | `_update_current_timestep_data` | 迟滞与逐 taxel 增益 | 默认 |
+| 相机传感器 | 无 | 无 | 无，它们派生自 `BaseCameraSensor` |
+
+触觉传感器还扩展了 `_apply_hardware_imperfections`，以模拟失效的 taxel。
+
+## 绘制调试标记 {/* #drawing-debug-markers */}
+
+以 `draw_debug=True` 创建的传感器会在查看器中，以及在渲染调试几何体的相机中绘制标记。重写 `_update_markers(self, markers, envs_idx)` 来定义这些标记。第一次调用时 `markers` 为空：用覆盖所有环境的数组将每个标记创建一次，然后把环境 `envs_idx` 的读数原地写入这些数组，并返回这些标记。在没有并行环境的场景中，`envs_idx` 为 `None`，它选中数组唯一的一行。内置 IMU 就是这样把读数绘制为 `Arrows` 的。
+
+```python
+import torch
+
+import genesis as gs
+from genesis.engine.render_context import Points
+from genesis.engine.state_change import StateChange
+
+
+def _update_markers(self, markers, envs_idx):
+    # A red sphere on the link wherever the sensor detects a contact
+    if not markers:
+        n_envs = self._manager.n_envs_
+        markers = (
+            Points(
+                torch.zeros((n_envs, 1, 3), dtype=gs.tc_float, device=gs.device),
+                radius=0.02,
+                color=(1.0, 0.0, 0.0, 1.0),
+                is_active=torch.zeros((n_envs, 1), dtype=gs.tc_bool, device=gs.device),
+                invalidated_by={self._shared_metadata.solver: (StateChange.GEOMETRY,)},
+            ),
+        )
+    (marker,) = markers
+    marker.pos[envs_idx] = self._link.get_pos(envs_idx, relative=False)[..., None, :]
+    marker.is_active[envs_idx] = self.read(envs_idx)
+    return markers
+```
+
+传感器的读数由步进计算，因此当状态在没有步进的情况下改变时（例如通过 `entity.set_qpos()`），读数就不再与场景一致。标记的 `invalidated_by` 参数列出了会使其过时的 `StateChange` 变化类型。Genesis World 会在受此类变化影响的环境中隐藏该标记，直到下一步。跟随连杆位置的标记只需列出 `StateChange.GEOMETRY`。
+
+## 检查清单 {/* #checklist */}
+
+- **原地写入 `raw_data_T`。** 把一个新张量赋给名字 `raw_data_T` 不会改动管理器的缓冲区，传感器将读不到任何数据。请使用 `raw_data_T.copy_(...)`、`raw_data_T[...] = ...`，或写入它的 kernel。
+- **保持 `read()` 没有副作用。** 在管理器每步调用一次的钩子中改变状态。
+- **在整个类上向量化。** 每个钩子每一步对每个类运行一次，从不按传感器或按环境运行。
+- **形状按传感器，dtype 按类。** `_get_return_format` 和 `_get_intermediate_format` 是实例方法，`_get_cache_dtype` 和 `_get_intermediate_dtype` 是类方法。
+- **使用代码库中的工具函数。** `genesis.utils.misc` 中的 `concat_with_tensor`、`make_tensor_field` 和 `tensor_to_array` 遵循所有内置传感器的约定。
+
+## 另请参阅 {/* #see-also */}
+
+- [传感器流水线](./sensor-pipeline.mdx)：这些钩子所接入的阶段、缓冲区和环形缓冲区。
+- [传感器](../index.mdx)：使用内置传感器。

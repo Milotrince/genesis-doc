@@ -1,0 +1,359 @@
+---
+sidebar_position: 2
+source_hash: fc3046e1cea2
+---
+
+# Écrire un capteur personnalisé
+
+Un capteur personnalisé se compose d'une classe d'options que les utilisateurs construisent, et d'une classe de capteur qui calcule à chaque pas la lecture de tous les capteurs de son type. Cette page suppose connu le modèle d'exécution du [pipeline des capteurs](./sensor-pipeline.mdx).
+
+Les classes de base se trouvent dans [`genesis/engine/sensors/base_sensor.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/base_sensor.py). Dérivez de `SimpleSensor` et ne surchargez que les hooks dont vous avez besoin. Ne dérivez directement de `Sensor` que pour un capteur qui contourne le pipeline, comme le font les caméras via `BaseCameraSensor`.
+
+## Exemple minimal fonctionnel {/* #minimal-working-example */}
+
+Un capteur se compose de trois classes : les options que construisent les utilisateurs, les métadonnées que partagent tous les capteurs de la classe, et le capteur lui-même. Ce capteur renvoie la distance entre un segment et l'origine du monde, écrêtée à une portée maximale. `scene.add_sensor()` l'accepte tel quel, et il hérite de `SimpleSensor` le bruit, le biais, la marche aléatoire, la résolution, le retard, la gigue et l'historique.
+
+```python
+# my_plugin/options.py
+from genesis.options.sensors.options import RigidSensorOptionsMixin, SimpleSensorOptions
+
+
+class MyProximity(
+    RigidSensorOptionsMixin["MyProximitySensor"],
+    SimpleSensorOptions["MyProximitySensor"],
+):
+    max_range: float = 1.0  # m
+```
+
+```python
+# my_plugin/sensor.py
+from dataclasses import dataclass
+
+import torch
+
+import genesis as gs
+from genesis.engine.sensors.base_sensor import (
+    RigidSensorMetadataMixin,
+    RigidSensorMixin,
+    SimpleSensor,
+    SimpleSensorMetadata,
+)
+from genesis.utils.misc import concat_with_tensor, make_tensor_field
+
+from .options import MyProximity
+
+
+@dataclass
+class MyProximityMetadata(RigidSensorMetadataMixin, SimpleSensorMetadata):
+    # One entry per sensor, concatenated over every sensor of this class at build time.
+    max_range: torch.Tensor = make_tensor_field((0,))
+
+
+class MyProximitySensor(
+    RigidSensorMixin[MyProximityMetadata],
+    SimpleSensor[MyProximity, None, MyProximityMetadata],
+):
+    def build(self):
+        # Called once per sensor. Append the parameters of this sensor to the tensors of the class, so that one
+        # kernel runs over every sensor.
+        super().build()
+        self._shared_metadata.max_range = concat_with_tensor(
+            self._shared_metadata.max_range,
+            float(self._options.max_range),
+            expand=(1,),
+        )
+
+    def _get_return_format(self) -> tuple[int, ...]:
+        return (1,)  # one scalar per sensor
+
+    @classmethod
+    def _get_cache_dtype(cls) -> torch.dtype:
+        return gs.tc_float
+
+    @classmethod
+    def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+        pos = shared_metadata.solver.get_links_pos(shared_metadata.links_idx)
+        if shared_metadata.solver.n_envs == 0:
+            pos = pos[None]  # (B, N, 3), with B = 1 in a scene without parallel environments
+        dist = pos.norm(dim=-1).clamp(max=shared_metadata.max_range)  # (B, N)
+        raw_data_T.copy_(dist.T)  # in place, (N, B)
+```
+
+## Classes à écrire {/* #classes-you-write */}
+
+- **Classe d'options :** les options publiques, qui héritent de `SimpleSensorOptions` et d'un mixin pour le point d'attache. Son paramètre de type nomme la classe du capteur sous forme de chaîne, `SimpleSensorOptions["MyProximitySensor"]`. C'est le seul objet que construit un utilisateur.
+- **Classe de métadonnées :** l'état que partagent tous les capteurs de la classe dans une scène. Elle hérite de `SimpleSensorMetadata` pour un `SimpleSensor`, ou de `SharedSensorMetadata` pour un capteur dérivé directement de `Sensor`.
+- **Classe de capteur :** l'implémentation, qui hérite de `SimpleSensor[OptionsT, ContextT, MetadataT]` et surcharge les hooks ci-dessous.
+- **Type de retour (facultatif) :** un `NamedTuple`, passé comme quatrième paramètre de type, pour un capteur qui renvoie plusieurs tenseurs. Voir [Renvoyer un NamedTuple](#returning-a-namedtuple).
+- **Contexte partagé (facultatif) :** une sous-classe de `SharedSensorContext`, passée comme deuxième paramètre de type, pour une ressource que d'autres types de capteurs lisent aussi. Voir [Partager une ressource entre types de capteurs](#sharing-a-resource-across-sensor-types).
+
+La signature complète est `Sensor[OptionsT, ContextT, MetadataT, DataT]` : les options, puis le contexte partagé (`None` s'il n'y en a pas), puis les métadonnées, puis le type de retour, `tuple` par défaut.
+
+## Enregistrement {/* #registration */}
+
+Vous n'enregistrez jamais un capteur à la main. Quand une sous-classe de `Sensor` nomme sa classe d'options comme premier paramètre de type, `Sensor.__init_subclass__` inscrit la paire dans `SensorManager.SENSOR_TYPES_MAP` au moment où Python définit la classe. Les utilisateurs construisent ensuite les options et les passent à `scene.add_sensor()`, qui trouve la classe du capteur, construit le capteur et le renvoie.
+
+Placez votre code à l'un de ces deux endroits :
+
+- **Dans Genesis World :** les options dans `genesis/options/sensors/`, le capteur dans `genesis/engine/sensors/`. Les deux paquets importent tous leurs modules, si bien que la paire est enregistrée à l'import.
+- **Dans votre propre paquet :** les options et le capteur dans des modules voisins d'un même paquet, comme `my_plugin/options.py` et `my_plugin/sensor.py`. Quand `scene.add_sensor()` rencontre des options dont la classe de capteur n'est pas encore enregistrée, il importe les modules voisins du module des options jusqu'à ce que l'un d'eux l'enregistre.
+
+:::note
+
+`__init_subclass__` vérifie aussi deux règles au moment où Python définit la classe, avant qu'aucune scène n'existe. Un capteur qui déclare sa propre classe d'options doit aussi déclarer sa classe de métadonnées. Un capteur qui surcharge `_post_process` doit aussi surcharger `_get_intermediate_format` ou `_get_intermediate_dtype` (voir [Convertir vers un autre type de retour](#converting-to-a-different-return-type)). L'une ou l'autre violation lève `TypeError`.
+
+:::
+
+## Surcharges obligatoires {/* #required-overrides */}
+
+Tout capteur concret surcharge deux méthodes, et un `SimpleSensor` une troisième :
+
+- **`_get_return_format(self)`** renvoie la forme de la lecture de ce capteur : `(N,)` pour un tenseur de `N` valeurs, ou un tuple de formes comme `((3,), (3,), (3,))` pour plusieurs tenseurs. C'est une méthode d'instance, car les options peuvent fixer la forme, comme le fait le motif d'un raycaster.
+- **`_get_cache_dtype(cls)`** renvoie le dtype de la lecture. C'est une méthode de classe, car tous les capteurs d'une classe partagent une tranche contiguë d'un même tampon, et donc un seul dtype. Utilisez deux classes pour deux dtypes.
+- **`_update_raw_data(cls, shared_context, shared_metadata, raw_data_T)`** calcule la vérité terrain (ground truth) de tous les capteurs de la classe au pas courant.
+
+`raw_data_T` a la forme `(cols, B)`, avec la dimension de lot `B` en dernier, pour que les lignes de chaque classe restent contiguës quand plusieurs classes partagent un tampon. Écrivez-y en place :
+
+```python
+@classmethod
+def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+    pos = shared_metadata.solver.get_links_pos(shared_metadata.links_idx)
+    if shared_metadata.solver.n_envs == 0:
+        pos = pos[None]  # (B, N, 3)
+    raw_data_T.copy_(pos.reshape(pos.shape[0], -1).T)  # (3 * N, B)
+```
+
+`shared_context` est le contexte partagé de la classe, ou `None`. Le gestionnaire appelle chaque hook une fois par classe et par pas, jamais par capteur ni par environnement : vectorisez donc sur les tenseurs des métadonnées.
+
+## Choisir une classe de base {/* #choosing-a-base-class */}
+
+| Base | À utiliser pour |
+|---|---|
+| `SimpleSensor[OptionsT, None, MetadataT]` | Presque tous les capteurs. Elle exécute le pipeline complet : valeur brute, imperfections physiques, transformation, imperfections matérielles, conversion, retard. |
+| `SimpleSensor[OptionsT, None, MetadataT, DataT]` | Le même pipeline, avec un `read()` qui renvoie un `NamedTuple` de type `DataT`, comme le fait l'IMU. |
+| `BaseCameraSensor[OptionsT]` | Un capteur qui rend une image quand vous le lisez. Voir [Capteurs de type caméra](#camera-style-sensors). |
+| `Sensor[OptionsT, None, MetadataT]` | Un capteur auquel aucun des deux pipelines ne convient. Implémentez vous-même `_update_shared_cache`, et réglez `uses_ring_pipeline = False` s'il n'utilise jamais les anneaux de chronologie. |
+
+Des mixins ajoutent le point d'attache à une entité (entity) :
+
+- **`RigidSensorOptionsMixin`, `KinematicSensorOptionsMixin` :** pour les options d'un capteur attaché à une entité rigide, ou à n'importe quelle entité cinématique. Ils ajoutent `entity_idx`, `link_idx_local`, `pos_offset` et `euler_offset`.
+- **`RigidSensorMixin`, `RigidSensorMetadataMixin` :** pour le capteur et ses métadonnées. Ils fournissent un champ `solver`, l'indice global du segment de chaque capteur dans `links_idx`, et les setters `set_pos_offset()` et `set_quat_offset()`.
+
+## Métadonnées par classe {/* #per-class-metadata */}
+
+Les métadonnées contiennent ce que vos hooks lisent pour chaque capteur de la classe : des références au solveur, des tenseurs par capteur concaténés à la construction (`links_idx`, seuils, portées), des décalages, des coefficients de filtre, et des indicateurs qui évitent les chemins lents.
+
+`SimpleSensorMetadata` contient déjà les imperfections (`noise`, `bias`, `random_walk`, `resolution`, `jitter_ts`) et leurs indicateurs `has_any_*`. Dérivez-en une dataclass et déclarez chaque champ avec `make_tensor_field(shape)`, qui alloue un tenseur vide :
+
+```python
+@dataclass
+class MySharedMetadata(RigidSensorMetadataMixin, SimpleSensorMetadata):
+    thresholds: torch.Tensor = make_tensor_field((0,))
+    custom_offsets: torch.Tensor = make_tensor_field((0, 3))
+```
+
+Dans la méthode `build()` du capteur, ajoutez les entrées de ce capteur avec `concat_with_tensor`, comme dans l'exemple minimal. Le gestionnaire appelle `build()` une fois par capteur, à la construction de la scène.
+
+## Hooks facultatifs du pipeline {/* #optional-pipeline-hooks */}
+
+`SimpleSensor` exécute une séquence fixe de hooks par branche, et donne une implémentation par défaut à chacun. Ne surchargez un hook que si votre capteur en a besoin :
+
+- **Branche de vérité terrain :** `_update_raw_data`, `_apply_transform(is_measured=False)`, `_post_process(is_measured=False)`.
+- **Branche mesurée :** `_update_raw_data`, `_apply_physics_imperfections`, `_apply_transform(is_measured=True)`, `_apply_hardware_imperfections`, `_post_process(is_measured=True)`, puis le retard.
+
+Chaque branche garde un anneau de chronologie de ses valeurs après `_apply_transform` et avant les imperfections matérielles, si bien qu'un `_apply_transform` à état lit des valeurs passées exemptes du bruit de lecture. Les trois étapes d'imperfections diffèrent par l'origine physique de la perturbation :
+
+- **`_apply_physics_imperfections(cls, shared_metadata, data, timeline)`** perturbe la grandeur elle-même là où le simulateur ne la modélise pas, comme une fluctuation d'un champ. Elle s'exécute sur la branche mesurée avant `_apply_transform`, si bien que son effet passe par le modèle de réponse du capteur. Par défaut, elle ne fait rien.
+- **`_apply_transform(cls, shared_metadata, data, timeline, *, is_measured)`** applique un changement de repère ou une réponse à état de l'élément sensible, comme une inertie thermique ou une bande passante mécanique. Elle s'exécute sur les deux branches : placez donc sous `if is_measured:` un effet de l'élément que la vérité terrain ne doit pas avoir. Modifiez `data` en place, et lisez les valeurs passées avec `timeline.at(1)`, `timeline.at(2)`. L'IMU s'en sert pour faire tourner ses lectures selon le désalignement de ses axes, et la grille de température pour son retard du premier ordre.
+- **`_apply_hardware_imperfections(cls, shared_metadata, measured_slot_0)`** ajoute les perturbations de l'électronique de lecture. `SimpleSensor` y implémente `noise`, `bias`, `random_walk` et `resolution`, en sautant chaque terme dont l'indicateur `has_any_*` est faux. Ne la surchargez que pour un autre modèle, et appelez d'abord `super()` pour garder les termes standard :
+
+```python
+@classmethod
+def _apply_hardware_imperfections(cls, shared_metadata, measured_slot_0):
+    super()._apply_hardware_imperfections(shared_metadata, measured_slot_0)
+    # Noise proportional to the signal, drawn at each step
+    measured_slot_0 += torch.normal(0.0, shared_metadata.signal_noise_coeff) * measured_slot_0.abs()
+```
+
+Quand un même kernel doit produire ensemble la valeur idéale et la valeur bruitée, parce que le bruit change la branche que prend le kernel, surchargez plutôt `_update_current_timestep_data`. Elle écrit la vérité terrain et la valeur mesurée bruitée en une seule passe, et le reste du pipeline s'exécute par-dessus. Les capteurs tactiles et la sonde de distance à la surface fonctionnent ainsi.
+
+### Convertir vers un autre type de retour {/* #converting-to-a-different-return-type */}
+
+`_post_process(cls, shared_metadata, tensor, timeline, *, is_measured)` convertit la valeur de l'espace interne du pipeline vers l'espace que renvoie `read()`. Surchargez-la quand les deux diffèrent, comme pour le seuil booléen de `ContactSensor`, ou la zone morte et la saturation de `ContactForceSensor`. Renvoyez le tenseur converti, et le gestionnaire l'écrit dans l'anneau de l'espace de retour et applique le retard :
+
+```python
+@classmethod
+def _post_process(cls, shared_metadata, tensor, timeline, *, is_measured):
+    return tensor > shared_metadata.thresholds  # float inside, bool out
+```
+
+Surcharger `_post_process` impose de surcharger aussi `_get_intermediate_format` ou `_get_intermediate_dtype`, sans quoi Genesis World lève `TypeError`. L'anneau de chronologie stocke les valeurs dans l'espace intermédiaire : le tampon intermédiaire doit donc être distinct du tampon de retour, sans quoi un filtre qui lit les emplacements passés lirait des valeurs converties. Quand la conversion garde la forme et le dtype, surchargez l'une des deux comme une méthode qui renvoie la valeur de l'espace de retour, pour déclarer le tampon distinct :
+
+- **`_get_intermediate_format(self)` :** la forme du tampon interne, `_get_return_format()` par défaut.
+- **`_get_intermediate_dtype(cls)` :** le dtype du tampon interne, `_get_cache_dtype()` par défaut. `ContactSensor` renvoie `gs.tc_float`, car son kernel compte les contacts alors que sa lecture est un booléen.
+
+## Renvoyer un NamedTuple {/* #returning-a-namedtuple */}
+
+Pour une lecture composée de plusieurs tenseurs, déclarez un `NamedTuple` et passez-le comme quatrième paramètre de type. `_get_return_format` renvoie alors une forme par champ, dans l'ordre des champs :
+
+```python
+class IMUReturnType(NamedTuple):
+    lin_acc: torch.Tensor
+    ang_vel: torch.Tensor
+    mag: torch.Tensor
+
+
+class IMUSensor(RigidSensorMixin[IMUSharedMetadata], SimpleSensor[IMU, None, IMUSharedMetadata, IMUReturnType]):
+    def _get_return_format(self) -> tuple[tuple[int, ...], ...]:
+        return ((3,), (3,), (3,))  # one shape per field, in field order
+
+    @classmethod
+    def _get_cache_dtype(cls) -> torch.dtype:
+        return gs.tc_float  # one dtype for every field
+```
+
+Le gestionnaire stocke les champs d'un capteur de façon contiguë, et `read()` les répartit dans le `NamedTuple`. Chaque champ a la forme `([n_envs,] *field_shape)`.
+
+## Partager une ressource entre types de capteurs {/* #sharing-a-resource-across-sensor-types */}
+
+Un contexte partagé diffère des métadonnées d'une classe, comme le décrit [Contextes partagés](./sensor-pipeline.mdx#shared-contexts). La géométrie de lancer de rayons contre laquelle `RaycasterSensor` et `DepthCameraSensor` lancent tous deux leurs rayons est un tel contexte : Genesis World la prépare une seule fois pour les deux. Un contexte doit laisser chaque résultat inchangé, qu'un seul type le lise ou plusieurs.
+
+`SharedSensorContext` est abstraite, et une sous-classe implémente tout son cycle de vie. Lire la ressource avant l'activation doit lever une exception, et `update()` et `reset()` ne doivent rien faire tant que le contexte est inactif :
+
+```python
+from genesis.engine.sensors.base_sensor import SharedSensorContext
+
+
+class MyBVHContext(SharedSensorContext):
+    def __init__(self, sim):
+        super().__init__(sim)  # stores the simulator, inactive
+        self._bvh = None
+
+    @property
+    def bvh(self):
+        if not self.is_active:
+            raise gs.GenesisException("MyBVHContext queried before activation.")
+        return self._bvh
+
+    def activate(self):  # idempotent: the build of the first sensor builds the resource
+        if self.is_active:
+            return
+        self._active = True
+        self._bvh = build_bvh(self._sim)
+
+    def update(self):  # once per step, before any sensor reads it
+        if self.is_active:
+            self._bvh.refresh()
+
+    def reset(self, envs_idx):  # on scene.reset()
+        if self.is_active:
+            self._bvh.flag_rebuild()
+
+    def destroy(self):  # when the scene is destroyed
+        self._bvh = None
+```
+
+Passez le contexte comme deuxième paramètre de type, activez-le dans `build()`, et lisez-le par l'argument `shared_context` des hooks :
+
+```python
+class MySensor(SimpleSensor[MyOptions, MyBVHContext, MySharedMetadata]):
+    def build(self):
+        super().build()
+        self._shared_context.activate()
+
+    @classmethod
+    def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+        raw_data_T.copy_(query(shared_context.bvh, ...))
+```
+
+Deux types de capteurs qui déclarent la même classe de contexte partagent une seule instance. Le gestionnaire rafraîchit chaque contexte actif une fois par pas, avant de mettre à jour les classes, si bien que le contexte est à jour dans `_update_raw_data`.
+
+## Capteurs de type caméra {/* #camera-style-sensors */}
+
+`BaseCameraSensor` dérive directement de `Sensor` et implémente le rendu à la lecture des caméras intégrées (`RasterizerCameraSensor`, `RaytracerCameraSensor`, `BatchRendererCameraSensor`). Utilisez-la pour un capteur qui rend la scène au lieu de lire des grandeurs physiques à chaque pas. Elle fournit :
+
+- **Le rendu à la lecture, une fois par pas :** les lectures d'un même pas partagent un seul rendu, si bien que vous n'écrivez pas de `_update_shared_cache`.
+- **L'attache à un segment :** elle calcule la pose de la caméra dans le monde à partir de `pos`, `lookat` et `up`, ou de `offset_T`, et de la pose du segment.
+- **Une lecture RVB :** un `CameraReturnType` avec une image `uint8` de forme `([n_envs,] H, W, 3)`, dimensionnée d'après `options.res`.
+
+Elle n'alloue aucun anneau, si bien qu'elle refuse `delay`, `jitter` et `history_length`. Implémentez deux hooks :
+
+```python
+class MyCameraSensor(BaseCameraSensor[MyCameraOptions]):
+    def _apply_camera_transform(self, camera_T: torch.Tensor) -> None:
+        # camera_T is the (4, 4) transform of the camera in the world. Apply it to the camera of your renderer.
+        ...
+
+    def _render_current_state(self) -> None:
+        # Render into the slot of this camera in the image cache of the class. Called at most once per step.
+        ...
+```
+
+`RasterizerCameraSensor` dans [`genesis/engine/sensors/camera.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/camera.py) est un exemple complet. Les options d'imperfections standard ne s'appliquent pas ici : modélisez donc les imperfections dans `_render_current_state`. Pour un autre type d'image, comme la profondeur ou la segmentation, surchargez `_get_return_format` et `_get_cache_dtype` et adaptez le cache d'images, ou dérivez directement de `Sensor`.
+
+## Ce que surchargent les capteurs intégrés {/* #what-the-built-in-sensors-override */}
+
+Partez du capteur intégré le plus proche du vôtre. Chacun implémente `_get_return_format` et `_get_cache_dtype`, et le tableau liste ce que chacun surcharge en plus :
+
+| Capteur | Calcule la valeur brute dans | `_apply_transform` | `_post_process` |
+|---|---|---|---|
+| `JointTorqueSensor` | `_update_raw_data` | par défaut | par défaut |
+| `ContactSensor` | `_update_raw_data` | par défaut | seuil booléen, avec un dtype intermédiaire flottant |
+| `ContactForceSensor` | `_update_raw_data` | par défaut | zone morte et saturation, avec un dtype intermédiaire égal au dtype de retour |
+| `IMUSensor` | `_update_raw_data` | désalignement des axes | par défaut, retour en `NamedTuple` |
+| `RaycasterSensor`, `DepthCameraSensor` | `_update_raw_data` | par défaut | par défaut, retour en `NamedTuple` |
+| `TemperatureGridSensor` | `_update_raw_data` | retard du premier ordre, qui lit `timeline.at(1)` | par défaut |
+| `SurfaceDistanceProbeSensor` | `_update_current_timestep_data` | par défaut | par défaut |
+| `ContactDepthProbeSensor` | `_update_current_timestep_data` | hystérésis | par défaut |
+| `ContactProbeSensor` | `_update_current_timestep_data` | hystérésis | bascule de Schmitt qui lit sa dernière sortie avec `timeline.at(0)` |
+| `KinematicTaxelSensor`, `ProximityTaxelSensor` | `_update_current_timestep_data` | hystérésis et diaphonie | par défaut, retour en `NamedTuple` |
+| `ElastomerTaxelSensor` | `_update_current_timestep_data` | hystérésis et gain par taxel | par défaut |
+| Les capteurs caméra | aucun | aucun | aucun, ils dérivent de `BaseCameraSensor` |
+
+Les capteurs tactiles étendent aussi `_apply_hardware_imperfections` pour les taxels en panne.
+
+## Dessiner des marqueurs de débogage {/* #drawing-debug-markers */}
+
+Un capteur créé avec `draw_debug=True` dessine des marqueurs dans la visionneuse, et dans les caméras qui rendent la géométrie de débogage. Surchargez `_update_markers(self, markers, envs_idx)` pour les définir. Au premier appel, `markers` est vide : créez chaque marqueur une seule fois, avec des tableaux qui couvrent tous les environnements. Écrivez ensuite en place dans ces tableaux les lectures des environnements `envs_idx`, et renvoyez les marqueurs. `envs_idx` vaut `None` dans une scène sans environnements parallèles, ce qui sélectionne l'unique ligne des tableaux. L'IMU intégrée dessine ainsi ses lectures sous forme d'`Arrows`.
+
+```python
+import torch
+
+import genesis as gs
+from genesis.engine.render_context import Points
+from genesis.engine.state_change import StateChange
+
+
+def _update_markers(self, markers, envs_idx):
+    # A red sphere on the link wherever the sensor detects a contact
+    if not markers:
+        n_envs = self._manager.n_envs_
+        markers = (
+            Points(
+                torch.zeros((n_envs, 1, 3), dtype=gs.tc_float, device=gs.device),
+                radius=0.02,
+                color=(1.0, 0.0, 0.0, 1.0),
+                is_active=torch.zeros((n_envs, 1), dtype=gs.tc_bool, device=gs.device),
+                invalidated_by={self._shared_metadata.solver: (StateChange.GEOMETRY,)},
+            ),
+        )
+    (marker,) = markers
+    marker.pos[envs_idx] = self._link.get_pos(envs_idx, relative=False)[..., None, :]
+    marker.is_active[envs_idx] = self.read(envs_idx)
+    return markers
+```
+
+Un pas calcule la lecture d'un capteur : la lecture ne correspond donc plus à la scène quand l'état change sans pas, par exemple par `entity.set_qpos()`. L'argument `invalidated_by` d'un marqueur liste les sortes de changement, de `StateChange`, qui le rendent périmé. Genesis World masque le marqueur dans les environnements que touche un tel changement, jusqu'au pas suivant. Un marqueur qui suit la position de segments liste `StateChange.GEOMETRY` seul.
+
+## Liste de vérification {/* #checklist */}
+
+- **Écrivez `raw_data_T` en place.** Affecter un nouveau tenseur au nom `raw_data_T` laisse intact le tampon du gestionnaire, et le capteur ne lit rien. Utilisez `raw_data_T.copy_(...)`, `raw_data_T[...] = ...`, ou un kernel qui y écrit.
+- **Gardez `read()` sans effet de bord.** Changez l'état dans les hooks que le gestionnaire appelle une fois par pas.
+- **Vectorisez sur la classe.** Chaque hook s'exécute une fois par classe et par pas, jamais une fois par capteur ou par environnement.
+- **Gardez la forme par capteur et le dtype par classe.** `_get_return_format` et `_get_intermediate_format` sont des méthodes d'instance, `_get_cache_dtype` et `_get_intermediate_dtype` des méthodes de classe.
+- **Utilisez les utilitaires du code de Genesis World.** `concat_with_tensor`, `make_tensor_field` et `tensor_to_array` de `genesis.utils.misc` suivent les conventions de tous les capteurs intégrés.
+
+## Voir aussi {/* #see-also */}
+
+- [Pipeline des capteurs](./sensor-pipeline.mdx) : les étapes, les tampons et les anneaux auxquels se branchent ces hooks.
+- [Capteurs](../index.mdx) : utiliser les capteurs intégrés.

@@ -1,0 +1,114 @@
+---
+sidebar_position: 1
+source_hash: c2969cd3603f
+---
+
+# Randomisation de domaine
+
+Une politique entraînée sur une simulation fixe en apprend les particularités. Elle échoue ensuite sur un robot réel dont le frottement, les masses des segments et les gains des moteurs diffèrent du modèle et dérivent avec le temps. La **randomisation de domaine** (domain randomization) tire des paramètres physiques et des paramètres de tâche différents pour chaque environnement parallèle, si bien que la politique s'entraîne sur une distribution de dynamiques et apprend un comportement qui tient sur toute cette distribution. Dans Genesis World, une valeur par environnement est un tenseur dont la première dimension est `n_envs`, passé à un setter par lot.
+
+La randomisation est de deux sortes, qui diffèrent par le moment où vous l'appliquez :
+
+- **La randomisation physique** décrit le robot et ses contacts : frottement, masse, centre de masse et gains PD. Appliquez-la une fois après `scene.build()`, pour que chaque environnement simule un corps légèrement différent pendant toute l'exécution. La réécrire à chaque pas coûte du temps et peut déstabiliser le solveur.
+- **La randomisation de la tâche** décrit l'épisode : commandes de vitesse, poses d'apparition et états initiaux. Tirez-la à nouveau dans la réinitialisation de votre environnement, pour les environnements qui viennent de se terminer.
+
+## Randomiser la physique par environnement {/* #randomizing-physics-per-environment */}
+
+Une entité (entity) rigide dispose d'un setter par lot pour chaque propriété qui compte le plus pour le transfert vers un robot réel, et chacun prend un tenseur dont la première dimension est `n_envs`. Cet extrait provient de [`examples/rigid/domain_randomization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/domain_randomization.py), qui randomise un quadrupède Go2 sur huit environnements. Il multiplie le frottement de chaque segment par un facteur dans [0,5, 1,5) et sa masse par un facteur dans [0,75, 1,25), et décale son centre de masse d'au plus 5 cm le long de chaque axe :
+
+```python title="examples/rigid/domain_randomization.py"
+scene = gs.Scene(
+    # ...
+    rigid_options=gs.options.RigidOptions(
+        # Giving each environment its own masses and centers of mass is what this exists for: without it the
+        # link info is shared, and a per-environment value has nowhere to live.
+        batch_links_info=True,
+        # ...
+    ),
+    # ...
+)
+# ... add the plane and the Go2 ...
+n_envs = 8
+scene.build(n_envs=n_envs)
+
+robot.set_friction_ratio(
+    friction_ratio=0.5 + torch.rand(scene.n_envs, robot.n_links),
+    links_idx_local=np.arange(0, robot.n_links),
+)
+# ...
+robot.set_links_mass(
+    robot.get_links_mass() * (0.75 + 0.5 * torch.rand(scene.n_envs, robot.n_links, device=gs.device))
+)
+# ...
+robot.set_links_COM(
+    com=robot.get_links_COM() + (-0.05 + 0.1 * torch.rand(scene.n_envs, robot.n_links, 3, device=gs.device))
+)
+```
+
+[`set_friction_ratio`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_friction_ratio) multiplie le coefficient de frottement de chaque segment, si bien qu'un ratio de 1,0 conserve le frottement du modèle. [`set_links_mass`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_mass) et [`set_links_COM`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_COM) prennent les valeurs elles-mêmes, en kilogrammes et en mètres dans le repère du segment. C'est pourquoi l'exemple relit les valeurs du modèle et écrit des valeurs mises à l'échelle ou décalées. `set_links_mass` laisse l'inertie telle que le modèle la définit, et `set_links_inertia` la fixe.
+
+Les ratios de frottement font partie de l'état par environnement, si bien que `set_friction_ratio` fonctionne dans toute scène. Une masse, un centre de masse ou une inertie appartient au modèle, que Genesis World stocke une seule fois pour tout le lot, sauf si la scène fixe `batch_links_info=True`. Il en va de même pour les propriétés des degrés de liberté (degrees of freedom, dofs) ci-dessous et `batch_dofs_info=True`. Chaque option stocke une copie des données du modèle par environnement. Ces copies coûtent de la mémoire et de la bande passante en lecture, et elles ralentissent les kernels limités par la mémoire : n'activez donc que les options que vous randomisez.
+
+## Randomiser les gains des actionneurs {/* #randomizing-actuator-gains */}
+
+Des gains PD randomisés modélisent des moteurs réels, dont le réglage est imparfait et diffère d'un moteur à l'autre. Les setters de gains prennent une valeur par degré de liberté, et une première dimension `n_envs` donne à chaque environnement son propre contrôleur :
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        batch_dofs_info=True,  # one set of gains per environment
+    ),
+)
+# ... add the robot and build ...
+
+# Shape (n_envs, len(motors_dof_idx)) each.
+robot.set_dofs_kp(4000 + 1000 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_kv(400 + 100 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_armature(0.01 + 0.02 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+```
+
+`set_dofs_kp` et `set_dofs_kv` fixent les gains en position et en vitesse du contrôleur PD, et `set_dofs_armature` l'inertie du rotor, qui stabilise les articulations raides. Le second argument, `dofs_idx_local`, liste les degrés de liberté à mettre à jour, ici ceux qui sont actionnés, trouvés à partir des noms des articulations.
+
+## Randomiser les commandes et les états par épisode {/* #randomizing-commands-and-states-per-episode */}
+
+La randomisation de la tâche change à chaque épisode : tirez-la donc à nouveau dans la réinitialisation. L'[exemple de locomotion](./examples/locomotion.mdx) tire une nouvelle commande de vitesse chaque fois qu'un environnement se réinitialise ou qu'un intervalle de rééchantillonnage s'écoule. Cet extrait de [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) tire des valeurs uniformes sur un lot, puis n'écrit que les commandes des environnements sélectionnés :
+
+```python title="examples/locomotion/go2_env.py"
+def gs_rand(lower, upper, batch_shape):
+    assert lower.shape == upper.shape
+    return (upper - lower) * torch.rand(size=(*batch_shape, *lower.shape), dtype=gs.tc_float, device=gs.device) + lower
+
+
+def _resample_commands(self, envs_idx):
+    commands = gs_rand(*self.commands_limits, (self.num_envs,))
+    if envs_idx is None:
+        self.commands.copy_(commands)
+    else:
+        torch.where(envs_idx[:, None], commands, self.commands, out=self.commands)
+```
+
+Les poses d'apparition et les états initiaux fonctionnent de la même manière : construisez le tenseur randomisé, puis écrivez-le avec l'argument `envs_idx` du setter, pour que les environnements encore en cours d'épisode conservent leur état. Par exemple, `entity.set_pos(random_pos, envs_idx=envs_idx)` randomise la position de départ d'un objet.
+
+## Référence des setters {/* #setter-reference */}
+
+| Méthode | Forme | Randomise | Requiert |
+|---|---|---|---|
+| `set_friction_ratio` | `(n_envs, n_links)` | frottement de chaque segment, sous forme de multiplicateur | |
+| `set_links_mass` | `(n_envs, n_links)` | masse de chaque segment, kg | `batch_links_info=True` |
+| `set_links_COM` | `(n_envs, n_links, 3)` | centre de masse de chaque segment, m, repère du segment | `batch_links_info=True` |
+| `set_links_inertia` | `(n_envs, n_links, 3, 3)` | inertie de chaque segment, repère inertiel | `batch_links_info=True` |
+| `set_dofs_kp` | `(n_envs, n_dofs)` | gain PD en position | `batch_dofs_info=True` |
+| `set_dofs_kv` | `(n_envs, n_dofs)` | gain PD en vitesse | `batch_dofs_info=True` |
+| `set_dofs_armature` | `(n_envs, n_dofs)` | inertie du rotor | `batch_dofs_info=True` |
+
+`n_dofs` est le nombre de degrés de liberté dans `dofs_idx_local`. Chaque setter prend `envs_idx` pour mettre à jour un sous-ensemble des environnements.
+
+## Recommandations {/* #guidelines */}
+
+- **Dimensionnez les tenseurs à partir de la scène.** Utilisez `scene.n_envs` et les `n_links` ou `n_dofs` de l'entité, pour que les formes suivent la scène quand le nombre d'environnements change.
+- **Randomisez ce que vous ne pouvez pas mesurer.** Centrez chaque plage sur votre meilleure estimation et élargissez-la pour couvrir votre incertitude. Élargir la plage d'un paramètre que vous connaissez bien ne fait que rendre la tâche plus difficile à apprendre.
+
+## Voir aussi {/* #see-also */}
+
+- [Entraîner une politique de locomotion par RL](./examples/locomotion.mdx) : un pipeline complet qui tire à nouveau ses commandes à chaque épisode.
+- [Écrire un environnement RL efficace](../performance/efficient-environments.mdx) : garder l'environnement randomisé exempt de synchronisations.

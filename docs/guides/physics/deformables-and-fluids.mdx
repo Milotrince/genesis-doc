@@ -1,0 +1,156 @@
+---
+sidebar_position: 6
+---
+
+# Deformables and fluids
+
+One scene can hold water, sand, cloth, and soft tissue next to a rigid robot. The material you give an entity selects the **solver** that simulates it: the set of algorithms that advances one family of materials. Genesis World ships four solvers for materials that deform or flow: MPM, FEM, PBD, and SPH.
+
+## Choosing a solver
+
+Start from what the material does:
+
+<Diagram id="liquid-cloth-solver" />
+
+For a solid:
+
+<Diagram id="solid-solver" />
+
+The table states the same choice by solver, with the materials each one takes:
+
+| Solver | Represents an entity as | Materials (`gs.materials.<Solver>.*`) | Choose it for | Gradients |
+|---|---|---|---|---|
+| **MPM** (Material Point Method) | Particles that carry the state, and a background grid that resolves the forces | `Elastic`, `ElastoPlastic`, `Sand`, `Snow`, `Liquid`, `Muscle` | Several continuum materials in one solver, and materials that yield or flow and then hold their new shape | Yes, without CPIC |
+| **FEM** (Finite Element Method) | A tetrahedral mesh | `Elastic`, `Muscle`, `Cloth` (IPC coupler only) | Accurate elasticity, volumetric muscles, and soft objects that a rigid gripper grasps | Yes |
+| **PBD** (Position-Based Dynamics) | Particles linked by constraints | `Cloth`, `Elastic`, `Liquid`, `Particle` | Fast cloth and deformables that keep their topology, and particle liquids | No |
+| **SPH** (Smoothed-Particle Hydrodynamics) | Particles alone | `Liquid` | Free-surface liquids set by rest density, viscosity, and surface tension | No |
+
+Every solver also couples with the rigid solver, so a robot can push, grasp, or stir what it simulates. [Coupling](./coupling/index.mdx) lists which coupler joins which pair of solvers, and [Soft solvers](../../concepts/physics/soft-solvers/index.mdx) describes the constitutive model behind each material.
+
+## Setup common to every solver
+
+Three things change from a rigid-only scene.
+
+**Substeps.** Deformable and fluid solvers are numerically stiff, so Genesis World divides each `scene.step()` into several substeps, each of `dt / substeps` seconds. Set both on [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions). A rigid-only scene usually leaves [`substeps`](api:genesis.options.solvers.SimOptions.substeps) unset.
+
+```python
+sim_options=gs.options.SimOptions(
+    dt=4e-3,  # seconds per scene step
+    substeps=10,  # 4e-4 s per substep
+)
+```
+
+**Solver options.** Each solver reads its own options object: [`MPMOptions`](api:genesis.options.solvers.MPMOptions), [`FEMOptions`](api:genesis.options.solvers.FEMOptions), [`PBDOptions`](api:genesis.options.solvers.PBDOptions), and [`SPHOptions`](api:genesis.options.solvers.SPHOptions). The particle solvers simulate inside a box between `lower_bound` and `upper_bound`, in meters. A particle that reaches the edge of the box stops there. The MPM grid covers that box, so its size sets the cost of every substep: set the [`lower_bound`](api:genesis.options.solvers.MPMOptions.lower_bound) and [`upper_bound`](api:genesis.options.solvers.MPMOptions.upper_bound) of `MPMOptions` as tight as the motion allows.
+
+```python
+mpm_options=gs.options.MPMOptions(
+    lower_bound=(-0.5, -1.0, 0.0),  # meters
+    upper_bound=(0.5, 1.0, 1.0),
+)
+```
+
+**Material and surface.** The material selects the solver, and the `surface` sets the appearance. A solid draws its original mesh, deformed to follow the simulated state, and a liquid or a granular material draws a surface reconstructed from its particles. To draw the particles themselves, build the entity from an entity spec with `vis=gs.options.EntityVisOptions(debug=True)`, or switch the whole scene to the [debug view](../viewer/visualization.mdx#debug-view).
+
+```python
+obj = scene.add_entity(
+    material=gs.materials.MPM.Elastic(),
+    morph=gs.morphs.Box(pos=(0.0, -0.5, 0.25), size=(0.2, 0.2, 0.2)),
+    surface=gs.surfaces.Default(color=(1.0, 0.4, 0.4)),
+)
+```
+
+Each particle solver fills the morph with particles when the entity is added. The `sampler` of the material decides how: `"pbs"` relaxes them to a uniform density, and the first sampling of each shape takes longer, while later builds reuse the cache; `"regular"` places them on a grid; and `"random"` draws them uniformly. The reference of each material class gives its default `sampler`, as for [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid.sampler).
+
+## MPM: solids that yield, granular media, and mixed materials
+
+<Video src="/media/videos/mpm.mp4" label="An elastic cube, a liquid cube, and an elastoplastic sphere simulated by MPM fall onto the ground" />
+
+The Material Point Method carries mass on particles and resolves forces on a background grid, so one solver spans elastic solids, plastics, sand, snow, and liquids, and they interact with each other within it. Use it when a scene mixes several of these, or when a material flows and then holds its deformed shape. The three entities of [`examples/tutorials/mpm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/mpm.py) each take one MPM material:
+
+```python title="examples/tutorials/mpm.py"
+obj_elastic = scene.add_entity(
+    material=gs.materials.MPM.Elastic(),
+    # ...
+)
+
+obj_sand = scene.add_entity(
+    spec=gs.entities.MPM(
+        # ...
+        material=gs.materials.MPM.Liquid(),
+        # ...
+    ),
+)
+
+obj_plastic = scene.add_entity(
+    spec=gs.entities.MPM(
+        # ...
+        material=gs.materials.MPM.ElastoPlastic(),
+        # ...
+    ),
+)
+```
+
+## FEM: accurate elasticity and muscles
+
+The Finite Element Method meshes an entity into tetrahedra and solves the elasticity equations on them. Use it when the stress inside a stiff body matters: soft pads, volumetric muscles, and deformable objects in a grasp. [`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic) takes the Young's modulus `E` in Pa and the Poisson ratio `nu`.
+
+To hold some vertices of an FEM entity in place, such as a pad clamped by one face, build the entity from an entity spec, [`gs.entities.FEM`](api:genesis.options.entities.FEM), and select those vertices on it. [`gs.indices.Vertex.in_box`](api:genesis.options.indices.Vertex.in_box) and [`gs.indices.Vertex.closest_to`](api:genesis.options.indices.Vertex.closest_to) take positions in the frame of the morph, relative to its `pos`:
+
+```python
+pad_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.2, 0.2, 0.2)),
+    material=gs.materials.FEM.Elastic(E=1.0e5, nu=0.45),
+)
+# The box spans -0.1 to 0.1 m in the frame of its morph, so this selects its top face
+pad_spec.select(gs.indices.Vertex.in_box((-0.1, -0.1, 0.099), (0.1, 0.1, 0.1))).set_is_fixed(True)
+pad = scene.add_entity(spec=pad_spec)
+```
+
+[`examples/deformable/fem_hard_and_soft_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/fem_hard_and_soft_constraint.py) fixes vertices both ways. [`examples/coupling/fem_cube_linked_with_arm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/fem_cube_linked_with_arm.py) attaches an FEM cube to a rigid arm, and the [SAP coupler](./coupling/sap-coupler.mdx) resolves rigid-FEM contact for grasping.
+
+## PBD: cloth and topology-preserving deformables
+
+<Video src="/media/videos/pbd_cloth.mp4" label="Two PBD cloth sheets, one pinned at its four corners and one at a single corner, drape under gravity" />
+
+Position-Based Dynamics links particles by constraints and solves for their positions directly, which keeps cloth and other deformables that preserve their topology fast and stable. [`gs.materials.PBD.Cloth`](api:genesis.engine.materials.PBD.cloth.Cloth) turns a surface mesh into a sheet, with a density in kg/m² rather than kg/m³. After the build, `find_closest_particle` returns the particle nearest a world position, in meters, and `fix_particles` pins it. [`examples/tutorials/pbd_cloth.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/pbd_cloth.py) pins the four corners of one sheet:
+
+```python title="examples/tutorials/pbd_cloth.py"
+scene.build()
+
+cloth_1.fix_particles(cloth_1.find_closest_particle((-1, -1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((1, 1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((-1, 1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((1, -1, 1.0)))
+```
+
+:::note
+
+Deforming the mesh of a flat sheet to follow its particles can produce degenerate weights, which distorts the rendering, more so with a non-zero `euler`. Draw such a sheet as its particles, with `vis=gs.options.EntityVisOptions(debug=True)` on its entity spec, as the example does for its second sheet.
+
+:::
+
+## SPH: free-surface liquids
+
+<Video src="/media/videos/sph_liquid.mp4" label="A block of SPH liquid collapses and splashes across the ground" />
+
+Smoothed-Particle Hydrodynamics simulates a liquid with particles alone and sets its behavior from physical parameters: the rest density `rho` in kg/m³, the viscosity `mu`, and the [`surface_tension`](api:genesis.engine.materials.SPH.liquid.Liquid.surface_tension) in N/m. Use it when the free surface of the liquid, its splashes and droplets, is what you need. Giving a box an SPH liquid material turns it into water:
+
+```python title="examples/tutorials/sph_liquid.py"
+liquid = scene.add_entity(
+    # viscous liquid
+    material=gs.materials.SPH.Liquid(),
+    morph=gs.morphs.Box(
+        pos=(0.0, 0.0, 0.65),
+        size=(0.4, 0.4, 0.4),
+    ),
+)
+```
+
+`liquid.get_particles_pos()` returns the particle positions, a tensor of shape `([n_envs,] n_particles, 3)` in meters. The full script is [`examples/tutorials/sph_liquid.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/sph_liquid.py).
+
+## See also
+
+- [Muscle actuation](./muscle-actuation.mdx): actuating MPM and FEM entities with muscle fibers.
+- [Hybrid entities](./hybrid-entities.mdx): a soft MPM skin driven by a rigid skeleton.
+- [Particle emitters](./emitters.mdx): streaming MPM, SPH, or PBD particles into a running scene.
+- [Coupling](./coupling/index.mdx): how the solvers exchange forces where their entities touch. [`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling) and [`examples/ipc`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc) hold runnable pairings.

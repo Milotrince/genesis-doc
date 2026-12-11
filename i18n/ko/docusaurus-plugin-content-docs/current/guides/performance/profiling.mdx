@@ -1,0 +1,139 @@
+---
+sidebar_position: 2
+source_hash: bd81550f6ddd
+---
+
+# 시뮬레이션 성능 프로파일링
+
+내장된 FPS 카운터와 스텝 분석부터 시작합니다. 스텝의 어느 부분을 살펴볼지 알게 되면 프로파일러를 사용합니다.
+
+## 일회용 캐시로 벤치마크하기 {/* #benchmarking-against-a-disposable-cache */}
+
+Genesis World는 컴파일된 커널을 캐시하므로, 벤치마크의 첫 실행은 컴파일을 측정하고 이후 실행은 측정하지 않습니다. 캐시를 지우지 않고 처음부터의 빌드를 측정하려면 캐시를 일회용 디렉터리로 지정합니다.
+
+```bash
+XDG_CACHE_HOME="$(mktemp -d)" GS_CACHE_FILE_PATH="$XDG_CACHE_HOME/genesis" QD_OFFLINE_CACHE_FILE_PATH="$XDG_CACHE_HOME/quadrants" CUDA_CACHE_PATH="$XDG_CACHE_HOME/cuda" python your_script.py
+```
+
+| 변수 | 설정하는 것 |
+|---|---|
+| `GS_CACHE_FILE_PATH` | Genesis World의 캐시 디렉터리 |
+| `QD_OFFLINE_CACHE_FILE_PATH` | Quadrants 컴파일러의 캐시 디렉터리 |
+| `CUDA_CACHE_PATH` | CUDA 드라이버의 캐시 디렉터리 |
+| `XDG_CACHE_HOME` | 기본 캐시 디렉터리, Linux 전용 |
+
+## FPS 카운터 읽기 {/* #reading-the-fps-counter */}
+
+시뮬레이션이 실행되는 동안 Genesis World는 달성한 속도를 로그로 남깁니다.
+
+```text
+Running at 43,000,000.00 FPS (1,433.33 FPS per env, 30000 envs).
+```
+
+첫 번째 숫자는 모든 환경에 걸쳐 합산한 초당 스텝 수로, 벤치마크와 비교할 수치입니다. 두 번째 숫자는 환경당 속도입니다. 이 속도는 루프 전체를 세므로, 두 `scene.step()` 호출 사이의 사용자 코드도 포함합니다.
+
+[`ProfilingOptions`](api:genesis.options.profiling.ProfilingOptions)는 카운터를 구성합니다. `show_FPS=False`는 카운터를 끄고, `FPS_tracker_alpha`가 클수록 값이 안정적으로 읽히지만 느리게 반응합니다.
+
+## 스텝 분석 읽기 {/* #reading-the-step-breakdown */}
+
+[`scene.timings`](api:genesis.engine.scene.Scene.timings)는 최근 스텝의 각 단계를 초 단위의 실제 경과 시간에 대응시킵니다.
+
+| 단계 | 포함하는 것 |
+|---|---|
+| `physics` | 상태를 진행시키는 솔버 |
+| `sensors` | 센서 갱신, 센서 클래스마다 `sensors/<class name>` |
+| `rendering` | 뷰어 새로 고침 |
+| `recorders` | 상태를 읽는 레코더 |
+| `video` | 프레임을 녹화하는 카메라 |
+| `step` | `scene.step()` 호출 전체 |
+| `period` | 이전 스텝의 시작부터 이번 스텝의 시작까지의 시간 |
+
+스텝이 건너뛴 단계는 빠져 있고, 첫 스텝에는 `period`가 없습니다. 측정값은 [`RunningMean`](api:genesis.utils.tools.RunningMean)으로 여러 스텝에 걸쳐 평활화합니다.
+
+```python
+from genesis.utils.tools import RunningMean
+
+step_period = RunningMean(window=100)  # mean of the latest 100 steps
+for _ in range(1000):
+    scene.step()
+    step_period.update(scene.timings["period"])
+steps_per_second = 1.0 / step_period.value
+```
+
+:::warning
+
+GPU는 커널을 비동기로 실행하므로, GPU 백엔드에서 각 단계는 커널을 실행 요청하는 데 든 시간만 측정합니다. GPU 백엔드에서는 `period`를 읽고, 다른 단계는 CPU 백엔드에서 읽습니다.
+
+:::
+
+[궤적 기록](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files)은 모든 스텝의 이 시간을 저장하므로, 긴 실행을 끝난 뒤에 분석할 수 있습니다.
+
+```python
+traj = gs.Scene.load_trajectory("run.gstraj")
+step_periods = np.array([traj.timings(i)["period"] for i in range(len(traj))])
+steps_per_second = 1.0 / np.nanmean(step_periods)
+```
+
+## 처리량 측정 {/* #measuring-throughput */}
+
+[`examples/speed_benchmark/franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/speed_benchmark/franka.py)는 자신의 하드웨어에서 벤치마크할 때 쓰는 템플릿입니다. 세 가지 설정이 이 스크립트를 처리량 벤치마크로 만듭니다.
+
+- <strong>`gs.init(performance_mode=True)`</strong>는 씬의 고정된 형상에 맞춰 커널을 컴파일합니다. 스텝은 빨라지지만 씬이 바뀔 때마다 다시 컴파일합니다.
+- <strong>`show_viewer=False`</strong>는 헤드리스로 실행합니다. 창은 루프를 디스플레이 속도로 제한하기 때문입니다.
+- <strong>큰 `n_envs`</strong>는 GPU를 계속 바쁘게 합니다. 처리량은 GPU 메모리가 부족해질 때까지 배치와 함께 늘어납니다.
+
+## PyTorch 프로파일러로 GPU 커널 시간 측정하기 {/* #timing-gpu-kernels-with-the-pytorch-profiler */}
+
+PyTorch 프로파일러는 모든 GPU 커널과 그 사이의 간격을 기록합니다. 스케줄은 커널을 컴파일하는 처음 스텝을 건너뛰고 그 뒤의 스텝을 기록합니다.
+
+```python
+from torch.profiler import ProfilerActivity, profile, schedule
+
+with profile(
+    activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
+    schedule=schedule(wait=80, warmup=3, active=1, repeat=1),
+    with_stack=True,
+) as profiler:
+    for _ in range(100):
+        scene.step()
+        profiler.step()
+profiler.export_chrome_trace("trace.json")
+```
+
+`trace.json`을 [Perfetto](https://ui.perfetto.dev/)에서 엽니다. GPU 커널 사이의 흰 간격은 GPU가 CPU를 기다린다는 뜻입니다. 간격이 대부분을 차지하면 이 멈춤을 없애기 전까지는 환경을 늘려도 도움이 되지 않습니다. [효율적인 RL 환경 작성](./efficient-environments.mdx)을 참고합니다.
+
+어떤 Python 호출이 커널을 실행했는지 보려면 각 스텝 전에 `qd.sync()`를 호출합니다. 이 호출은 CPU 타임라인과 GPU 타임라인을 맞춥니다. 처리량이 절반으로 줄 수 있으므로, 속도를 측정하기 전에 이 호출을 제거합니다.
+
+## CPU 백엔드에서 커널 시간 측정하기 {/* #timing-kernels-on-the-cpu-backend */}
+
+CPU 백엔드에서는 Quadrants의 커널 프로파일러를 사용합니다. `QD_KERNEL_PROFILER=1`로 켠 다음, 처음 스텝 뒤에 기록을 지우고 마지막에 출력합니다.
+
+```python
+import quadrants as qd
+
+for i in range(100):
+    if i == 80:
+        qd.profiler.clear_kernel_profiler_info()
+    scene.step()
+qd.profiler.print_kernel_profiler_info()
+```
+
+프로파일러는 모든 커널을 느리게 하므로, 스텝 속도는 별도의 실행에서 측정합니다.
+
+## 커널 안의 코드 시간 측정하기 {/* #timing-code-inside-a-kernel */}
+
+프로파일러는 커널 전체의 시간을 측정합니다. 커널 하나 안의 단계별 시간을 측정하려면, 각 블록 앞뒤에서 `qd.clock_counter()`로 사이클 카운터를 읽습니다. 강체 구속 솔버에는 결과를 담는 버퍼 `constraint_state.timers`가 있으며, 이 버퍼는 타이머마다 한 행, 환경마다 한 열을 가집니다.
+
+```python
+for i_b in range(_B):
+    start = qd.clock_counter()
+    # ... the existing body of the loop ...
+    constraint_state.timers[0, i_b] = qd.clock_counter() - start
+```
+
+스텝 뒤에 `qd_to_torch(scene.rigid_solver.constraint_solver.constraint_state.timers)`로 버퍼를 읽습니다. 카운터는 GPU 사이클을 반환하며, 그 클럭 속도는 GPU가 부스트되고 스로틀링되면서 바뀝니다. 따라서 측정값을 지속 시간으로 읽지 말고 서로 비교합니다. Metal에서는 카운터가 0을 읽습니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [효율적인 RL 환경 작성](./efficient-environments.mdx): 트레이스가 보여 주는 멈춤을 없애는 방법입니다.
+- [다중 GPU 시뮬레이션과 학습](./multi-gpu.mdx): GPU 하나를 넘어 확장하는 방법입니다.

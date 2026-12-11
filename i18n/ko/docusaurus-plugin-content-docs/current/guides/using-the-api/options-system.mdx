@@ -1,0 +1,93 @@
+---
+sidebar_position: 2
+source_hash: deafbe48231b
+---
+
+# 옵션 시스템
+
+씬은 **옵션 객체**로 구성합니다. 옵션 객체는 `gs.options.*` 아래에 있는 작고 타입이 지정된 매개변수 묶음이며, 구성 요소마다 하나씩 있습니다. `gs.Scene`에 수십 개의 키워드 인수를 두는 대신 구성 요소마다 객체 하나를 두기로 한 것은, 각 묶음이 자체 기본값과 자체 검증을 가지도록 하기 위해서입니다.
+
+## 옵션으로 씬 구성하기 {/* #compose-a-scene-from-options */}
+
+필요한 옵션 객체를 만들어 `gs.Scene`에 전달합니다. 생략한 객체는 모두 기본값을 사용합니다.
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -9.81)),
+    rigid_options=gs.options.RigidOptions(enable_collision=True),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+씬은 옵션을 [`SceneOptions`](api:gs.options.SceneOptions) 객체 하나인 `scene.options`로 모으며, 인수마다 필드가 하나씩 있습니다(`sim`, `rigid`, `viewer` 등). 다른 씬과 같은 구성으로 씬을 만들려면 이를 `gs.Scene(options=...)`로 전달합니다. `options`는 개별 인수를 대신하며, 둘 다 전달하면 오류가 발생합니다.
+
+| 옵션 클래스 | `gs.Scene` 인수 | 구성 대상 |
+|---|---|---|
+| [`gs.options.SimOptions`](api:gs.options.SimOptions) | `sim_options` | 스텝: 타임스텝, 서브스텝, 중력, 미분 가능 모드. |
+| [`gs.options.RigidOptions`](api:gs.options.RigidOptions) | `rigid_options` | 강체 솔버: 충돌, 접촉, 구속 조건, 적분기. |
+| [`gs.options.MPMOptions`](api:gs.options.MPMOptions) | `mpm_options` | 물질점법(material point method, MPM) 솔버. |
+| [`gs.options.SPHOptions`](api:gs.options.SPHOptions) | `sph_options` | 평활 입자 유체역학(smoothed particle hydrodynamics, SPH) 솔버. |
+| [`gs.options.FEMOptions`](api:gs.options.FEMOptions) | `fem_options` | 유한 요소법(finite element method, FEM) 솔버. |
+| [`gs.options.PBDOptions`](api:gs.options.PBDOptions) | `pbd_options` | 위치 기반 동역학(position-based dynamics, PBD) 솔버. |
+| [`gs.options.KinematicOptions`](api:gs.options.KinematicOptions) | `kinematic_options` | 그려지기만 하고 시뮬레이션되지 않는 기구학 엔티티(entity). |
+| [`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions), [`SAPCouplerOptions`](api:gs.options.SAPCouplerOptions), [`IPCCouplerOptions`](api:gs.options.IPCCouplerOptions) | `coupler_options` | 커플러와, 커플러가 결합하는 솔버 쌍. |
+| [`gs.options.VisOptions`](api:gs.options.VisOptions) | `vis_options` | 뷰어와 카메라 모두에 그려지는 대상. |
+| [`gs.options.ViewerOptions`](api:gs.options.ViewerOptions) | `viewer_options` | 대화형 뷰어: 카메라 자세, 해상도, 갱신 속도. |
+| [`gs.options.ProfilingOptions`](api:gs.options.ProfilingOptions) | `profiling_options` | 시간 측정과 FPS 로그. |
+| [`gs.renderers.Rasterizer`](api:gs.renderers.Rasterizer), `RayTracer`, `BatchRenderer` | `renderer` | 카메라의 렌더러. |
+
+솔버의 옵션은 솔버가 활성화된 경우에만 적용되며, 솔버는 그 솔버가 시뮬레이션하는 재질의 엔티티를 추가할 때 활성화됩니다. [API 레퍼런스](../../api/index.mdx)는 각 클래스를 그것이 구성하는 구성 요소 옆에 문서화합니다.
+
+## 검증 {/* #validation */}
+
+모든 클래스는 [Pydantic](https://docs.pydantic.dev/) 모델인 [`Options`](api:genesis.options.options.Options)에서 파생되므로, Genesis World는 객체를 만들 때 모든 필드를 검사합니다.
+
+- **타입과 범위.** 타입이 잘못되었거나 범위를 벗어난 값은 첫 번째 `scene.step()` 깊숙한 곳이 아니라 생성 시점에 필드 이름과 함께 오류를 발생시킵니다.
+- **알 수 없는 필드.** `gravty=(0, 0, -9.81)`처럼 철자가 틀린 인수는 `Unrecognized attribute 'gravty'`를 발생시킵니다.
+
+## 전역 설정과 솔버별 설정 {/* #global-and-per-solver-settings */}
+
+`dt`와 `gravity`는 `SimOptions`에 있으며, 시간에 따라 적분하는 모든 솔버도 [`RigidOptions.dt`](api:gs.options.RigidOptions.dt)처럼 자체 옵션에 이들을 가지고 있고, 기본값은 `None`입니다. `None`으로 둔 솔버는 `SimOptions`의 값을 사용하고, 솔버에 설정한 값은 그 솔버에 대해서만 이를 덮어씁니다. `RigidOptions.constraint_solver`처럼 한 솔버만 이해하는 설정은 그 솔버의 옵션에만 있습니다.
+
+**타임스텝.** `SimOptions.dt`는 `scene.step()` 한 번이 진행하는 시간이며, 단위는 초입니다. 솔버의 `dt`는 그 솔버가 적분하는 간격이므로 스텝을 정수 번으로 나누어떨어지게 해야 하며, 그 몫이 서브스텝 수입니다. 활성화된 모든 솔버는 함께 진행하므로, 한 솔버가 요구하는 서브스텝 수가 모든 솔버에 적용됩니다.
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01),  # one step advances 0.01 s
+    rigid_options=gs.options.RigidOptions(dt=0.005),  # 2 substeps per step, for every solver
+)
+```
+
+`SimOptions.substeps`는 같은 수를 직접 요구합니다. 솔버의 `dt`가 스텝을 나누어떨어지게 하지 않거나, 두 솔버가 서로 다른 간격을 요구하거나, `substeps`와 솔버의 `dt`가 일치하지 않으면, Genesis World는 빌드 시 오류를 발생시킵니다.
+
+**중력.** 각 솔버는 자체 중력을 가지므로, 한 솔버는 중력이 작용하는 다른 솔버 옆에서 무중력 물체를 시뮬레이션할 수 있습니다. 중력은 솔버에서 읽고(예: `scene.rigid_solver.get_gravity(envs_idx)`), 런타임에 `set_gravity`로 바꿉니다. IPC 커플러는 결합하는 모든 물체에 `SimOptions`의 중력을 적용하므로, IPC를 사용할 때 다른 중력을 설정한 결합 솔버는 빌드 시 오류를 발생시킵니다.
+
+## 엔티티별 옵션 {/* #per-entity-options */}
+
+`scene.add_entity`는 옵션 객체 세 개를 더 받으며, 이들은 씬이 아니라 엔티티 하나를 기술합니다.
+
+```python
+franka = scene.add_entity(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+    material=gs.materials.Rigid(),
+    surface=gs.surfaces.Default(),
+)
+```
+
+- **Morph:** 형상과 초기 자세입니다. [에셋 불러오기](../assets/loading-assets.mdx)와 [morph 레퍼런스](../../api/engine/entity/morph/index.mdx)에서 자세히 다룹니다.
+- **재질:** 물리 모델이며, 솔버도 선택합니다. 지정하지 않으면 엔티티는 강체입니다. [강체](../physics/rigid-bodies.mdx)와 [변형체와 유체](../physics/deformables-and-fluids.mdx)에서 자세히 다룹니다.
+- **표면:** 엔티티의 외관입니다. [표면과 텍스처](../rendering/surfaces-and-textures.mdx)에서 자세히 다룹니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [시뮬레이션 매개변수 조정](../physics/tuning.mdx): `dt`, `substeps`, 솔버 설정 선택입니다.
+- [API 레퍼런스](../../api/index.mdx): 모든 옵션 클래스와 그것이 구성하는 구성 요소입니다.

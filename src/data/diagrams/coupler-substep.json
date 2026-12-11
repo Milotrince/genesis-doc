@@ -1,0 +1,116 @@
+{
+  "width": 630,
+  "height": 246,
+  "alt": {
+    "en": "Each substep repeats four calls: coupler.preprocess(), then substep_pre_coupling() on each solver, which advances its entities on its own, then coupler.couple(), which corrects velocities where entities of two solvers touch, then substep_post_coupling() on each solver, which finishes the substep from the corrected state.",
+    "ja": "各 substep は 4 つの呼び出しを繰り返します: coupler.preprocess()、各ソルバーの substep_pre_coupling() (自分の entity を単独で進める)、coupler.couple() (2 つのソルバーの entity が接触する箇所の速度を補正する)、各ソルバーの substep_post_coupling() (補正後の状態から substep を完了する)。",
+    "ko": "각 substep은 네 호출을 반복합니다. coupler.preprocess(), 각 솔버가 자기 entity를 독립적으로 진행하는 substep_pre_coupling(), 두 솔버의 entity가 닿는 곳의 속도를 보정하는 coupler.couple(), 그리고 각 솔버가 보정된 상태에서 substep을 마치는 substep_post_coupling()입니다.",
+    "fr": "Chaque substep répète quatre appels : coupler.preprocess(), puis substep_pre_coupling() sur chaque solveur, qui avance ses entities seul, puis coupler.couple(), qui corrige les vitesses là où des entities de deux solveurs se touchent, puis substep_post_coupling() sur chaque solveur, qui termine le substep à partir de l'état corrigé.",
+    "zh-Hans": "每个 substep 重复四个调用：coupler.preprocess()，然后每个求解器的 substep_pre_coupling()（独立推进自己的 entity），然后 coupler.couple()（在两个求解器的 entity 相接触处修正速度），然后每个求解器的 substep_post_coupling()（从修正后的状态完成该 substep）。"
+  },
+  "nodes": [
+    {
+      "id": "pre",
+      "x": 150,
+      "y": 51,
+      "w": 260,
+      "label": {
+        "en": "Coupler",
+        "ja": "Coupler",
+        "ko": "Coupler",
+        "fr": "Coupler",
+        "zh-Hans": "Coupler"
+      },
+      "code": "coupler.preprocess()"
+    },
+    {
+      "id": "solve-pre",
+      "x": 480,
+      "y": 51,
+      "w": 260,
+      "label": {
+        "en": "Each solver",
+        "ja": "各ソルバー",
+        "ko": "각 솔버",
+        "fr": "Chaque solveur",
+        "zh-Hans": "每个求解器"
+      },
+      "detail": {
+        "en": "advances its entities on its own",
+        "ja": "自分の entity を単独で進める",
+        "ko": "자기 entity를 독립적으로 진행",
+        "fr": "avance ses entities seul",
+        "zh-Hans": "独立推进自己的 entity"
+      },
+      "code": "substep_pre_coupling()"
+    },
+    {
+      "id": "couple",
+      "x": 480,
+      "y": 187,
+      "w": 260,
+      "tone": "accent",
+      "label": {
+        "en": "Coupler",
+        "ja": "Coupler",
+        "ko": "Coupler",
+        "fr": "Coupler",
+        "zh-Hans": "Coupler"
+      },
+      "detail": {
+        "en": "corrects velocities where\nentities of two solvers touch",
+        "ja": "2 つのソルバーの entity が\n接触する箇所の速度を補正",
+        "ko": "두 솔버의 entity가 닿는\n곳의 속도를 보정",
+        "fr": "corrige les vitesses au contact\nd'entities de deux solveurs",
+        "zh-Hans": "在两个求解器的 entity\n相接触处修正速度"
+      },
+      "code": "coupler.couple()"
+    },
+    {
+      "id": "solve-post",
+      "x": 150,
+      "y": 187,
+      "w": 260,
+      "label": {
+        "en": "Each solver",
+        "ja": "各ソルバー",
+        "ko": "각 솔버",
+        "fr": "Chaque solveur",
+        "zh-Hans": "每个求解器"
+      },
+      "detail": {
+        "en": "finishes the substep\nfrom the corrected state",
+        "ja": "補正後の状態から\nsubstep を完了",
+        "ko": "보정된 상태에서\nsubstep 마무리",
+        "fr": "termine le substep\ndepuis l'état corrigé",
+        "zh-Hans": "从修正后的状态\n完成该 substep"
+      },
+      "code": "substep_post_coupling()"
+    }
+  ],
+  "edges": [
+    {
+      "from": "pre",
+      "to": "solve-pre"
+    },
+    {
+      "from": "solve-pre",
+      "to": "couple"
+    },
+    {
+      "from": "couple",
+      "to": "solve-post"
+    },
+    {
+      "from": "solve-post",
+      "to": "pre",
+      "label": {
+        "en": "next substep",
+        "ja": "次の substep",
+        "ko": "다음 substep",
+        "fr": "substep suivant",
+        "zh-Hans": "下一个 substep"
+      }
+    }
+  ]
+}

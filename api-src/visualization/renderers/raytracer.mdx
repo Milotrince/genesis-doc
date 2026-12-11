@@ -1,0 +1,27 @@
+---
+sidebar_position: 2
+---
+
+# RayTracer
+
+A path-tracing renderer backed by LuisaRender, for photorealistic stills with global illumination, reflections, and refractions. Enable it with `gs.Scene(renderer=gs.renderers.RayTracer(...))`. Per-camera ray-tracing settings such as `spp` (samples per pixel), `denoise`, and `lens`, a [`gs.options.ThinLens`](api:genesis.options.vis.ThinLens) for depth of field, are passed to `scene.add_camera()`, not to the renderer.
+
+Photorealistic output depends on entity [surfaces](../../engine/entity/surface/index.mdx) (metal, glass, plastic, emission) and on scene [lighting](../lights.mdx). For setup and a worked example, see [Cameras](../../../guides/rendering/cameras.mdx).
+
+:::warning
+
+This backend is deprecated in favor of [Nyx](../../../guides/rendering/nyx-renderer.mdx) and must be built from source (the LuisaRender extra). Prefer Nyx for new work.
+
+:::
+
+## Options
+
+<ApiObject target="genesis.options.renderers.RayTracer" />
+
+The underlying `genesis.vis.raytracer.Raytracer` implementation is importable only when the optional ray-tracing extra is installed, so this page documents the options class alone.
+
+## See also
+
+- [Rasterizer](./rasterizer.mdx): the fast default renderer.
+- [Nyx renderer](../../../guides/rendering/nyx-renderer.mdx): the recommended photorealistic path.
+- [Surface](../../engine/entity/surface/index.mdx): surface materials for ray tracing.

@@ -1,0 +1,147 @@
+{
+  "width": 560,
+  "height": 324,
+  "alt": {
+    "en": "For a solid that yields, crumbles or packs instead of springing back: MPM with ElastoPlastic, Sand or Snow. For a solid that springs back: FEM Elastic for elasticity, muscles, or grasping with SAP or IPC, and MPM Elastic for several materials in one solver.",
+    "ja": "元に戻らず降伏、崩壊、締め固まる固体には MPM の ElastoPlastic、Sand、Snow。元に戻る固体には、弾性、筋肉、SAP・IPC での把持なら FEM の Elastic、1 つのソルバーで複数のマテリアルを扱うなら MPM の Elastic。",
+    "ko": "되돌아오지 않고 항복하거나 부서지거나 다져지는 고체에는 ElastoPlastic, Sand 또는 Snow와 함께 MPM을 씁니다. 되돌아오는 고체에는 탄성, 근육, SAP 또는 IPC를 이용한 파지에는 FEM Elastic을, 한 솔버 안의 여러 재질에는 MPM Elastic을 씁니다.",
+    "fr": "Pour un solide qui cède, s'effrite ou se tasse au lieu de revenir : MPM avec ElastoPlastic, Sand ou Snow. Pour un solide qui revient : FEM Elastic pour l'élasticité, les muscles ou la saisie avec SAP ou IPC, et MPM Elastic pour plusieurs matériaux dans un même solveur.",
+    "zh-Hans": "不回弹而是屈服、碎裂或压实的固体：MPM 的 ElastoPlastic、Sand、Snow。能回弹的固体：重视弹性、肌肉或用 SAP 或 IPC 抓取选 FEM Elastic，在一个求解器中使用多种材料选 MPM Elastic。"
+  },
+  "nodes": [
+    {
+      "id": "spring",
+      "x": 110,
+      "y": 50.5,
+      "w": 190,
+      "label": {
+        "en": "Deforms as a solid",
+        "ja": "固体として変形",
+        "ko": "고체처럼 변형",
+        "fr": "Solide qui se déforme",
+        "zh-Hans": "像固体一样变形"
+      },
+      "detail": {
+        "en": "does it spring back?",
+        "ja": "元に戻るか？",
+        "ko": "원래대로 돌아오나?",
+        "fr": "revient-il en forme ?",
+        "zh-Hans": "能否回弹？"
+      }
+    },
+    {
+      "id": "mpm-plastic",
+      "x": 420,
+      "y": 50.5,
+      "w": 250,
+      "tone": "quiet",
+      "label": {
+        "en": "MPM",
+        "ja": "MPM",
+        "ko": "MPM",
+        "fr": "MPM",
+        "zh-Hans": "MPM"
+      },
+      "detail": {
+        "en": "yields, crumbles, or packs",
+        "ja": "降伏、崩壊、締め固まる",
+        "ko": "항복, 부서짐, 다져짐",
+        "fr": "cède, s'effrite ou se tasse",
+        "zh-Hans": "屈服、碎裂或压实"
+      },
+      "code": "ElastoPlastic, Sand, Snow",
+      "href": "/concepts/physics/soft-solvers/mpm/#elasto-plastic"
+    },
+    {
+      "id": "matter",
+      "x": 110,
+      "y": 224.75,
+      "w": 190,
+      "label": {
+        "en": "What matters most?",
+        "ja": "最も重要なのは？",
+        "ko": "무엇이 가장 중요한가?",
+        "fr": "Le plus important ?",
+        "zh-Hans": "最看重什么？"
+      }
+    },
+    {
+      "id": "fem",
+      "x": 420,
+      "y": 176.0,
+      "w": 250,
+      "tone": "quiet",
+      "label": {
+        "en": "FEM",
+        "ja": "FEM",
+        "ko": "FEM",
+        "fr": "FEM",
+        "zh-Hans": "FEM"
+      },
+      "detail": {
+        "en": "elasticity, muscles,\ngrasping with SAP or IPC",
+        "ja": "弾性、筋肉、\nSAP・IPC での把持",
+        "ko": "탄성, 근육,\nSAP 또는 IPC로 파지",
+        "fr": "élasticité, muscles,\nsaisie avec SAP ou IPC",
+        "zh-Hans": "弹性、肌肉、\n用 SAP 或 IPC 抓取"
+      },
+      "code": "Elastic",
+      "href": "/concepts/physics/soft-solvers/fem/"
+    },
+    {
+      "id": "mpm-elastic",
+      "x": 420,
+      "y": 273.5,
+      "w": 250,
+      "tone": "quiet",
+      "label": {
+        "en": "MPM",
+        "ja": "MPM",
+        "ko": "MPM",
+        "fr": "MPM",
+        "zh-Hans": "MPM"
+      },
+      "detail": {
+        "en": "several materials in one solver",
+        "ja": "1 つのソルバーで複数のマテリアル",
+        "ko": "한 solver에 여러 material",
+        "fr": "plusieurs matériaux, un solveur",
+        "zh-Hans": "一个求解器中多种材料"
+      },
+      "code": "Elastic",
+      "href": "/concepts/physics/soft-solvers/mpm/#elastic"
+    }
+  ],
+  "edges": [
+    {
+      "from": "spring",
+      "to": "mpm-plastic",
+      "label": {
+        "en": "no",
+        "ja": "いいえ",
+        "ko": "아니요",
+        "fr": "non",
+        "zh-Hans": "否"
+      }
+    },
+    {
+      "from": "spring",
+      "to": "matter",
+      "label": {
+        "en": "yes",
+        "ja": "はい",
+        "ko": "예",
+        "fr": "oui",
+        "zh-Hans": "是"
+      }
+    },
+    {
+      "from": "matter",
+      "to": "fem"
+    },
+    {
+      "from": "matter",
+      "to": "mpm-elastic"
+    }
+  ]
+}

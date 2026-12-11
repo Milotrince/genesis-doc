@@ -1,0 +1,29 @@
+---
+sidebar_position: 2
+---
+
+# Contact sensors
+
+Sensors that report contact on a rigid link, for manipulation, grasping, and physical-interaction tasks. For usage and how to scope a reading with `filter_link_idx`, see the [contact sensing guide](../../../guides/sensing/contact.mdx).
+
+## `gs.sensors.ContactForce`
+
+The total contact force on the associated link, in its local frame.
+
+<ApiObject target="genesis.options.sensors.options.ContactForce" />
+
+<ApiObject target="genesis.engine.sensors.contact_force.ContactForceSensor" members inheritedMembers undocMembers showInheritance />
+
+## `gs.sensors.Contact`
+
+A boolean: whether the associated link is in contact.
+
+<ApiObject target="genesis.options.sensors.options.Contact" />
+
+<ApiObject target="genesis.engine.sensors.contact_force.ContactSensor" members inheritedMembers undocMembers showInheritance />
+
+## See also
+
+- [Sensors](./index.mdx): sensor overview.
+- [Contact and force sensors](../../../guides/sensing/contact.mdx): the contact sensing guide.
+- [Rigid entity](../entity/rigid-entity/index.mdx): RigidEntity and links.

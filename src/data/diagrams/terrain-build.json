@@ -1,0 +1,151 @@
+{
+  "width": 560,
+  "height": 488,
+  "alt": {
+    "en": "A height field height_field[i, j] comes from your array, possibly converted from a triangle mesh by mesh_to_heightfield(), or from procedural subterrain_types. Scaled by horizontal_scale and vertical_scale, it becomes the terrain geometry in meters, used for collision and for the rendered mesh.",
+    "ja": "ハイトフィールド height_field[i, j] は、ユーザー配列 (mesh_to_heightfield() で三角形メッシュから変換したものを含む) か、手続き生成の subterrain_types から作られます。horizontal_scale と vertical_scale を掛けるとメートル単位の地形ジオメトリになり、衝突と描画用メッシュに使われます。",
+    "ko": "높이 필드 height_field[i, j]는 직접 만든 배열(mesh_to_heightfield()로 삼각형 메시에서 변환할 수도 있음)이나 절차적 subterrain_types에서 옵니다. horizontal_scale과 vertical_scale로 스케일링하면 미터 단위의 지형 형상이 되며, 충돌과 렌더링 메시에 쓰입니다.",
+    "fr": "Un champ de hauteur height_field[i, j] vient de votre tableau, éventuellement converti depuis un maillage triangulaire par mesh_to_heightfield(), ou des subterrain_types procéduraux. Mis à l'échelle par horizontal_scale et vertical_scale, il devient la géométrie du terrain en mètres, utilisée pour la collision et pour le maillage rendu.",
+    "zh-Hans": "高度场 height_field[i, j] 来自你的数组（可由 mesh_to_heightfield() 从三角网格转换），或来自程序化的 subterrain_types。乘以 horizontal_scale 和 vertical_scale 后，它成为以米为单位的地形几何，用于碰撞和渲染网格。"
+  },
+  "nodes": [
+    {
+      "id": "mesh",
+      "x": 160,
+      "y": 42,
+      "w": 220,
+      "label": {
+        "en": "Triangle mesh",
+        "ja": "三角形メッシュ",
+        "ko": "삼각형 메시",
+        "fr": "Maillage triangulaire",
+        "zh-Hans": "三角网格"
+      },
+      "code": "mesh_to_heightfield()"
+    },
+    {
+      "id": "array",
+      "x": 160,
+      "y": 142,
+      "w": 220,
+      "label": {
+        "en": "Your array",
+        "ja": "ユーザー配列",
+        "ko": "직접 만든 배열",
+        "fr": "Votre tableau",
+        "zh-Hans": "你的数组"
+      },
+      "code": "height_field="
+    },
+    {
+      "id": "procedural",
+      "x": 400,
+      "y": 142,
+      "w": 220,
+      "label": {
+        "en": "Procedural sub-terrains",
+        "ja": "手続き的なサブ地形",
+        "ko": "절차적 하위 지형",
+        "fr": "Sous-terrains procéduraux",
+        "zh-Hans": "程序化子地形"
+      },
+      "code": "subterrain_types"
+    },
+    {
+      "id": "field",
+      "x": 280,
+      "y": 242,
+      "w": 240,
+      "tone": "accent",
+      "label": {
+        "en": "Height field",
+        "ja": "ハイトフィールド",
+        "ko": "높이 필드",
+        "fr": "Champ de hauteur",
+        "zh-Hans": "高度场"
+      },
+      "code": "height_field[i, j]"
+    },
+    {
+      "id": "geometry",
+      "x": 280,
+      "y": 362,
+      "w": 240,
+      "label": {
+        "en": "Terrain geometry",
+        "ja": "地形ジオメトリ",
+        "ko": "지형 형상",
+        "fr": "Géométrie du terrain",
+        "zh-Hans": "地形几何"
+      },
+      "detail": {
+        "en": "in meters",
+        "ja": "メートル単位",
+        "ko": "미터 단위",
+        "fr": "en mètres",
+        "zh-Hans": "单位：米"
+      }
+    },
+    {
+      "id": "collision",
+      "x": 160,
+      "y": 453,
+      "w": 220,
+      "tone": "quiet",
+      "label": {
+        "en": "Collision",
+        "ja": "衝突",
+        "ko": "충돌",
+        "fr": "Collision",
+        "zh-Hans": "碰撞"
+      }
+    },
+    {
+      "id": "render",
+      "x": 400,
+      "y": 453,
+      "w": 220,
+      "tone": "quiet",
+      "label": {
+        "en": "Rendered mesh",
+        "ja": "描画用メッシュ",
+        "ko": "렌더링 메시",
+        "fr": "Maillage rendu",
+        "zh-Hans": "渲染网格"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "mesh",
+      "to": "array"
+    },
+    {
+      "from": "array",
+      "to": "field"
+    },
+    {
+      "from": "procedural",
+      "to": "field"
+    },
+    {
+      "from": "field",
+      "to": "geometry",
+      "label": {
+        "en": "× horizontal_scale, × vertical_scale",
+        "ja": "× horizontal_scale, × vertical_scale",
+        "ko": "× horizontal_scale, × vertical_scale",
+        "fr": "× horizontal_scale, × vertical_scale",
+        "zh-Hans": "× horizontal_scale, × vertical_scale"
+      }
+    },
+    {
+      "from": "geometry",
+      "to": "collision"
+    },
+    {
+      "from": "geometry",
+      "to": "render"
+    }
+  ]
+}

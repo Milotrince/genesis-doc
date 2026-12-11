@@ -1,0 +1,125 @@
+---
+sidebar_position: 9
+source_hash: a8cb9ed596fe
+---
+
+# 粒子发射器
+
+发射器在仿真运行期间向粒子求解器持续注入粒子：水龙头、软管，或者一股沙流，只要你持续调用，它就一直流动。[可变形体与流体](./deformables-and-fluids.mdx)在构建时一次性用粒子填满一个固定体积，而发射器在每一步注入新的粒子。下面的场景从离地 3.5 m 的喷嘴倒出一股光滑粒子流体动力学（smoothed particle hydrodynamics，SPH）水流，[`examples/coupling/water_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/water_wheel.py) 把同样的水流倒在一个水车上：
+
+```python
+import genesis as gs
+
+gs.init()
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=4e-3, substeps=10),
+    sph_options=gs.options.SPHOptions(particle_size=0.02),  # meters
+)
+scene.add_entity(gs.morphs.Plane())
+emitter = scene.add_emitter(
+    material=gs.materials.SPH.Liquid(),
+    max_particles=100000,
+    surface=gs.surfaces.Glass(color=(0.7, 0.85, 1.0, 0.7)),
+)
+scene.build()
+
+for _ in range(500):
+    emitter.emit(
+        pos=(0.5, 1.0, 3.5),  # nozzle position, meters
+        direction=(0.0, 0.0, -1.0),  # straight down
+        speed=5.0,  # m/s
+        droplet_shape="circle",
+        droplet_size=0.22,  # stream diameter, meters
+    )
+    scene.step()
+```
+
+## 发射器的工作方式 {/* #how-an-emitter-works */}
+
+发射器本身不仿真任何东西。[`scene.add_emitter`](api:genesis.engine.scene.Scene.add_emitter) 添加一个持有 `max_particles` 个粒子的粒子实体（entity），所有粒子都处于未激活状态，并返回一个 [`Emitter`](api:genesis.engine.entities.emitter.Emitter)，由它分批激活这些粒子。
+
+每次调用 [`emit`](api:genesis.engine.entities.emitter.Emitter.emit) 都会用粒子填充一个液滴形状，把它放在喷嘴处，赋予每个粒子发射速度，并激活它们。停止调用，水流就停止，而已经发射的粒子继续仿真。一旦某次发射会越过最后一个粒子，发射器就从第一个粒子重新开始，因此长时间的水流会复用最早的粒子，内存保持有界。
+
+## 添加发射器 {/* #adding-the-emitter */}
+
+和 `add_entity` 一样，在 `scene.build()` 之前调用 `scene.add_emitter()`。它的[参考文档](api:genesis.engine.scene.Scene.add_emitter)给出每个参数的默认值：
+
+- `material` 选择求解器：任何物质点法（material point method，MPM）材料或 SPH 材料，例如 [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid) 或 [`gs.materials.MPM.Sand`](api:genesis.engine.materials.MPM.sand.Sand)，或者基于位置的动力学（position-based dynamics，PBD）材料 [`gs.materials.PBD.Liquid`](api:genesis.engine.materials.PBD.liquid.Liquid) 和 [`gs.materials.PBD.Particle`](api:genesis.engine.materials.PBD.particle.Particle) 之一。其他任何材料都会报错。
+- `max_particles` 设置发射器持有的粒子数量。无论是否已发射，每个粒子从一开始就占用内存和仿真时间。
+- `surface` 设置外观。
+
+要进一步配置粒子，例如在查看器中把它们绘制成粒子，用 `spec` 传入一个实体规格，取代 `material` 和 `surface`。[`water_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/water_wheel.py) 就是这样通过命令行在 SPH 水和 MPM 水之间切换的。
+
+## 每一步发射 {/* #emitting-each-step */}
+
+`pos` 是喷嘴的世界坐标位置，单位为米。Genesis World 会把 `direction` 归一化，因此只有它的方向起作用。`speed` 是每个粒子沿 `direction` 的初速度，单位为 m/s。
+
+不设置 `droplet_length` 时，每次调用发射的一段长度等于水流在一步内行进的距离 `speed * dt`。短于一个粒子的段不会发射任何粒子：发射器会把这段长度累计到下一次调用，因此慢速水流仍能形成完整的粒子。
+
+| `droplet_shape` | `droplet_size` | 发射内容 |
+|---|---|---|
+| `"circle"` | 直径 | 沿 `direction` 的圆柱段 |
+| `"square"` | 边长 | 沿 `direction` 的方形截面段 |
+| `"rectangle"` | `(width, height)` | 沿 `direction` 的矩形截面段 |
+| `"sphere"` | 直径 | 一个球形液滴，与 `droplet_length` 无关 |
+| `"omni"` | 直径 | 一个沿径向向外运动的球壳，与 `droplet_length`、`direction` 和 `theta` 无关 |
+
+`theta` 让液滴绕其发射轴旋转，单位为弧度。`p_size` 设置填充液滴时使用的粒子间距，它改变每次调用发射的粒子数量，而求解器保持自己的粒子尺寸。
+
+随时间改变 `direction` 会使水流弯曲。[`examples/coupling/sand_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/sand_wheel.py) 让一股 MPM 沙流来回扫动：
+
+```python title="examples/coupling/sand_wheel.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+for i in range(horizon):
+    # ...
+    emitter.emit(
+        pos=np.array([0.5, 0.0, 2.3]),
+        direction=np.array([0.0, np.sin(i / 10) * 0.35, -1.0]),
+        speed=8.0,
+        droplet_shape="rectangle",
+        droplet_size=[0.03, 0.05],
+    )
+    scene.step()
+```
+
+`"omni"` 液滴从一个点向外迸发，而不是从喷嘴射出。它的粒子填满半径 0.4 到 1.0 倍之间的球壳，每个粒子以 `speed` 远离中心运动：
+
+```python
+emitter.emit(
+    pos=(0.5, 0.5, 1.0),  # center of the burst, meters
+    droplet_shape="omni",
+    droplet_size=0.2,  # shell diameter, meters
+    speed=2.0,  # m/s, radially outward
+)
+```
+
+## 多个发射器 {/* #several-emitters */}
+
+每个发射器持有自己的粒子实体，因此同一场景中不同发射器的材料、位置和表面可以各不相同。在同一个循环中对每个发射器调用 `emit()`：
+
+```python
+emitter_a = scene.add_emitter(material=gs.materials.MPM.Liquid(), surface=gs.surfaces.Rough(color=(0.0, 0.9, 0.4, 1.0)))
+emitter_b = scene.add_emitter(material=gs.materials.MPM.Liquid(), surface=gs.surfaces.Rough(color=(0.0, 0.4, 0.9, 1.0)))
+scene.build()
+
+for _ in range(500):
+    emitter_a.emit(pos=(0.3, 0.5, 0.8), direction=(0, 0, -1), speed=3.0, droplet_shape="circle", droplet_size=0.1)
+    emitter_b.emit(pos=(0.7, 0.5, 0.8), direction=(0, 0, -1), speed=3.0, droplet_shape="circle", droplet_size=0.1)
+    scene.step()
+```
+
+## 限制 {/* #limitations */}
+
+:::warning
+
+让每个液滴都位于其求解器的区域内。如果一次 `emit()` 调用会把粒子放到 `mpm_options`、`sph_options` 或 `pbd_options` 设置的边界之外，就会报错。MPM 的区域比其边界略小，因为求解器会对边界做填充。
+
+:::
+
+`requires_grad=True` 的场景不接受 `add_emitter`，[`scene.export`](../using-the-api/checkpoints.mdx) 也不接受包含发射器的场景，因为场景文件无法描述发射器。
+
+## 另请参阅 {/* #see-also */}
+
+- [可变形体与流体](./deformables-and-fluids.mdx)：接收发射粒子的 SPH、MPM 和 PBD 求解器。
+- [力场](./force-fields.mdx)：在发射的粒子飞出后推动它们的加速度。

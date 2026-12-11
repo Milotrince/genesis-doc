@@ -1,0 +1,209 @@
+---
+sidebar_position: 3
+source_hash: e93e5789547a
+---
+
+# 触覚センサー
+
+触覚センサーはリンクの表面を検知点、つまり **taxel** で覆い、シーンのジオメトリから各 taxel での接触を推定します。使うジオメトリは、符号付き距離場（SDF）、衝突メッシュ、または触れた物体上でサンプリングした点群です。ソルバーに接触を追加せずに、任意の位置で密な接触場が得られます。読み取り値は幾何学的な推定値でキャリブレーションされていないため、係数を実機に合わせて調整しない限り、相対的な信号として扱ってください。
+
+<Video src="/media/videos/kinematic_taxel.mp4" label="4 枚のキネマティック taxel パッドに押し付けたトーラス、球、アヒル、ドラゴンと、各 taxel の力とねじりのライブマップ" />
+
+これらのセンサーを使う対話型のデモが 2 つあります。
+
+- [`examples/sensors/tactile_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/tactile_franka.py) は Franka の両指先を taxel で覆い、把持を遠隔操作できます。センサーは `--sensor {depth,kinematic,elastomer,proximity}` で選びます。
+- [`examples/sensors/tactile_sandbox.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/tactile_sandbox.py) は、4 つの並列環境で、操作する物体を固定した taxel パッドに押し付けます。`--sensor {contact,depth,kinematic,elastomer,proximity}` を受け取り、`--contact-depth-query {sdf,raycast}` で深さのバックエンドを選び、`--noise` で[誤差要因](#sensor-imperfections)を有効にします。
+
+## 最小例 {/* #minimal-example */}
+
+taxel の配置は、リンクの座標系での `(x, y, z)` オフセットの集合 `probe_local_pos` で 1 回だけ記述します。以降、taxel はリンクと一緒に剛体的に動きます。[`generate_grid_points_on_plane()`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/utils/geom.py) は形状 `(ny, nx, 3)` の規則的なグリッドを作り、指先の taxel アレイを模倣します。この例では Franka アームの左の指に 8×8 のグリッドを置きます。`tactile_franka.py` は両方の指に同じグリッドを置きます。
+
+```python
+import genesis.utils.geom as gu
+
+probe_local_pos = gu.generate_grid_points_on_plane(
+    lo=(-0.006, 0.0, 0.04),
+    hi=(0.008, 0.0, 0.05),
+    normal=(0.0, -1.0, 0.0),
+    nx=8,
+    ny=8,
+)
+
+taxels = scene.add_sensor(
+    gs.sensors.KinematicTaxel(
+        entity_idx=franka.idx,
+        link_idx_local=franka.get_link("left_finger").idx_local,
+        probe_local_pos=probe_local_pos.reshape(-1, 3),
+        probe_radius=0.002,  # m
+        normal_stiffness=2000.0,
+        normal_exponent=1.5,
+        draw_debug=True,
+    )
+)
+
+scene.build()
+scene.step()
+
+data = taxels.read()
+data.force  # N, link frame, shape ([n_envs,] 64, 3)
+data.torque  # N*m, link frame, shape ([n_envs,] 64, 3)
+```
+
+`probe_local_pos` は平坦な `(N, 3)` の集合とグリッド `(M, N, 3)` のどちらも受け付け、`read()` は taxel を同じ配置で返します。以下の表と抜粋では、`n_probes` はその配置が生む末尾の軸を表します。
+
+## センサーの選び方 {/* #choosing-a-sensor */}
+
+センサーは、接触の推定方法が異なる 2 つの系統に分かれます。
+
+- **深さクエリのプローブ**（[`ContactProbe`](api:genesis.options.sensors.tactile.ContactProbe)、[`ContactDepthProbe`](api:genesis.options.sensors.tactile.ContactDepthProbe)、[`KinematicTaxel`](api:genesis.options.sensors.tactile.KinematicTaxel)）は、剛体ソルバーがセンサーのリンクと接触していると報告するジオメトリまでの、各 taxel からの符号付き距離を測ります。そのため対象のリストは不要です。`filter_link_idx` は、選んだリンクをグローバルインデックスで除外します。剛体ソルバーは固定された 2 つのエンティティ（entity）の間の衝突を省くので、固定されたエンティティ上のプローブが別の固定されたエンティティを検出することはありません。
+- **点群 taxel**（[`ElastomerTaxel`](api:genesis.options.sensors.tactile.ElastomerTaxel) と [`ProximityTaxel`](api:genesis.options.sensors.tactile.ProximityTaxel)）は、`track_link_idx` にグローバルインデックスで指定したリンクのメッシュ上で、合計 `n_sample_points` 個の点からなる点群をサンプリングします。各 taxel は表面法線を `probe_local_normal` から取ります。
+
+| センサー | `read()` が返すもの | 形状 | 座標系と単位 |
+|---|---|---|---|
+| `ContactProbe` | taxel ごとの接触中フラグ | `([n_envs,] n_probes)` | bool |
+| `ContactDepthProbe` | taxel ごとのめり込み深さ | `([n_envs,] n_probes)` | m |
+| `KinematicTaxel` | taxel ごとの `force`、`torque` | それぞれ `([n_envs,] n_probes, 3)` | リンク座標系、N と N·m |
+| `ElastomerTaxel` | taxel ごとのマーカー変位 | `([n_envs,] n_probes, 3)` | リンク座標系、m |
+| `ProximityTaxel` | taxel ごとの `force`、`torque` | それぞれ `([n_envs,] n_probes, 3)` | リンク座標系、N と N·m |
+
+## 接触深さプローブと接触プローブ {/* #contact-depth-and-contact-probes */}
+
+`ContactDepthProbe` は各 taxel でのめり込み深さを返し、`ContactProbe` はその深さを taxel ごとのフラグに変換します。各深さは `max(0, probe_radius - d)` で、`d` は taxel から表面までの符号付き距離です。したがって `probe_radius` は taxel の検知半径です。半径を大きくすると、より遠くから接触を検出し、すべての深さに一定のオフセットが加わります。
+
+```python
+depth_probe = scene.add_sensor(
+    gs.sensors.ContactDepthProbe(
+        entity_idx=franka.idx,
+        link_idx_local=franka.get_link("left_finger").idx_local,
+        probe_local_pos=probe_local_pos.reshape(-1, 3),
+        probe_radius=0.002,
+    )
+)
+
+depth = depth_probe.read()  # m, shape ([n_envs,] n_probes)
+```
+
+[`contact_depth_query`](api:genesis.options.sensors.tactile.ContactProbe.contact_depth_query) は、深さクエリのプローブが `d` を計算する方法を選びます。`"sdf"` は各 geom の SDF グリッドを参照し、プリミティブに対しては厳密です。`"raycast"` は衝突メッシュの最も近い三角形までの符号付き距離を取り、すべてのメッシュを同じように扱います。同じクラスのすべてのセンサーは同じモードを使う必要があります。
+
+`ContactProbe` はチャタリングを抑えるため、シュミットトリガーでフラグを切り替えます。フラグは深さが [`contact_threshold`](api:genesis.options.sensors.tactile.ContactProbe.contact_threshold) を超えるとオンになり、深さが [`release_threshold`](api:genesis.options.sensors.tactile.ContactProbe.release_threshold) まで下がるとオフになります。`release_threshold` を `contact_threshold` より小さくするとヒステリシスが生じ、負の値にすると解除の前に離れることを要求できます。
+
+<Video src="/media/videos/contact_depth_probe.mp4" label="接触深さプローブのパッドに押し付けた 4 つの物体と、各パッドの最大深さのライブプロット" />
+
+## キネマティック taxel {/* #kinematic-taxels */}
+
+`KinematicTaxel` は、深さクエリにばね・ダンパーの力モデルを加えます。各 taxel について、めり込みと、触れている物体に対する taxel の相対運動から力を推定し、相対的なねじりからトルクを推定します。
+
+```python
+s = penetration ** normal_exponent
+F = normal_stiffness * s * n + normal_damping * s * v_n - shear_scalar * v_t
+```
+
+`n` は taxel での表面法線で、`"sdf"` モードでは SDF の勾配、`"raycast"` モードでは最も近い三角形の法線です。`v_n` と `v_t` は相対速度の法線成分と接線成分です。[`normal_exponent`](api:genesis.options.sensors.tactile.KinematicTaxel.normal_exponent) が `1.0` なら線形ばねで、`1.5` は曲面どうしのヘルツ接触をモデル化します。`read()` は、最小例と同じく、フィールド `force` と `torque` を持つ [`KinematicTaxelReturnType`](api:genesis.engine.sensors.kinematic_tactile.KinematicTaxelReturnType) を返します。
+
+## エラストマー（elastomer）taxel {/* #elastomer-taxels */}
+
+`ElastomerTaxel` は、視覚ベースの触覚センサーがゲル内で追跡するマーカーの変位を、ゲルをシミュレーションせずにモデル化します。各 taxel は、追跡対象のジオメトリによる押し込みとせん断が生む 3D 変位を報告し、これを HydroShear 方式のモデルで計算します。せん断はサンプリングした点群から、押し込みは追跡対象のジオメトリの SDF から求めます。
+
+```python
+tactile = scene.add_sensor(
+    gs.sensors.ElastomerTaxel(
+        entity_idx=franka.idx,
+        link_idx_local=franka.get_link("left_finger").idx_local,
+        probe_local_pos=probe_local_pos,  # (ny, nx, 3) grid
+        probe_local_normal=(0.0, -1.0, 0.0),
+        probe_radius=0.002,
+        track_link_idx=(cube.base_link_idx,),
+        dilate_scale=10.0,  # gain on the indentation response
+        shear_scale=100.0,  # gain on the shear response
+    )
+)
+
+displacement = tactile.read()  # m, link frame, shape ([n_envs,] ny, nx, 3)
+```
+
+`lambda_d` と `lambda_s` は、押し込みとせん断が隣接するマーカーにどこまで広がるかを決めます。面外の膨らみは深さのべき乗 [`normal_exponent`](api:genesis.options.sensors.tactile.ElastomerTaxel.normal_exponent) で増え、面内の膨張とせん断は深さに対して線形のままです。`compressibility` は局所的な膨らみと非圧縮性ゲルの体積保存的な伸びを混ぜ合わせ、`elastomer_thickness` はそのゲルの厚さを決めます。法線を 1 つ共有する規則的な平面グリッドでは、Genesis World は大きなアレイでも高速に保つため、高速フーリエ変換（FFT）で膨張を計算します。
+
+追跡対象の点は、めり込みが [`contact_threshold`](api:genesis.options.sensors.tactile.ElastomerTaxel.contact_threshold) に達するとせん断を固定し、深さが [`release_threshold`](api:genesis.options.sensors.tactile.ElastomerTaxel.release_threshold) まで下がると解除します。`release_threshold` が負の値なら、点は表面から離れてから解除されます。
+
+<Video src="/media/videos/elastomer_taxel.mp4" label="エラストマー taxel のパッドに押し付けた 4 つの物体と、各 taxel のマーカー変位のライブマップ" />
+
+## 近接 taxel {/* #proximity-taxels */}
+
+`ProximityTaxel` は、taxel を中心とする半径 `probe_radius` の球内に入ったサンプル点から、taxel ごとの力とトルクを推定します。硬い接触の前から応答するので、接触だけでなく接触の直前も検知します。
+
+```python
+proximity = scene.add_sensor(
+    gs.sensors.ProximityTaxel(
+        entity_idx=pad.idx,
+        link_idx_local=0,
+        probe_local_pos=probe_local_pos.reshape(-1, 3),
+        probe_local_normal=(0.0, 0.0, 1.0),
+        probe_radius=0.008,
+        track_link_idx=(obj.base_link_idx,),
+        n_sample_points=4000,
+        stiffness=200.0,  # N/m
+        shear_coupling=100.0,  # 0.0 reports the normal force alone
+    )
+)
+
+data = proximity.read()
+data.force  # N, link frame, shape ([n_envs,] n_probes, 3)
+data.torque  # N*m, link frame, shape ([n_envs,] n_probes, 3)
+```
+
+`read()` は、フィールド `force` と `torque` を持つ [`ProximityTaxelReturnType`](api:genesis.engine.sensors.point_cloud_tactile.ProximityTaxelReturnType) を返します。
+
+<Video src="/media/videos/proximity_taxel.mp4" label="点群としてサンプリングした 4 つの物体を近接 taxel のパッドの上に置いた様子と、各 taxel の力とねじりのライブマップ" />
+
+## センサーの誤差要因 {/* #sensor-imperfections */}
+
+触覚センサーは、すべてのセンサーが受け付ける誤差要因（`noise`、`bias`、`random_walk`、`resolution`、`delay`、`jitter`）を受け取り、さらに実際の taxel アレイの誤差要因を加えます。これらは `read()` にだけ適用されるので、`read_ground_truth()` はきれいなままで、実際のセンサーが生むノイズに対して方策を学習できます。
+
+| オプション | モデル | センサー |
+|---|---|---|
+| [`hysteresis_strength`](api:genesis.options.sensors.tactile.KinematicTaxel.hysteresis_strength)、[`hysteresis_tau`](api:genesis.options.sensors.tactile.KinematicTaxel.hysteresis_tau) | 粘弾性ヒステリシス。ステップ入力は `hysteresis_strength` だけオーバーシュートし、秒単位の時定数 `hysteresis_tau` で緩和します。周期的な入力は負荷・除荷のループを描きます。 | すべて |
+| [`probe_gain`](api:genesis.options.sensors.tactile.KinematicTaxel.probe_gain)、[`probe_gain_resample_range`](api:genesis.options.sensors.tactile.KinematicTaxel.probe_gain_resample_range) | 測定した深さにかける乗算ゲイン。スカラー 1 つ、または taxel ごとに 1 つの値です。範囲を指定すると、Genesis World は `scene.reset()` のたびに taxel ごとに新しいゲインを引きます。 | すべて |
+| [`dead_taxel_probability`](api:genesis.options.sensors.tactile.KinematicTaxel.dead_taxel_probability)、[`dead_taxel_value_range`](api:genesis.options.sensors.tactile.KinematicTaxel.dead_taxel_value_range) | `scene.reset()` のたびに taxel が故障する確率。故障した taxel は `dead_taxel_value_range` から引いた定数を返します。 | すべて |
+| [`crosstalk_strength`](api:genesis.options.sensors.tactile.KinematicTaxel.crosstalk_strength)、[`crosstalk_sigma`](api:genesis.options.sensors.tactile.KinematicTaxel.crosstalk_sigma) | ガウス型のクロストーク。各 taxel の力とトルクがグリッド上の隣接 taxel に広がります。`crosstalk_strength=1` は、メートル単位の幅 `crosstalk_sigma` の純粋なガウスぼかしです。 | `KinematicTaxel`、`ProximityTaxel` |
+| [`crosstalk_kernel`](api:genesis.options.sensors.tactile.KinematicTaxel.crosstalk_kernel) | 奇数の次元を持つ明示的なクロストークカーネル。中心が taxel 自身の重みです。ガウス型のオプションとは併用できません。 | `KinematicTaxel`、`ProximityTaxel` |
+
+クロストークには、`probe_local_pos` が規則的な平面の `(M, N, 3)` グリッドである必要があります。不規則な `KinematicTaxel` の配置をグリッドに収めるには、`probe_radius=0` の taxel で埋めます。これらは 0 を返します。[`gaussian_crosstalk_kernel()`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/utils/misc.py) は正規化したガウスカーネルを作ります。
+
+```python
+import genesis.utils.misc as misc
+
+taxel = scene.add_sensor(
+    gs.sensors.KinematicTaxel(
+        entity_idx=platform.idx,
+        link_idx_local=0,
+        probe_local_pos=grid_positions,  # (M, N, 3) grid
+        probe_radius=0.004,
+        hysteresis_strength=0.5,
+        hysteresis_tau=0.1,
+        probe_gain=1.5,
+        crosstalk_kernel=misc.gaussian_crosstalk_kernel(3, 3, sigma=1.0),
+    )
+)
+```
+
+<Video src="/media/videos/imperfect_kinematic_taxel.mp4" label="誤差要因を有効にしたサンドボックスデモのキネマティック taxel のパッドと、各 taxel の力とねじりのライブマップ" />
+
+## 引用 {/* #citation */}
+
+これらの触覚センサーは [Tactile Genesis: Exploring Tactile Sensors at Scale for Learning Dexterous Tasks](https://neuroagents-lab.github.io/tactile-genesis/) で発表されました。Genesis World の実装は、論文の報告とは異なる振る舞いをすることがあります。研究でこれらのセンサーを使う場合は、次を引用してください。
+
+```bibtex
+@article{chung2026tactilegenesis,
+  title   = {Tactile Genesis: Exploring Tactile Sensors at Scale for Learning Dexterous Tasks},
+  author  = {Chung, Trinity and Yamazaki, Kashu and Patel, Dhruv and Duburcq, Alexis and Qiao, Yiling and Fragkiadaki, Katerina and Nayebi, Aran},
+  journal = {arXiv preprint},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2606.22332}
+}
+```
+
+## 関連項目 {/* #see-also */}
+
+- [接触センサーと力センサー](./contact.mdx): 剛体ソルバーから直接得る接触、接触力、ジョイントトルク。
+- [センサー](./index.mdx): 測定値と真値（ground truth）の読み取り、履歴、`scene.read_sensors()` によるバッチ読み取り。
+- [データの記録](./recorders.mdx): `MPLVectorFieldPlot` で taxel の力場をライブでプロットします。

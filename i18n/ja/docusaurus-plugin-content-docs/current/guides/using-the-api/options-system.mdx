@@ -1,0 +1,93 @@
+---
+sidebar_position: 2
+source_hash: deafbe48231b
+---
+
+# オプションシステム
+
+シーンは**オプションオブジェクト**で設定します。オプションオブジェクトは `gs.options.*` 以下にある、型付きの小さなパラメーターのグループで、コンポーネントごとに 1 つあります。私たちが `gs.Scene` に数十個のキーワード引数を並べず、コンポーネントごとに 1 つのオブジェクトを選んだのは、各グループが独自のデフォルト値と独自の検証を持てるようにするためです。
+
+## オプションからシーンを組み立てる {/* #compose-a-scene-from-options */}
+
+必要なオプションオブジェクトを作成し、`gs.Scene` に渡します。省略したオブジェクトはすべてデフォルト値になります。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -9.81)),
+    rigid_options=gs.options.RigidOptions(enable_collision=True),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+シーンは自身のオプションを 1 つの [`SceneOptions`](api:gs.options.SceneOptions) オブジェクト `scene.options` にまとめます。このオブジェクトは引数ごとに 1 つのフィールド（`sim`、`rigid`、`viewer` など）を持ちます。別のシーンと同じ設定でシーンを作成するには、これを `gs.Scene(options=...)` として渡します。`options` は個別の引数を置き換えるもので、両方を渡すと例外が送出されます。
+
+| オプションクラス | `gs.Scene` の引数 | 設定対象 |
+|---|---|---|
+| [`gs.options.SimOptions`](api:gs.options.SimOptions) | `sim_options` | ステップ：タイムステップ、サブステップ、重力、微分可能モード。 |
+| [`gs.options.RigidOptions`](api:gs.options.RigidOptions) | `rigid_options` | 剛体ソルバー：衝突、接触、拘束、積分器。 |
+| [`gs.options.MPMOptions`](api:gs.options.MPMOptions) | `mpm_options` | 物質点法（material point method、MPM）ソルバー。 |
+| [`gs.options.SPHOptions`](api:gs.options.SPHOptions) | `sph_options` | 平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）ソルバー。 |
+| [`gs.options.FEMOptions`](api:gs.options.FEMOptions) | `fem_options` | 有限要素法（finite element method、FEM）ソルバー。 |
+| [`gs.options.PBDOptions`](api:gs.options.PBDOptions) | `pbd_options` | 位置ベース動力学（position-based dynamics、PBD）ソルバー。 |
+| [`gs.options.KinematicOptions`](api:gs.options.KinematicOptions) | `kinematic_options` | キネマティックエンティティ（entity）。描画だけされ、シミュレーションはされません。 |
+| [`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions)、[`SAPCouplerOptions`](api:gs.options.SAPCouplerOptions)、[`IPCCouplerOptions`](api:gs.options.IPCCouplerOptions) | `coupler_options` | カプラーと、それがカップリングするソルバーの組。 |
+| [`gs.options.VisOptions`](api:gs.options.VisOptions) | `vis_options` | 描画する内容。ビューアーとカメラの両方に共通です。 |
+| [`gs.options.ViewerOptions`](api:gs.options.ViewerOptions) | `viewer_options` | インタラクティブビューアー：カメラ姿勢、解像度、リフレッシュレート。 |
+| [`gs.options.ProfilingOptions`](api:gs.options.ProfilingOptions) | `profiling_options` | 時間計測と FPS ログ。 |
+| [`gs.renderers.Rasterizer`](api:gs.renderers.Rasterizer)、`RayTracer`、`BatchRenderer` | `renderer` | カメラのレンダラー。 |
+
+ソルバーのオプションは、そのソルバーが有効なときだけ適用されます。ソルバーが有効になるのは、そのソルバーがシミュレーションするマテリアルを持つエンティティを追加したときです。各クラスは、設定対象のコンポーネントと並べて [API リファレンス](../../api/index.mdx)に記載しています。
+
+## 検証 {/* #validation */}
+
+すべてのクラスは [Pydantic](https://docs.pydantic.dev/) モデルである [`Options`](api:genesis.options.options.Options) を継承しています。そのため Genesis World は、オブジェクトの作成時にすべてのフィールドを検査します。
+
+- **型と範囲。** 型が誤っている値や範囲外の値は、最初の `scene.step()` の奥深くではなく、作成時にフィールド名とともに例外を送出します。
+- **未知のフィールド。** `gravty=(0, 0, -9.81)` のようなスペルミスの引数は、`Unrecognized attribute 'gravty'` を送出します。
+
+## グローバル設定とソルバーごとの設定 {/* #global-and-per-solver-settings */}
+
+`dt` と `gravity` は `SimOptions` にあり、時間積分を行う各ソルバーも、[`RigidOptions.dt`](api:gs.options.RigidOptions.dt) のように自身のオプションにそれらを持ちます。ソルバー側のデフォルトは `None` です。`None` のままのソルバーは `SimOptions` の値を使い、ソルバーに設定した値はそのソルバーに限って上書きします。`RigidOptions.constraint_solver` のように1 つのソルバーだけが理解する設定は、そのソルバーのオプションにのみ存在します。
+
+**タイムステップ。** `SimOptions.dt` は、1 回の `scene.step()` で進む時間（秒）です。ソルバーの `dt` はそのソルバーが積分する間隔であり、ステップを整数回で割り切る必要があります。その商がサブステップ数です。有効なすべてのソルバーは一緒に進むため、1 つのソルバーが要求したサブステップ数はすべてのソルバーに適用されます。
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01),  # one step advances 0.01 s
+    rigid_options=gs.options.RigidOptions(dt=0.005),  # 2 substeps per step, for every solver
+)
+```
+
+`SimOptions.substeps` は同じ回数を直接指定します。ソルバーの `dt` がステップを割り切らないとき、2 つのソルバーが異なる間隔を要求したとき、または `substeps` とソルバーの `dt` が一致しないとき、Genesis World はビルド時に例外を送出します。
+
+**重力。** 各ソルバーは自身の重力を持つため、あるソルバーで無重力の物体を、別のソルバーで重力下の物体を並べてシミュレーションできます。重力はソルバーから読み取り（たとえば `scene.rigid_solver.get_gravity(envs_idx)`）、実行時には `set_gravity` で変更します。IPC カプラーは `SimOptions` の重力をカップリングするすべての物体に適用します。そのため IPC カプラーでは、カップリングされるソルバーが異なる重力を設定するとビルド時に例外が送出されます。
+
+## エンティティごとのオプション {/* #per-entity-options */}
+
+`scene.add_entity` はさらに 3 つのオプションオブジェクトを受け取ります。これらはシーンではなく、1 つのエンティティを記述します。
+
+```python
+franka = scene.add_entity(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+    material=gs.materials.Rigid(),
+    surface=gs.surfaces.Default(),
+)
+```
+
+- **morph：** 形状と初期姿勢です。[アセットの読み込み](../assets/loading-assets.mdx)と [morph リファレンス](../../api/engine/entity/morph/index.mdx)を参照してください。
+- **マテリアル：** 物理モデルで、ソルバーの選択も兼ねます。指定しなければエンティティは剛体になります。[剛体](../physics/rigid-bodies.mdx)と[変形体と流体](../physics/deformables-and-fluids.mdx)を参照してください。
+- **サーフェス：** エンティティの見た目です。[サーフェスとテクスチャ](../rendering/surfaces-and-textures.mdx)を参照してください。
+
+## 関連項目 {/* #see-also */}
+
+- [シミュレーションパラメーターの調整](../physics/tuning.mdx)：`dt`、`substeps`、ソルバー設定の選び方。
+- [API リファレンス](../../api/index.mdx)：すべてのオプションクラスと、それぞれが設定するコンポーネント。

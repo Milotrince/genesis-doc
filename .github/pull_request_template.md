@@ -14,4 +14,5 @@ Please read the style guide before opening a PR: STYLE_GUIDE.md
 ## Checklist
 
 - [ ] I read the [documentation style guide](STYLE_GUIDE.md) and followed it.
-- [ ] The docs build locally (`make html`) without new warnings.
+- [ ] `npm run check` and `npm run build` pass locally.
+- [ ] Translations this change makes stale (`npm run i18n-status`) are updated, or listed here.

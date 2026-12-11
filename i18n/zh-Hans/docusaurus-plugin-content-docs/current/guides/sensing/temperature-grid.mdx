@@ -1,0 +1,101 @@
+---
+sidebar_position: 7
+source_hash: 0052e54bdfec
+---
+
+# 温度网格
+
+[`gs.sensors.TemperatureGrid`](api:genesis.options.sensors.options.TemperatureGrid) 把一个刚体连杆的包围盒划分为 `(nx, ny, nz)` 个单元，并以摄氏度报告每个单元的温度。Genesis World 根据经由接触的热传导、连杆内部的热扩散、辐射、对流以及可选的发热来演化各单元的温度。你可以用它观察一个表面在被其他连杆接触时如何升温或冷却。
+
+<Video src="/media/videos/temperaturegrid.mp4" label="一个高温的红色推块在装有传感器的平台上滑动，被接触处的单元从蓝色变为红色" />
+
+完整脚本是 [`examples/sensors/temperature_grid.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/temperature_grid.py)，这是一个交互式场景，高温推块和掉落的物体会加热一个装有传感器的平台。
+
+## 最小示例 {/* #minimal-example */}
+
+传感器挂在刚体实体（entity）的一个连杆上，`grid_size` 设定分辨率。这里它用单层 10×10 个单元覆盖示例中的平台：
+
+```python
+temperature_sensor = scene.add_sensor(
+    gs.sensors.TemperatureGrid(
+        entity_idx=platform.idx,
+        link_idx_local=0,
+        grid_size=(10, 10, 1),  # (nx, ny, nz) cells over the bounding box of the link
+        properties_dict=properties_dict,
+        ambient_temperature=22.0,  # degC
+        convection_coefficient=0.0,  # W/(m^2*K), 0.0 disables convective cooling
+        draw_debug=True,
+        debug_temperature_range=(0.0, 80.0),  # degC drawn from blue to red
+    )
+)
+
+scene.build()
+scene.step()
+
+temperatures = temperature_sensor.read()  # degC, shape ([n_envs,] nx, ny, nz)
+```
+
+## 温度如何演化 {/* #how-the-temperature-evolves */}
+
+在每一步中，Genesis World 按以下顺序分四个阶段更新网格：单元之间的扩散、由 `heat_generation` 产生的热量、通过接触的传导，最后是向周围空气的辐射和对流。
+
+扩散按连杆的导热系数在相邻单元之间传播热量，网格边界面上没有热流。传导与每个接触中的连杆交换热量，交换量与接触面积成正比。辐射和对流使表面单元向 `ambient_temperature` 冷却或升温。每个阶段都使用所涉及连杆的[材料属性](#material-properties)。
+
+## 材料属性 {/* #material-properties */}
+
+热量只在具有热学属性的连杆之间流动。通过 `properties_dict` 给出这些属性，它把**全局**连杆索引映射到一个 [`gs.sensors.TemperatureProperties`](api:genesis.options.sensors.options.TemperatureProperties)。键 `-1` 为字典中未列出的所有连杆设定默认值。没有这个键时，与未列出连杆的接触不交换热量，而且传感器所在的连杆必须列出。
+
+```python
+properties_dict = {
+    -1: gs.sensors.TemperatureProperties(  # default for unlisted links
+        base_temperature=-40.0,
+        conductivity=200.0,
+        density=2000.0,
+        specific_heat=1.0,
+        emissivity=0.85,
+    ),
+    platform.base_link_idx: gs.sensors.TemperatureProperties(
+        base_temperature=22.0,
+        conductivity=100.0,
+        density=1000.0,
+        specific_heat=0.2,
+        emissivity=0.4,
+    ),
+    pusher.base_link_idx: gs.sensors.TemperatureProperties(
+        base_temperature=200.0,  # hot
+        conductivity=1000.0,
+        density=2000.0,
+        specific_heat=1.0,
+        emissivity=0.8,
+    ),
+}
+```
+
+| 字段 | 含义 | 单位 |
+|---|---|---|
+| `base_temperature` | 连杆在开始时以及 `scene.reset()` 之后的温度 | °C |
+| `conductivity` | 导热系数 | W/(m·K) |
+| `density` | 质量密度 | kg/m³ |
+| `specific_heat` | 比热容 | J/(kg·K) |
+| `emissivity` | 辐射发射率，取值 0 到 1 | 无 |
+
+`properties_dict`、`ambient_temperature`、`convection_coefficient` 和 `simulate_all_link_temperatures` 由场景中所有温度传感器共享。Genesis World 会合并这些字典，保留最后设置的环境温度和对流系数，并且只要有一个传感器要求，就对每个连杆进行仿真。
+
+## 选项 {/* #options */}
+
+- **网格**。网格位于连杆坐标系中并覆盖其包围盒，因此随连杆一起移动和转动。单元 `(0, 0, 0)` 位于包围盒的下角。
+- **环境空气**。[`ambient_temperature`](api:genesis.options.sensors.options.TemperatureGrid.ambient_temperature) 是周围空气的温度，单位 °C。[`convection_coefficient`](api:genesis.options.sensors.options.TemperatureGrid.convection_coefficient) 是对流换热系数 *h*，单位 W/(m²·K)，设为 0.0 则关闭对流冷却。
+- **其他连杆**。[`simulate_all_link_temperatures`](api:genesis.options.sensors.options.TemperatureGrid.simulate_all_link_temperatures) 为 `False` 时，传感器自身所在连杆以外的每个连杆都保持其 `base_temperature`。设为 `True` 则同时为每个具有热学属性的连杆演化一个温度，并可从 `link_temperatures` 属性读取。
+- **发热**。[`heat_generation`](api:genesis.options.sensors.options.TemperatureGrid.heat_generation) 是一个形状与 `grid_size` 相同、单位为 W/m² 的数组，向选定单元注入热量，例如用来模拟连杆内部的加热元件。
+- **响应时间**。[`sensor_time_constant`](api:genesis.options.sensors.options.TemperatureGrid.sensor_time_constant) 以秒为单位，让 `read()` 经过一个一阶滞后滤波，以模拟感温元件的热容。`read_ground_truth()` 返回未经滤波的温度。时间常数为 0.0 时不施加滞后。
+
+:::tip
+
+`draw_debug=True` 会在查看器中按 `debug_temperature_range`（单位 °C）把每个单元从蓝色到红色着色。着色不影响 `read()` 返回的值。
+
+:::
+
+## 另请参阅 {/* #see-also */}
+
+- [记录数据](./recorders.mdx)：随仿真一起保存温度场。
+- [传感器](./index.mdx)：测量值与真值（ground truth）读取、历史，以及用 `scene.read_sensors()` 批量读取。

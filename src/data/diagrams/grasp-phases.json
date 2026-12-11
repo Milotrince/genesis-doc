@@ -1,0 +1,109 @@
+{
+  "width": 340,
+  "height": 436,
+  "alt": {
+    "en": "The pick runs in four phases. Approach: IK and plan_path bring the hand 0.25 m above the cube. Reach: IK and position control lower the hand to 0.13 m. Grasp: force control on the fingers. Lift: IK and position control raise the hand to 0.28 m.",
+    "ja": "ピックは 4 つのフェーズで進みます。接近: IK と plan_path でハンドを立方体の 0.25 m 上に運びます。到達: IK と位置制御でハンドを 0.13 m まで下ろします。把持: 指を力制御します。持ち上げ: IK と位置制御でハンドを 0.28 m まで上げます。",
+    "ko": "집기는 네 단계로 진행됩니다. 접근: IK와 plan_path가 손을 큐브 위 0.25 m로 옮깁니다. 도달: IK와 위치 제어가 손을 0.13 m까지 내립니다. 파지: 손가락에 힘 제어를 적용합니다. 들어 올리기: IK와 위치 제어가 손을 0.28 m까지 올립니다.",
+    "fr": "La saisie se déroule en quatre phases. Approche : IK et plan_path amènent la main 0,25 m au-dessus du cube. Descente : IK et contrôle en position abaissent la main à 0,13 m. Saisie : contrôle en force sur les doigts. Levée : IK et contrôle en position remontent la main à 0,28 m.",
+    "zh-Hans": "抓取分四个阶段。接近：IK 和 plan_path 把手部移到立方体上方 0.25 m。下探：IK 和位置控制把手部降到 0.13 m。抓取：手指力控制。抬起：IK 和位置控制把手部升至 0.28 m。"
+  },
+  "nodes": [
+    {
+      "id": "approach",
+      "x": 170,
+      "y": 50,
+      "w": 300,
+      "label": {
+        "en": "Approach",
+        "ja": "接近",
+        "ko": "접근",
+        "fr": "Approche",
+        "zh-Hans": "接近"
+      },
+      "detail": {
+        "en": "IK + plan_path\nhand 0.25 m above the cube",
+        "ja": "IK + plan_path\n立方体の 0.25 m 上にハンド",
+        "ko": "IK + plan_path\n큐브 위 0.25 m로 손 이동",
+        "fr": "IK + plan_path\nmain 0,25 m au-dessus du cube",
+        "zh-Hans": "IK + plan_path\n手部位于立方体上方 0.25 m"
+      },
+      "href": "/guides/robot-control/path-planning/"
+    },
+    {
+      "id": "reach",
+      "x": 170,
+      "y": 162,
+      "w": 300,
+      "label": {
+        "en": "Reach",
+        "ja": "到達",
+        "ko": "도달",
+        "fr": "Descente",
+        "zh-Hans": "下探"
+      },
+      "detail": {
+        "en": "IK, position control\nhand down to 0.13 m",
+        "ja": "IK、位置制御\nハンドを 0.13 m まで下ろす",
+        "ko": "IK, 위치 제어\n손을 0.13 m로 내림",
+        "fr": "IK, contrôle en position\nmain abaissée à 0,13 m",
+        "zh-Hans": "IK，位置控制\n手部下降到 0.13 m"
+      }
+    },
+    {
+      "id": "grasp",
+      "x": 170,
+      "y": 274,
+      "w": 300,
+      "label": {
+        "en": "Grasp",
+        "ja": "把持",
+        "ko": "파지",
+        "fr": "Saisie",
+        "zh-Hans": "抓取"
+      },
+      "detail": {
+        "en": "force control\non the fingers",
+        "ja": "指の\n力制御",
+        "ko": "손가락에\n힘 제어",
+        "fr": "contrôle en force\nsur les doigts",
+        "zh-Hans": "手指\n力控制"
+      },
+      "href": "/guides/get-started/control-your-robot/#pd-and-force-control"
+    },
+    {
+      "id": "lift",
+      "x": 170,
+      "y": 386,
+      "w": 300,
+      "label": {
+        "en": "Lift",
+        "ja": "持ち上げ",
+        "ko": "들어 올리기",
+        "fr": "Levée",
+        "zh-Hans": "抬起"
+      },
+      "detail": {
+        "en": "IK, position control\nhand up to 0.28 m",
+        "ja": "IK、位置制御\nハンドを 0.28 m まで上げる",
+        "ko": "IK, 위치 제어\n손을 0.28 m로 올림",
+        "fr": "IK, contrôle en position\nmain levée à 0,28 m",
+        "zh-Hans": "IK，位置控制\n手部升至 0.28 m"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "approach",
+      "to": "reach"
+    },
+    {
+      "from": "reach",
+      "to": "grasp"
+    },
+    {
+      "from": "grasp",
+      "to": "lift"
+    }
+  ]
+}

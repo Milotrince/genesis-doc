@@ -1,0 +1,151 @@
+{
+  "width": 680,
+  "height": 300,
+  "alt": {
+    "en": "A launcher, multiprocessing or torchrun, starts one process per GPU, pinned to its device by CUDA_VISIBLE_DEVICES and QD_VISIBLE_DEVICE. Each process calls gs.init() and builds its scene on its own GPU. In training, DDP averages the gradients of the processes.",
+    "ja": "ランチャー (multiprocessing または torchrun) は GPU ごとにプロセスを 1 つ起動し、CUDA_VISIBLE_DEVICES と QD_VISIBLE_DEVICE でそのデバイスに固定します。各プロセスは gs.init() を呼び、自分の GPU 上でシーンをビルドします。学習では DDP がプロセス間の勾配を平均します。",
+    "ko": "multiprocessing 또는 torchrun 런처가 GPU마다 프로세스 하나를 시작하며, 각 프로세스는 CUDA_VISIBLE_DEVICES와 QD_VISIBLE_DEVICE로 자기 디바이스에 고정됩니다. 각 프로세스는 gs.init()을 호출하고 자기 GPU에서 scene을 빌드합니다. 학습 시 DDP가 프로세스들의 기울기를 평균합니다.",
+    "fr": "Un lanceur, multiprocessing ou torchrun, démarre un processus par GPU, attaché à son device par CUDA_VISIBLE_DEVICES et QD_VISIBLE_DEVICE. Chaque processus appelle gs.init() et construit sa scène sur son propre GPU. À l'entraînement, DDP moyenne les gradients des processus.",
+    "zh-Hans": "启动器（multiprocessing 或 torchrun）为每个 GPU 启动一个进程，并用 CUDA_VISIBLE_DEVICES 和 QD_VISIBLE_DEVICE 把它固定到该设备。每个进程调用 gs.init()，并在自己的 GPU 上构建场景。训练时，DDP 对各进程的梯度取平均。"
+  },
+  "nodes": [
+    {
+      "id": "launcher",
+      "x": 340,
+      "y": 41.5,
+      "w": 260,
+      "tone": "accent",
+      "label": {
+        "en": "Launcher",
+        "ja": "ランチャー",
+        "ko": "런처",
+        "fr": "Lanceur",
+        "zh-Hans": "启动器"
+      },
+      "detail": {
+        "en": "multiprocessing or torchrun",
+        "ja": "multiprocessing または torchrun",
+        "ko": "multiprocessing 또는 torchrun",
+        "fr": "multiprocessing ou torchrun",
+        "zh-Hans": "multiprocessing 或 torchrun"
+      }
+    },
+    {
+      "id": "p0",
+      "x": 134,
+      "y": 149.0,
+      "w": 236,
+      "label": {
+        "en": "Process 0",
+        "ja": "プロセス 0",
+        "ko": "프로세스 0",
+        "fr": "Processus 0",
+        "zh-Hans": "进程 0"
+      },
+      "detail": {
+        "en": "CUDA_VISIBLE_DEVICES=0\nQD_VISIBLE_DEVICE=0",
+        "ja": "CUDA_VISIBLE_DEVICES=0\nQD_VISIBLE_DEVICE=0",
+        "ko": "CUDA_VISIBLE_DEVICES=0\nQD_VISIBLE_DEVICE=0",
+        "fr": "CUDA_VISIBLE_DEVICES=0\nQD_VISIBLE_DEVICE=0",
+        "zh-Hans": "CUDA_VISIBLE_DEVICES=0\nQD_VISIBLE_DEVICE=0"
+      }
+    },
+    {
+      "id": "p1",
+      "x": 546,
+      "y": 149.0,
+      "w": 236,
+      "label": {
+        "en": "Process 1",
+        "ja": "プロセス 1",
+        "ko": "프로세스 1",
+        "fr": "Processus 1",
+        "zh-Hans": "进程 1"
+      },
+      "detail": {
+        "en": "CUDA_VISIBLE_DEVICES=1\nQD_VISIBLE_DEVICE=1",
+        "ja": "CUDA_VISIBLE_DEVICES=1\nQD_VISIBLE_DEVICE=1",
+        "ko": "CUDA_VISIBLE_DEVICES=1\nQD_VISIBLE_DEVICE=1",
+        "fr": "CUDA_VISIBLE_DEVICES=1\nQD_VISIBLE_DEVICE=1",
+        "zh-Hans": "CUDA_VISIBLE_DEVICES=1\nQD_VISIBLE_DEVICE=1"
+      }
+    },
+    {
+      "id": "s0",
+      "x": 134,
+      "y": 257.0,
+      "w": 236,
+      "label": {
+        "en": "Scene on GPU 0",
+        "ja": "GPU 0 上のシーン",
+        "ko": "GPU 0의 씬",
+        "fr": "Scène sur GPU 0",
+        "zh-Hans": "GPU 0 上的场景"
+      },
+      "code": "gs.init(), scene.build(n_envs)"
+    },
+    {
+      "id": "s1",
+      "x": 546,
+      "y": 257.0,
+      "w": 236,
+      "label": {
+        "en": "Scene on GPU 1",
+        "ja": "GPU 1 上のシーン",
+        "ko": "GPU 1의 씬",
+        "fr": "Scène sur GPU 1",
+        "zh-Hans": "GPU 1 上的场景"
+      },
+      "code": "gs.init(), scene.build(n_envs)"
+    },
+    {
+      "id": "ddp",
+      "x": 340,
+      "y": 257.0,
+      "w": 140,
+      "tone": "quiet",
+      "label": {
+        "en": "DDP",
+        "ja": "DDP",
+        "ko": "DDP",
+        "fr": "DDP",
+        "zh-Hans": "DDP"
+      },
+      "detail": {
+        "en": "averages\ngradients",
+        "ja": "勾配を\n平均",
+        "ko": "기울기\n평균",
+        "fr": "moyenne les\ngradients",
+        "zh-Hans": "对梯度\n取平均"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "launcher",
+      "to": "p0"
+    },
+    {
+      "from": "launcher",
+      "to": "p1"
+    },
+    {
+      "from": "p0",
+      "to": "s0"
+    },
+    {
+      "from": "p1",
+      "to": "s1"
+    },
+    {
+      "from": "s0",
+      "to": "ddp",
+      "dashed": true
+    },
+    {
+      "from": "s1",
+      "to": "ddp",
+      "dashed": true
+    }
+  ]
+}

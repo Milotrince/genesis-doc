@@ -1,0 +1,11 @@
+# Examples
+
+Each reinforcement learning (RL) example that ships with Genesis World is a complete pipeline for one task: a gym-style environment with its observations, actions, and rewards, a training script, and an evaluation script that replays the policy in the viewer.
+
+| Example | Robot | Actions | Training |
+|---|---|---|---|
+| [Locomotion](./locomotion.mdx) | Unitree Go2 quadruped | joint position targets | PPO, 4096 environments |
+| [Drone hovering](./drone-hover.mdx) | Crazyflie quadrotor | rotor speeds | PPO, 8192 environments |
+| [Manipulation](./manipulation.mdx) | Franka arm | end-effector motion | PPO teacher, then a vision student by behavior cloning |
+
+If policy training in Genesis World is new to you, start with locomotion, the smallest of the three.

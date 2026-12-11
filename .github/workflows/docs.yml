@@ -1,0 +1,43 @@
+name: Docs content
+on:
+  push:
+    branches: [main, 'release/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      genesis-world-ref:
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - id: pin
+        env:
+          REF: ${{ inputs.genesis-world-ref }}
+        run: echo "ref=${REF:-$(cat genesis-world.ref)}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Genesis-Embodied-AI/genesis-world
+          ref: ${{ steps.pin.outputs.ref }}
+          path: engine
+          sparse-checkout: |
+            genesis
+            examples
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e
+      - run: npm ci
+      - run: npm run check
+        env:
+          GENESIS_SRC: ${{ github.workspace }}/engine
+      - run: npm run build
+        env:
+          GENESIS_SRC: ${{ github.workspace }}/engine

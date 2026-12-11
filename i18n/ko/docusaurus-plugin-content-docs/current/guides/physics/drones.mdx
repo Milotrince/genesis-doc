@@ -1,0 +1,135 @@
+---
+sidebar_position: 5
+source_hash: 507f82db8ecb
+---
+
+# 드론
+
+[`DroneEntity`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity)는 네 프로펠러의 속도로 구동되는 쿼드로터입니다. 각 프로펠러의 속도를 분당 회전수(**RPM**)로 설정하면, Genesis World가 각 속도를 해당 프로펠러의 추력과 요 토크로 바꿉니다. 아래 그림은 Genesis World에 포함된 Crazyflie 2.X로 이 모델을 실행합니다.
+
+<DroneMixer />
+
+## 프로펠러 RPM이 움직임이 되는 과정 {/* #how-propeller-rpm-becomes-motion */}
+
+매 스텝마다 Genesis World는 각 프로펠러 링크의 질량 중심에, 그 로컬 +Z축 방향으로 두 가지 하중을 가합니다.
+
+- **추력**: 힘 `F = KF * rpm²`입니다.
+- **반작용 토크**: 요 모멘트 `tau = KM * rpm² * spin`이며, `spin`은 반시계 방향 프로펠러에서 `+1`, 시계 방향 프로펠러에서 `-1`입니다.
+
+추력 계수 `KF`와 모멘트 계수 `KM`은 드론 URDF의 `<properties>` 태그에서 가져오며, 엔티티(entity)는 이를 [`KF`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KF)와 [`KM`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KM)으로 노출합니다. 포함된 `cf2x.urdf`의 경우 `KF`는 `3.16e-10` N/RPM², `KM`은 `7.94e-12` N·m/RPM²입니다. 추력은 RPM의 제곱에 비례하므로, 모든 프로펠러의 속도를 두 배로 하면 양력은 네 배가 됩니다.
+
+프로펠러는 본체의 모서리에 있으므로, 두 측면 사이의 추력 차이는 드론을 기울입니다. 시계 방향 쌍과 반시계 방향 쌍 사이의 속도 차이는 순 요 토크를 남깁니다. 그림은 세 가지 경우를 보여 줍니다.
+
+- **공통 RPM은 고도를 정합니다.** 같은 속도는 순수한 수직 추력을 만들며, 드론은 `4 * KF * rpm²`가 무게와 같아지는 RPM, 즉 `sqrt(m * g / (4 * KF))`에서 호버링합니다. 9.81 m/s²에서 27 g인 Crazyflie는 약 14476 RPM입니다.
+- **두 측면 사이의 차이는 자세를 정합니다.** +y 쪽 두 프로펠러를 빠르게 하면 그 쪽이 들리므로, 추력이 -y 쪽으로 기울고 드론은 그 방향으로 가속합니다.
+- **회전 쌍 사이의 차이는 기수 방향을 정합니다.** 반시계 방향 쌍(프로펠러 1과 3)을 빠르게 하고 시계 방향 쌍을 느리게 하면 드론이 제자리에서 회전합니다.
+
+:::note
+
+드론은 다른 강체 엔티티와 똑같습니다. 중력이 드론을 끌어당기고 프로펠러가 밀어 올립니다. 충돌 형상(포함된 `cf2x.urdf`에서는 본체를 감싸는 원기둥) 때문에 드론은 지면에 착지하고 다른 엔티티와 부딪힙니다.
+
+:::
+
+## 호버링 {/* #hovering */}
+
+드론을 공중에 띄워 두는 가장 작은 프로그램은 매 스텝마다 모든 프로펠러를 호버 RPM으로 설정합니다.
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01))
+scene.add_entity(gs.morphs.Plane())
+drone = scene.add_entity(gs.morphs.Drone(file="urdf/drones/cf2x.urdf", pos=(0.0, 0.0, 0.5)))
+scene.build()
+
+hover_rpm = 14475.8  # sqrt(m * g / (4 * KF)) for the CF2X under the default 9.81 m/s2 gravity
+for _ in range(1000):
+    drone.set_propellers_rpm([hover_rpm] * 4)
+    scene.step()
+```
+
+호버 RPM은 모델과 중력에 따라 달라집니다. [`examples/drone/fly.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly.py)와 `fly_route.py`는 9.8 m/s²에서의 호버 속도인 14468.43 RPM을 사용합니다. 이 값은 기본 [`gravity`](api:genesis.options.solvers.SimOptions.gravity)인 9.81 m/s²에서 무게보다 약 0.1% 작은 추력을 냅니다.
+
+## Drone morph {/* #drone-morph */}
+
+[`gs.morphs.Drone`](api:genesis.options.morphs.Drone)은 `file`로 지정한 URDF를 불러오며, 나머지 옵션의 기본값은 Crazyflie 2.X에 맞춰져 있습니다. 다음 호출은 드론을 기술하는 옵션을 기본값으로 설정합니다.
+
+```python
+drone = scene.add_entity(
+    gs.morphs.Drone(
+        file="urdf/drones/cf2x.urdf",
+        model="CF2X",  # "CF2X", "CF2P", or "RACE"
+        pos=(0.0, 0.0, 0.5),  # meters
+        euler=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        propellers_link_name=("prop0_link", "prop1_link", "prop2_link", "prop3_link"),
+        propellers_spin=(-1, 1, -1, 1),  # -1 clockwise, +1 counter-clockwise
+    ),
+)
+```
+
+`propellers_link_name`은 프로펠러의 순서를 정하므로, `set_propellers_rpm`은 값을 위치 순서대로 이 링크에 대응시킵니다. 각 링크가 힘을 받으므로, Genesis World는 URDF의 고정 링크를 병합할 때 이 링크를 유지합니다. `propellers_spin`은 각 반작용 토크의 부호를 정하며, `RACE` 모델은 네 부호를 모두 반전시킵니다.
+
+| `model` | `file` | 설명 |
+|---|---|---|
+| `CF2X` | `urdf/drones/cf2x.urdf` | Crazyflie 2.X, 대각선 위의 프로펠러 |
+| `CF2P` | `urdf/drones/cf2p.urdf` | Crazyflie 2.X, x축과 y축 위의 프로펠러 |
+| `RACE` | `urdf/drones/racer.urdf` | 레이싱 쿼드로터 |
+
+## 프로펠러 RPM 설정 {/* #setting-propeller-rpm */}
+
+[`set_propellers_rpm`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.set_propellers_rpm)은 유일한 구동 호출입니다. 프로펠러마다 하나의 RPM을 `([n_envs,] n_propellers)` 형태로 받으며, 음이 아닌 값을 기대하지만 검사하지는 않습니다.
+
+:::warning
+
+`set_propellers_rpm`은 스텝마다 한 번, `scene.step()` 전에 호출합니다. 각 호출은 뷰어가 각 프로펠러를 그리는 각도도 진행시키므로, 같은 스텝에서 두 번 호출하면 예외가 발생합니다.
+
+:::
+
+[`examples/drone/interactive_drone.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/interactive_drone.py)는 공통 추력에 `[-1, 1]`로 잘라 낸 프로펠러별 오프셋을 더해 키보드로 드론을 조종합니다.
+
+```python title="examples/drone/interactive_drone.py"
+clipped_dir = np.clip(self.cur_dir, -1.0, 1.0)
+rpms = self.thrust + clipped_dir * self.rotation_delta
+return np.clip(rpms, 0, 25000)
+```
+
+위쪽 화살표는 `(1, 1, -1, -1)`을 더해 -y 쪽의 프로펠러 0과 1을 빠르게 하므로, 드론이 +y 쪽으로 기울어 카메라에서 멀어지는 방향으로 날아갑니다. 왼쪽과 오른쪽 화살표는 `(-1, 1, -1, 1)`과 그 반대를 더해 회전 쌍의 속도를 바꾸고, 드론을 제자리에서 회전시킵니다.
+
+## 폐루프 제어 {/* #closed-loop-control */}
+
+개루프 RPM 스케줄은 점점 어긋납니다. 목표 지점으로 날아가려면 `DroneEntity`가 강체 엔티티의 getter에서 물려받은 상태로 루프를 닫습니다.
+
+```python
+pos = drone.get_pos()  # shape ([n_envs,] 3), meters
+vel = drone.get_vel()  # shape ([n_envs,] 3), m/s
+quat = drone.get_quat()  # shape ([n_envs,] 4), (w, x, y, z)
+```
+
+[`examples/drone/quadcopter_controller.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/quadcopter_controller.py)는 위치에서 속도, 자세로 이어지는 PID 제어기를 직렬로 연결합니다. 마지막 단계는 그림과 같이 보정값을 네 개의 RPM으로 섞습니다.
+
+```python title="examples/drone/quadcopter_controller.py"
+M1 = self.__base_rpm + (thrust - roll - pitch - yaw - x_vel + y_vel)
+M2 = self.__base_rpm + (thrust - roll + pitch + yaw + x_vel + y_vel)
+M3 = self.__base_rpm + (thrust + roll + pitch - yaw + x_vel - y_vel)
+M4 = self.__base_rpm + (thrust + roll - pitch + yaw - x_vel - y_vel)
+```
+
+[`examples/drone/fly_route.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly_route.py)는 이 제어기로 일련의 경유점을 따라 비행하며, 각 RPM을 적용하기 전에 호버 RPM의 0.9배에서 1.5배 사이로 제한합니다.
+
+## 여러 환경 {/* #multiple-environments */}
+
+RPM 제어는 [병렬 환경](../get-started/parallel-simulation.mdx)에 걸쳐 배치로 처리됩니다. `n_envs`로 빌드한 다음, 환경마다 RPM 한 행을 전달합니다.
+
+```python
+scene.build(n_envs=32)
+
+rpms = np.tile([hover_rpm] * drone.n_propellers, (32, 1))  # shape (n_envs, n_propellers)
+drone.set_propellers_rpm(rpms)
+```
+
+## 참고 항목 {/* #see-also */}
+
+- [드론 호버링](../policy-training/examples/drone-hover.mdx): 이 엔티티를 기반으로 만든 강화 학습(reinforcement learning) 환경입니다.
+- [DroneEntity 레퍼런스](../../api/engine/entity/drone-entity.mdx): 클래스 API 전체입니다.

@@ -1,0 +1,394 @@
+{
+  "width": 720,
+  "height": 706,
+  "alt": {
+    "en": "The guides arranged by the four parts of a Genesis World program. Initialize: pick a backend and precision. Scene: load assets, fix mesh collisions, configure rigid bodies, add deformables and fluids, couple materials and generate terrain. Build: run many environments, on one or several GPUs. Loop: drive joints, reach a pose with IK, plan a path, read sensors, render, watch in the viewer, save the state, compute gradients, randomize the domain and train a policy.",
+    "ja": "Genesis World のプログラムの 4 つの部分ごとに並べたガイド。初期化: バックエンドと精度を選ぶ。シーン: アセットの読み込み、メッシュの衝突の修正、剛体の設定、変形体と流体の追加、マテリアルの連成、地形の生成。ビルド: 多数の環境を 1 台または複数の GPU で実行する。ループ: ジョイントの駆動、IK による姿勢への到達、経路の計画、センサーの読み取り、レンダリング、ビューアーでの観察、状態の保存、勾配の計算、ドメインのランダム化、方策の学習。",
+    "ko": "Genesis World 프로그램의 네 부분에 따라 정리한 가이드입니다. 초기화: 백엔드와 정밀도를 고릅니다. 씬: 에셋을 불러오고, 메시 충돌을 바로잡고, 강체를 설정하고, 변형체와 유체를 추가하고, 재질을 커플링하고, 지형을 생성합니다. 빌드: 하나 또는 여러 GPU에서 많은 환경을 실행합니다. 루프: 조인트를 구동하고, IK로 자세에 도달하고, 경로를 계획하고, 센서를 읽고, 렌더링하고, 뷰어에서 보고, 상태를 저장하고, 기울기를 계산하고, 도메인을 무작위화하고, 정책을 학습합니다.",
+    "fr": "Les guides classés selon les quatre parties d'un programme Genesis World. Initialisation : choisir le backend et la précision. Scène : charger des assets, corriger les collisions d'un maillage, configurer les corps rigides, ajouter des déformables et des fluides, coupler des matériaux et générer un terrain. Build : lancer de nombreux environnements, sur un ou plusieurs GPU. Boucle : actionner les articulations, atteindre une pose par IK, planifier un chemin, lire les capteurs, faire le rendu, observer dans la visionneuse, sauvegarder l'état, calculer des gradients, randomiser le domaine et entraîner une politique.",
+    "zh-Hans": "按 Genesis World 程序的四个部分排列的指南。初始化：选择后端和精度。场景：加载资产，修复网格碰撞，配置刚体，添加可变形体和流体，耦合不同材料，生成地形。构建：在一块或多块 GPU 上运行大量环境。循环：驱动关节、用 IK 到达位姿、规划路径、读取传感器、渲染、在查看器中观察、保存与恢复状态、计算梯度、域随机化和训练策略。"
+  },
+  "groups": [
+    {
+      "x": 8,
+      "y": 0,
+      "w": 704,
+      "h": 88
+    },
+    {
+      "x": 8,
+      "y": 112,
+      "w": 704,
+      "h": 179.0
+    },
+    {
+      "x": 8,
+      "y": 315.0,
+      "w": 704,
+      "h": 88
+    },
+    {
+      "x": 8,
+      "y": 427.0,
+      "w": 704,
+      "h": 279.0
+    }
+  ],
+  "nodes": [
+    {
+      "id": "init",
+      "x": 86,
+      "y": 44.0,
+      "w": 128,
+      "label": {
+        "en": "Initialize",
+        "ja": "初期化",
+        "ko": "초기화",
+        "fr": "Initialiser",
+        "zh-Hans": "初始化"
+      },
+      "code": "gs.init()"
+    },
+    {
+      "id": "init-0",
+      "x": 296,
+      "y": 44.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Pick a backend and precision",
+        "ja": "バックエンドと精度を選ぶ",
+        "ko": "백엔드와 정밀도 선택",
+        "fr": "Choisir backend et précision",
+        "zh-Hans": "选择后端和精度"
+      },
+      "href": "/guides/using-the-api/initialization/"
+    },
+    {
+      "id": "scene",
+      "x": 86,
+      "y": 156.0,
+      "w": 128,
+      "label": {
+        "en": "Scene",
+        "ja": "シーン",
+        "ko": "씬",
+        "fr": "Scène",
+        "zh-Hans": "场景"
+      },
+      "code": "gs.Scene()"
+    },
+    {
+      "id": "scene-0",
+      "x": 296,
+      "y": 156.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Load a robot or a mesh",
+        "ja": "ロボットやメッシュを読み込む",
+        "ko": "로봇 또는 메시 불러오기",
+        "fr": "Charger robot ou maillage",
+        "zh-Hans": "加载机器人或网格"
+      },
+      "href": "/guides/assets/loading-assets/"
+    },
+    {
+      "id": "scene-1",
+      "x": 572,
+      "y": 156.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Fix a mesh's collisions",
+        "ja": "メッシュの衝突を直す",
+        "ko": "메시 충돌 바로잡기",
+        "fr": "Collisions d'un maillage",
+        "zh-Hans": "修复网格的碰撞"
+      },
+      "href": "/guides/assets/mesh-processing/"
+    },
+    {
+      "id": "scene-2",
+      "x": 296,
+      "y": 206.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Configure rigid bodies",
+        "ja": "剛体を設定する",
+        "ko": "강체 설정",
+        "fr": "Configurer les corps rigides",
+        "zh-Hans": "配置刚体"
+      },
+      "href": "/guides/physics/rigid-bodies/"
+    },
+    {
+      "id": "scene-3",
+      "x": 572,
+      "y": 206.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Add deformables and fluids",
+        "ja": "変形体と流体を追加する",
+        "ko": "변형체와 유체 추가",
+        "fr": "Déformables et fluides",
+        "zh-Hans": "添加可变形体和流体"
+      },
+      "href": "/guides/physics/deformables-and-fluids/"
+    },
+    {
+      "id": "scene-4",
+      "x": 296,
+      "y": 256.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Couple different materials",
+        "ja": "異なるマテリアルを連成する",
+        "ko": "서로 다른 재질 커플링",
+        "fr": "Coupler différents matériaux",
+        "zh-Hans": "耦合不同材料"
+      },
+      "href": "/guides/physics/coupling/"
+    },
+    {
+      "id": "scene-5",
+      "x": 572,
+      "y": 256.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Generate terrain",
+        "ja": "地形を生成する",
+        "ko": "지형 생성",
+        "fr": "Générer un terrain",
+        "zh-Hans": "生成地形"
+      },
+      "href": "/guides/physics/terrain/"
+    },
+    {
+      "id": "build",
+      "x": 86,
+      "y": 359.0,
+      "w": 128,
+      "label": {
+        "en": "Build",
+        "ja": "ビルド",
+        "ko": "빌드",
+        "fr": "Build",
+        "zh-Hans": "构建"
+      },
+      "code": "scene.build()"
+    },
+    {
+      "id": "build-0",
+      "x": 296,
+      "y": 359.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Run many environments fast",
+        "ja": "多数の環境を高速化",
+        "ko": "다수 환경 고속 실행",
+        "fr": "Environnements rapides",
+        "zh-Hans": "高效运行大量环境"
+      },
+      "href": "/guides/performance/efficient-environments/"
+    },
+    {
+      "id": "build-1",
+      "x": 572,
+      "y": 359.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Spread over several GPUs",
+        "ja": "複数の GPU に分散する",
+        "ko": "여러 GPU로 분산",
+        "fr": "Répartir sur plusieurs GPU",
+        "zh-Hans": "分布到多块 GPU"
+      },
+      "href": "/guides/performance/multi-gpu/"
+    },
+    {
+      "id": "loop",
+      "x": 86,
+      "y": 471.0,
+      "w": 128,
+      "label": {
+        "en": "Loop",
+        "ja": "ループ",
+        "ko": "루프",
+        "fr": "Boucle",
+        "zh-Hans": "循环"
+      },
+      "code": "scene.step()"
+    },
+    {
+      "id": "loop-0",
+      "x": 296,
+      "y": 471.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Drive joints with actuators",
+        "ja": "ジョイントを駆動",
+        "ko": "액추에이터로 조인트 구동",
+        "fr": "Actionner les articulations",
+        "zh-Hans": "用执行器驱动关节"
+      },
+      "href": "/guides/physics/joints-and-actuators/"
+    },
+    {
+      "id": "loop-1",
+      "x": 572,
+      "y": 471.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Reach a pose with IK",
+        "ja": "IK で姿勢に到達する",
+        "ko": "IK로 자세 도달",
+        "fr": "Atteindre une pose par IK",
+        "zh-Hans": "用 IK 到达位姿"
+      },
+      "href": "/guides/robot-control/ik-and-motion-planning/"
+    },
+    {
+      "id": "loop-2",
+      "x": 296,
+      "y": 521.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Plan a collision-free path",
+        "ja": "衝突のない経路を計画する",
+        "ko": "충돌 없는 경로 계획",
+        "fr": "Chemin sans collision",
+        "zh-Hans": "规划无碰撞路径"
+      },
+      "href": "/guides/robot-control/path-planning/"
+    },
+    {
+      "id": "loop-3",
+      "x": 572,
+      "y": 521.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Read the sensors",
+        "ja": "センサーを読む",
+        "ko": "센서 읽기",
+        "fr": "Lire les capteurs",
+        "zh-Hans": "读取传感器"
+      },
+      "href": "/guides/sensing/"
+    },
+    {
+      "id": "loop-4",
+      "x": 296,
+      "y": 571.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Render images and videos",
+        "ja": "画像や動画をレンダリングする",
+        "ko": "이미지와 비디오 렌더링",
+        "fr": "Rendre images et vidéos",
+        "zh-Hans": "渲染图像和视频"
+      },
+      "href": "/guides/rendering/cameras/"
+    },
+    {
+      "id": "loop-5",
+      "x": 572,
+      "y": 571.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Watch it in the viewer",
+        "ja": "ビューアーで観察する",
+        "ko": "뷰어에서 보기",
+        "fr": "Voir dans la visionneuse",
+        "zh-Hans": "在查看器中观察"
+      },
+      "href": "/guides/viewer/visualization/"
+    },
+    {
+      "id": "loop-6",
+      "x": 296,
+      "y": 621.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Save and restore the state",
+        "ja": "状態を保存して復元する",
+        "ko": "상태 저장과 복원",
+        "fr": "Sauver et restaurer l'état",
+        "zh-Hans": "保存和恢复状态"
+      },
+      "href": "/guides/using-the-api/checkpoints/"
+    },
+    {
+      "id": "loop-7",
+      "x": 572,
+      "y": 621.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Compute physics gradients",
+        "ja": "物理の勾配を計算する",
+        "ko": "물리 기울기 계산",
+        "fr": "Calculer les gradients",
+        "zh-Hans": "计算物理梯度"
+      },
+      "href": "/concepts/differentiable-simulation/"
+    },
+    {
+      "id": "loop-8",
+      "x": 296,
+      "y": 671.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Randomize the domain",
+        "ja": "ドメインをランダム化する",
+        "ko": "도메인 무작위화",
+        "fr": "Randomiser le domaine",
+        "zh-Hans": "域随机化"
+      },
+      "href": "/guides/policy-training/domain-randomization/"
+    },
+    {
+      "id": "loop-9",
+      "x": 572,
+      "y": 671.0,
+      "w": 264,
+      "shape": "pill",
+      "label": {
+        "en": "Train a policy with RL",
+        "ja": "RL で方策を学習する",
+        "ko": "RL로 정책 학습",
+        "fr": "Entraîner une politique RL",
+        "zh-Hans": "用 RL 训练策略"
+      },
+      "href": "/guides/policy-training/"
+    }
+  ],
+  "edges": [
+    {
+      "from": "init",
+      "to": "scene"
+    },
+    {
+      "from": "scene",
+      "to": "build"
+    },
+    {
+      "from": "build",
+      "to": "loop"
+    }
+  ]
+}

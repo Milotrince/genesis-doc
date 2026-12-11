@@ -1,0 +1,186 @@
+---
+sidebar_position: 2
+source_hash: 42a99d0b6237
+---
+
+# IPC カプラー
+
+IPC カプラーは、増分ポテンシャル接触（incremental potential contact、IPC）で接触を解決します。IPC は [libuipc](https://github.com/spiriMirror/libuipc) ライブラリ上に構築された、バリア（barrier）に基づくモデルです。IPC カプラーはカップリングするすべての物体を 1 つの滑らかなポテンシャルで進め、そのバリア項は 2 つの表面が近づくにつれて際限なく大きくなります。そのため IPC の接触は、2 つの物体をどれだけ強く押し付けても交差しません。IPC はレガシーカプラーよりステップあたりの時間がかかります。
+
+自己衝突のある布、互いに強く押し付けられる有限要素法（finite element method、FEM）の固体、変形体の物体を閉じてつかむグリッパーに使います。物質点法（material point method、MPM）、平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）、位置ベース動力学（position-based dynamics、PBD）のエンティティ（entity）を含むシーンや、粗い剛体の接触にはレガシーカプラーを使います。3 つのカプラーの比較は[カップリング](./index.mdx)にあります。
+
+## インストール {/* #installation */}
+
+IPC は `libuipc` に依存し、`libuipc` はオプションの `pyuipc` パッケージとして配布されています。
+
+```bash
+pip install pyuipc
+```
+
+:::warning
+
+`pyuipc` は x86 の Linux と Windows で、CPU または NVIDIA GPU に対応しています。`pyuipc` がない場合、[`IPCCouplerOptions`](api:genesis.options.solvers.IPCCouplerOptions) を使ってシーンを作成すると `ImportError` が送出されます。
+
+:::
+
+## 最小の例 {/* #minimal-example */}
+
+完全なスクリプトは [`examples/ipc/ipc_objects_falling.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_objects_falling.py) です。布のシートが剛体の箱と柔らかい FEM のボールの上に落ち、そのすべてを IPC が解決します。`IPCCouplerOptions` を `coupler_options` として渡してカプラーを選びます。
+
+```python title="examples/ipc/ipc_objects_falling.py"
+import genesis as gs
+
+# ...
+gs.init(backend=gs.cpu, logging_level="info")
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.02,
+    ),
+    coupler_options=gs.options.IPCCouplerOptions(
+        contact_d_hat=0.01,  # Contact barrier distance (10mm) - must be appropriate for mesh resolution
+        two_way_coupling=True,  # Enable two-way coupling (forces from IPC to Genesis rigid bodies)
+    ),
+    # ...
+)
+```
+
+IPC はタイムステップ、重力、微分可能モードを [`SimOptions`](api:genesis.options.solvers.SimOptions) から読み取ります。IPC がカップリングするすべての物体は `SimOptions` の重力で落下するので、ソルバーのオプションで異なる `gravity` を設定するとビルド時に例外が送出されます。IPC は勾配を伝えないので、`requires_grad=True` のシーンもビルド時に例外を送出します。
+
+エンティティはマテリアルを通して IPC のワールドに加わります。布は FEM のシェルで、マテリアルは [`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth) です。
+
+```python title="examples/ipc/ipc_objects_falling.py"
+asset_path = snapshot_download(
+    repo_type="dataset",
+    repo_id="Genesis-Intelligence/assets",
+    revision="8aa8fcd60500b9f3a36c356080224bdb1be9ee59",
+    allow_patterns="IPC/grid20x20.obj",
+    max_workers=1,
+)
+cloth = scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file=f"{asset_path}/IPC/grid20x20.obj",
+        scale=1.5,
+        pos=(0.0, 0.0, 1.0),
+        euler=(120, -30, 0),
+    ),
+    material=gs.materials.FEM.Cloth(
+        E=1e5,  # Young's modulus (Pa) - soft cloth (100 kPa)
+        nu=0.499,  # Poisson's ratio - nearly incompressible
+        rho=200,  # Density (kg/m^3)
+        thickness=0.001,  # Shell thickness (m) - 1mm
+        bending_stiffness=50.0,  # Bending resistance
+    ),
+    # ...
+)
+```
+
+バリアには `contact_d_hat` より大きな三角形が必要なので、この例では粗い `grid20x20.obj` メッシュをダウンロードしています。バリア距離より細かいメッシュは、バリアの厚みを破ります。`contact_d_hat` はメッシュの解像度に合わせて決めます。
+
+IPC が完全に駆動する受動的な剛体の小道具には、`coup_type="ipc_only"` を指定します。
+
+```python title="examples/ipc/ipc_objects_falling.py"
+cube_size = 0.2
+cube_height = 0.3  # Height below cloth
+box = scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(-0.25, 0, cube_height),
+        size=(cube_size, cube_size, cube_size),
+    ),
+    material=gs.materials.Rigid(
+        rho=500,
+        coup_type="ipc_only",
+    ),
+    # ...
+)
+```
+
+## 剛体エンティティのカップリングの方法 {/* #how-rigid-entities-couple */}
+
+FEM のエンティティは頂点の位置を通してカップリングします。剛体エンティティは、アフィンボディダイナミクス（affine body dynamics、ABD）によって、リンクごとに 1 つのアフィンボディとして IPC のワールドに入ります。Genesis World との状態のやり取りの方法は、その [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) マテリアルが `coup_type` で宣言します。
+
+<Diagram id="ipc-coup-type" />
+
+- **`two_way_soft_constraint`:** Genesis World が各リンクを駆動し、柔らかい位置と向きの拘束がそのリンクをアフィンボディに結び付けるので、接触力が Genesis World に戻ります。浮遊ベースのロボットや、一部のリンクだけをカップリングするアームに使います。
+- **`external_articulation`:** IPC がロボットを自由度（degree of freedom）のレベルでカップリングします。固定ベースと自由度を持つジョイントが必要で、そうでなければ例外を送出します。
+- **`ipc_only`:** IPC が重力と衝突を含めて物体のダイナミクスを担当し、その結果の姿勢を Genesis World に書き戻します。多関節でない剛体の物体にのみ適用でき、マテリアルに `gravity_compensation=0` が必要です。
+
+`two_way_soft_constraint` のロボットで、アームを除いたグリッパーの指など一部のリンクだけをカップリングするには、それらを `coup_links` で指定します。
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda_non_overlap.xml"),
+    material=gs.materials.Rigid(
+        coup_type="two_way_soft_constraint",
+        coup_links=("left_finger", "right_finger"),
+        coup_friction=0.8,
+    ),
+)
+```
+
+摩擦は各マテリアルの特性で、剛体のマテリアルでは `coup_friction`、FEM のマテリアルでは `friction_mu` です。接触の剛性は [`IPCCouplerOptions.contact_resistance`](api:genesis.options.solvers.IPCCouplerOptions.contact_resistance) で決まり、マテリアルは自身の `contact_resistance` でこれを上書きします。剛体エンティティを IPC のワールドから除外するには `needs_coup=False` を渡し、カップリングの力を残して接触だけを外すには `enable_coup_collision=False` を渡します。
+
+IPC はすべての環境で共有する 1 つの IPC シーンをビルドします。そのため、`RigidOptions` の `batch_links_info`、`batch_dofs_info`、`batch_joints_info` や、entity spec の一部のリンクや geom に設定した密度や摩擦に対して例外を送出します。これらは代わりにマテリアルで設定します。
+
+## カプラーのオプション {/* #coupler-options */}
+
+`IPCCouplerOptions` は Genesis World のカップリングの挙動を保持し、残りを libuipc に渡します。設定しなかったオプションには libuipc 自身の値が使われます。カップリングのオプションは次のとおりです。
+
+- [`contact_d_hat`](api:genesis.options.solvers.IPCCouplerOptions.contact_d_hat) は接触のバリア距離で、[`contact_friction_enable`](api:genesis.options.solvers.IPCCouplerOptions.contact_friction_enable) はすべての接触の摩擦を有効または無効にします。[`contact_resistance`](api:genesis.options.solvers.IPCCouplerOptions.contact_resistance) は、地面との接触の剛性と、マテリアルで剛性を設定していないすべてのエンティティの接触の剛性を設定します。
+- [`constraint_strength_translation`](api:genesis.options.solvers.IPCCouplerOptions.constraint_strength_translation) と [`constraint_strength_rotation`](api:genesis.options.solvers.IPCCouplerOptions.constraint_strength_rotation) は、アフィンボディが Genesis World のリンクにどれだけ硬く追従するかを設定します。追従を密にするには値を大きくし、カップリングが不安定になる場合は小さくします。
+- IPC の力とトルクを Genesis World の剛体に返さないようにするには、[`two_way_coupling`](api:genesis.options.solvers.IPCCouplerOptions.two_way_coupling) を無効にします。
+- Genesis World がすでに地面の平面との接触を扱っている場合は、[`enable_rigid_ground_contact`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_ground_contact) を無効にします。柔らかい物体同士と、柔らかい物体と剛体の接触だけを残すには、[`enable_rigid_rigid_contact`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_rigid_contact) を無効にします。
+- `external_articulation` で [`enable_rigid_dofs_sync`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_dofs_sync) を有効にすると、IPC の参照用の自由度の状態を毎ステップ Genesis World と同期します。カップリングは密になりますが、小さなずれを増幅することがあります。
+
+ニュートン法、直線探索、線形方程式、衝突検出のオプションは [IPC カプラーの API](../../../api/engine/couplers/ipc-coupler.mdx) に載っています。
+
+## ロボットによる把持 {/* #robot-grasping */}
+
+[`examples/ipc/ipc_robot_grasp_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_robot_grasp_cube.py) では、Franka のアームが変形体の立方体を把持して持ち上げます。重要なのは指と立方体の接触だけなので、IPC は指だけをカップリングし、シーンは IPC の剛体同士の接触と地面との接触を無効にしています。
+
+```python title="examples/ipc/ipc_robot_grasp_cube.py"
+coupler_options = None
+if not args.no_ipc:
+    coupler_options = gs.options.IPCCouplerOptions(
+        newton_translation_tolerance=10.0,
+        constraint_strength_translation=10.0,
+        constraint_strength_rotation=10.0,
+        enable_rigid_ground_contact=False,
+        enable_rigid_rigid_contact=False,
+    )
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,
+    ),
+    coupler_options=coupler_options,
+    # ...
+)
+# ...
+if not args.no_ipc:
+    cube_material = gs.materials.FEM.Elastic(
+        E=5.0e4,
+        nu=0.45,
+        rho=1000.0,
+        friction_mu=0.5,
+        model="stable_neohookean",
+    )
+else:
+    cube_material = gs.materials.Rigid()
+scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(0.65, 0.0, 0.03),
+        size=(0.05, 0.05, 0.05),
+    ),
+    material=cube_material,
+    # ...
+)
+```
+
+`--coup-type external_articulation` を付けて実行すると、代わりにアーム全体を自由度のレベルでカップリングします。[`examples/ipc/ipc_robot_cloth_teleop.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_robot_cloth_teleop.py) は、キーボードでアームを操作して 2 枚の布を扱います。
+
+## 関連項目 {/* #see-also */}
+
+- [カップリング](./index.mdx): レガシーカプラー、SAP カプラー、IPC カプラーの選び方。
+- [SAP カプラー](./sap-coupler.mdx): 剛体と FEM の接触のための凸な接触ソルバー。
+- [非剛体ソルバー](../../../concepts/physics/soft-solvers/index.mdx): FEM、布、その他の変形体のモデル。

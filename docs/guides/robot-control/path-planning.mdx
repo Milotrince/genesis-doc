@@ -1,0 +1,143 @@
+---
+sidebar_position: 3
+---
+
+# Path planning
+
+[`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) finds a collision-free path through the joint space of a robot, from its current configuration to a goal configuration. It is a kinematic planner: it checks which joint configurations collide with the scene, and ignores forces and dynamics.
+
+<Diagram id="path-plan" />
+
+## Minimal example
+
+Solve inverse kinematics for a goal pose, plan a path to that configuration, then drive the robot along it:
+
+```python
+end_effector = franka.get_link("hand")
+
+qpos_goal = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),  # m, world frame
+    quat=np.array([0, 1, 0, 0]),  # (w, x, y, z), the gripper points down
+)
+
+path = franka.plan_path(
+    qpos_goal=qpos_goal,
+    num_waypoints=200,  # 200 steps at dt = 0.01 s: 2 s of motion
+)
+
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+
+# Let the PD controller reach the last waypoint
+for i in range(100):
+    scene.step()
+```
+
+Sent one per step, the waypoints make a motion of `num_waypoints * dt` seconds. Each waypoint is a full configuration, so `path` has shape `(num_waypoints, n_qs)` in a scene without parallel environments. A position controller trails its target, which is why the loop steps a little longer after the last waypoint before the next phase starts.
+
+To check a path before running it, draw it in the viewer:
+
+```python
+path_debug = scene.draw_debug_path(path, franka)
+# ... execute the path ...
+scene.clear_debug_object(path_debug)
+```
+
+## Planning in configuration space
+
+The planner works in **configuration space**, where a point is a full joint configuration `qpos` and not a pose in the world. It searches for a sequence of configurations from the start to the goal in which no configuration puts the robot in collision. Two consequences follow:
+
+- **Inverse kinematics comes first.** A task usually gives a pose of the end-effector in the world, and the planner takes a joint configuration, so pass the output of [inverse kinematics](./ik-and-motion-planning.mdx#solving-inverse-kinematics) as `qpos_goal`.
+- **Planning moves nothing.** `plan_path()` returns waypoints, and the robot moves only when you send them to a controller and step the scene.
+
+The two planners of `plan_path()` are sampling-based and randomized. Given enough nodes and time, they find a path whenever one exists, but two runs on the same problem can return different paths, and a hard problem can fail within the budget of nodes, time, and retries.
+
+## Planners and options
+
+[`planner`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) selects one of two planners:
+
+| Planner | Search |
+|---|---|
+| `"RRTConnect"` | Grows one tree from the start and one from the goal, and connects them. It usually finds a path faster. |
+| `"RRT"` | Grows one tree from the start toward the goal. |
+
+The other options control the search and the output:
+
+| Option | Meaning |
+|---|---|
+| `qpos_start` | Start configuration. `None` starts from the current configuration of the robot. |
+| `resolution` | Step in joint space between checked configurations, in radians for a revolute joint. A smaller step finds thinner obstacles, and costs more checks. |
+| `max_nodes` | Largest size of the tree in one attempt. |
+| `timeout` | Wall-clock budget of one attempt, in seconds, checked between iterations. |
+| `max_retry` | Number of extra attempts after a failed one, for the environments that failed. |
+| `smooth_path` | Shorten the found path before resampling it. |
+| `num_waypoints` | Number of waypoints in the returned path. |
+| `ignore_collision` | Skip collision checks, both while the tree grows and on the resampled path. |
+
+The [`plan_path()` reference](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) gives the defaults.
+
+:::warning
+
+Reduce `resolution` when a path looks valid but crosses an obstacle. The planner checks configurations `resolution` apart along each segment, so an obstacle thinner than that step in joint space can fall between two checks.
+
+:::
+
+## Planning while carrying an object
+
+Once the robot holds an object, the object sweeps through space with the hand, so the planner must check it for collision too. Name the link that holds the object and pass the object:
+
+```python
+path = franka.plan_path(
+    qpos_goal=place_qpos,
+    ee_link_name="hand",
+    with_entity=cube,
+)
+```
+
+The planner moves the object rigidly with that link while it searches, and adds no constraint to the simulation. The object must be an entity with a single link. To weld links together in the simulation itself, see [Dynamic equality constraints](../physics/equality-constraints.mdx).
+
+## Checking whether planning succeeded
+
+Pass `return_valid_mask=True` to also get whether the plan succeeded. In a scene without parallel environments, the flag is a single boolean:
+
+```python
+path, is_valid = franka.plan_path(qpos_goal=qpos_goal, return_valid_mask=True)
+if not is_valid:
+    print("no collision-free path found within the budget")
+```
+
+Check the flag before sending the waypoints. A failed plan still returns a tensor with the shape of a path, and that tensor is not a usable path. When every environment fails, the tensor is all zeros.
+
+## Planning across parallel environments
+
+In a [batched scene](../get-started/parallel-simulation.mdx), `plan_path()` plans for every environment at once. The path gains an environment axis between the waypoint axis and the joint axis:
+
+```python
+scene.build(n_envs=16)
+
+path = franka.plan_path(qpos_goal=qpos_goal)
+path.shape  # (num_waypoints, 16, n_qs)
+```
+
+Pass `envs_idx` to plan for some environments, and the environment axis then has one entry per index. A randomized planner may solve some environments and fail others, so combine `envs_idx` with `return_valid_mask` to see which succeeded:
+
+```python
+path, valid = franka.plan_path(
+    qpos_goal=qpos_goal,
+    envs_idx=[0, 5, 10],
+    return_valid_mask=True,
+)  # path: (num_waypoints, 3, n_qs), valid: (3,)
+```
+
+## Limitations
+
+- **Free and spherical joints:** the planner raises for an entity with a free or a spherical joint, so it cannot plan for a mobile base modeled as a free joint.
+- **Planning without collisions:** `ignore_collision=True` still grows a randomized tree, so the path is not a straight line in joint space. Use it only when you know the space is clear.
+
+## See also
+
+- [Inverse kinematics and motion planning](./ik-and-motion-planning.mdx): inverse kinematics, planning, and gripper control in one pick-and-place task, [`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py).
+- [Advanced and parallel IK](./advanced-ik.mdx): goal configurations for several links, or for every environment at once.
+- [Control your robot](../get-started/control-your-robot.mdx): the controllers that execute the waypoints.

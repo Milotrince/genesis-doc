@@ -1,0 +1,182 @@
+---
+sidebar_position: 1
+source_hash: d01ec2938d82
+---
+
+# MPM
+
+物質点法（material point method、MPM）は、連続体マテリアルを 2 つの表現で同時にシミュレーションします。粒子がマテリアルの質量、速度、変形を持ち、背景グリッドが粒子間の力を解きます。各サブステップは、状態を粒子からグリッドへ移し、また粒子へ戻します。
+
+<Diagram id="mpm-substep" />
+
+グリッドは記憶を持ちません。Genesis World はサブステップごとにグリッドを消去するため、状態はすべて粒子が保持します。力はグリッドが計算するので、異なるマテリアルの粒子は接触検出なしにグリッドを介して相互作用し、マテリアルは自由に破断、流動、合体できます。そのため 1 つの MPM ソルバーで、弾性固体、塑性体、砂、雪、液体、筋肉を並べて扱えます。変形勾配 $\mathbf F$、その行列式 $J$、ラメ定数 $\mu$ と $\lambda$、特異値分解 $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$ は[変形と応力](./index.mdx#deformation-and-stress)で導入しています。
+
+## 粒子とグリッド {/* #particles-and-grid */}
+
+MPM マテリアルのエンティティ（entity）を追加すると、ソルバーはその morph を、およそ `particle_size` 間隔の粒子で満たします。配置はマテリアルの `sampler` が決めます。各粒子 $p$ は `particle_size` の 3 乗に等しい体積 $V_p$ を表し、質量 $m_p = \rho V_p$ を持ちます。粒子の状態は次のとおりです。
+
+- **位置と速度：** $\mathbf x_p$ と $\mathbf v_p$。
+- **アフィン速度場：** $\mathbf C_p$。粒子のまわりで速度がどう変化するかを近似する 3×3 行列です。近傍の回転とせん断をサブステップから次のサブステップへ運びます。粒子ごとに速度が 1 つだけでは、これが失われます。
+- **変形勾配：** $\mathbf F_p$。近傍の静止形状から現在の形状への写像です。
+- **塑性体積比：** $J^P_p$。雪と砂のモデルが読み取ります。
+
+グリッドは、シミュレーション領域を覆う、セルサイズ $\Delta x$ の規則格子です。粒子は周囲の 3×3×3 個の節点とやり取りし、各節点 $i$ への距離の 2 次 B スプライン $w_{ip}$ で重み付けします。重みの和は 1 で、粒子が動くと滑らかに変化するため、粒子がセル境界をまたいでも力は跳ね上がりません。
+
+## 1 サブステップ {/* #one-substep */}
+
+Genesis World は移動最小二乗 MPM（moving least squares MPM、MLS-MPM）を実装しています。MLS-MPM は $\mathbf C_p$ を、アフィン粒子セル法（affine particle-in-cell、APIC）と同じく粒子とグリッドの間で速度場を受け渡すことと、応力の離散化の両方に使います。
+
+### 変形と応力 {/* #deformation-and-stress */}
+
+サブステップはまず、各粒子の変形勾配をそのアフィン速度場で移流します。
+
+$$\mathbf F^\text{trial}_p = (\mathbf I + \Delta t\, \mathbf C_p)\, \mathbf F_p.$$
+
+次に粒子のマテリアルがリターンマッピングを適用し、$\mathbf F^\text{trial}_p$ を新しい $\mathbf F_p$ に変え、$J^P_p$ を更新します。弾性マテリアルは $\mathbf F^\text{trial}_p$ をそのまま保ち、塑性マテリアルはそれを降伏曲面の内側へ射影し戻します。最後にマテリアルが粒子のキルヒホッフ応力 $\boldsymbol\tau_p$ を与えます。シーン内のどのマテリアルも特異値分解を読まず、シーンが微分可能でない場合、ソルバーは分解を省略し、$J$ を $\mathbf F^\text{trial}_p$ の行列式から求めます。
+
+### 粒子からグリッドへ {/* #particle-to-grid */}
+
+各粒子は、ステンシルの節点に質量と運動量を分配します。応力は、粒子がサブステップの間に加える運動量として入ります。
+
+$$
+m_i = \sum_p w_{ip}\, m_p, \qquad
+(m\mathbf v)_i = \sum_p w_{ip} \Big[ m_p \mathbf v_p + \big( m_p \mathbf C_p - \Delta t\, V_p \tfrac{4}{\Delta x^2}\, \boldsymbol\tau_p \big)(\mathbf x_i - \mathbf x_p) \Big].
+$$
+
+### グリッド更新 {/* #grid-update */}
+
+質量を持つ各節点は、運動量を速度に変えて重力を加え、$\mathbf v_i = (m\mathbf v)_i / m_i + \Delta t\, \mathbf g$、続いて[力場](../../../guides/physics/force-fields.mdx)を加えます。この更新はデフォルトのレガシーカプラーが実行します。グリッドは、MPM が他のソルバーと運動量をやり取りする場所だからです。
+
+- **剛体 geom：** カップリング対象の剛体 geom の近くの節点は、衝突後の速度をとります。カプラーは geom に対する相対速度で、geom へ向かう速度を [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution) 倍して反転し、接線速度をその法線速度の [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction) 倍だけ減らし、逆向きの運動量変化をリンクに加えます。geom の影響は、表面からの符号付き距離 $d$ に対して $\min(e^{-d/s}, 1)$ で減衰します。$s$ は [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness) です。
+- **平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）と位置ベース動力学（position-based dynamics、PBD）の粒子：** 節点と、セル内の粒子が運動量をやり取りします。
+- **壁：** 領域の壁へ向かう速度成分を 0 にし、壁に沿った成分は保ちます。
+
+[`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions) の [`rigid_mpm`](api:gs.options.LegacyCouplerOptions.rigid_mpm)、[`mpm_sph`](api:gs.options.LegacyCouplerOptions.mpm_sph)、[`mpm_pbd`](api:gs.options.LegacyCouplerOptions.mpm_pbd)、[`fem_mpm`](api:gs.options.LegacyCouplerOptions.fem_mpm) が、それぞれのやり取りを有効にします。[カップリング](../../../guides/physics/coupling/index.mdx)では、これらをユーザーの側から説明しています。
+
+### グリッドから粒子へ {/* #grid-to-particle */}
+
+各粒子は、ステンシルから新しい速度とアフィン場を集め、移動します。
+
+$$
+\mathbf v_p = \sum_i w_{ip}\, \mathbf v_i, \qquad
+\mathbf C_p = \tfrac{4}{\Delta x^2} \sum_i w_{ip}\, \mathbf v_i (\mathbf x_i - \mathbf x_p)^\top, \qquad
+\mathbf x_p \leftarrow \mathbf x_p + \Delta t\, \mathbf v_p.
+$$
+
+壁に達した粒子はそこで止まります。有限でない速度はその環境にフラグを立て、環境はサブステップ前の状態を保ちます。次の `scene.step()` は、サブステップを短くするかマテリアルのパラメーターを変えるよう求めるエラーを送出します。
+
+## マテリアル {/* #materials */}
+
+各 MPM マテリアルは、リターンマッピングと応力の組です。下の図は、同じサブステップと同じモデルを 2D で実行します。2D では体積項の係数 3 が 2 になります。ブロックは剛体の床に落下します。ブロックが動いている間にパラメーターを変えて効果を確かめ、サブステップを長くして、陽的積分が発散する点を確かめます。
+
+<MpmPlayground />
+
+すべてのマテリアルは、ヤング率 `E`、ポアソン比 `nu`、密度 `rho` をとり、Genesis World はそこから $\mu$ と $\lambda$ を導きます。`mu` と `lam` を直接与えることもできます。
+
+### Elastic {/* #elastic */}
+
+[`gs.materials.MPM.Elastic`](api:genesis.engine.materials.MPM.elastic.Elastic) は $\mathbf F^\text{trial}$ をそのまま保ち、[`model`](api:genesis.engine.materials.MPM.elastic.Elastic.model) で応力を選択します。
+
+- **`"corotation"`：** 固定共回転モデル、$\psi = \mu\lVert \mathbf F - \mathbf R\rVert_F^2 + \tfrac{\lambda}{2}(J-1)^2$。回転は $\mathbf R = \mathbf U \mathbf V^\top$ です。エネルギーは最も近い回転からの距離を測るため、変形せずに回転する物体は応力を持ちません。
+- **`"neohooken"`：** Neo-Hookean、$\psi = \tfrac{\mu}{2}(\operatorname{tr}(\mathbf F^\top \mathbf F) - 3) - \mu \ln J + \tfrac{\lambda}{2}(\ln J)^2$。$\mathbf F$ と $J$ だけを読み、特異値分解を必要としないため、粒子あたりのコストが小さくなります。エネルギーは $J \to 0$ で際限なく大きくなるため強い圧縮に抵抗し、反転した粒子では定義されません。
+
+ソルバーが評価するキルヒホッフ応力は次のとおりです。
+
+$$
+\boldsymbol\tau_\text{corot} = 2\mu(\mathbf F - \mathbf R)\mathbf F^\top + \lambda J(J-1)\,\mathbf I,
+\qquad
+\boldsymbol\tau_\text{NH} = \mu\,\mathbf F \mathbf F^\top + (\lambda \ln J - \mu)\,\mathbf I.
+$$
+
+弾性体のモデルには減衰がないため、図のように、落としたブロックは跳ね続け、振動し続けます。
+
+### 弾塑性 {/* #elasto-plastic */}
+
+[`gs.materials.MPM.ElastoPlastic`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic) は、$\mathbf F^\text{trial}$ の特異値にリターンマッピングを適用し、射影後の $\mathbf F$ の固定共回転応力を使います。その体積項は $\mathbf F^\text{trial}$ の $J$ を保ちます。[`use_von_mises`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic.use_von_mises) で降伏条件を選択します。
+
+- **von Mises**（`use_von_mises=True`）：リターンマッピングは、各特異値を下から 0.05 で制限した Hencky ひずみ $\boldsymbol\varepsilon = \ln \boldsymbol\Sigma$ と、その偏差成分 $\hat{\boldsymbol\varepsilon} = \boldsymbol\varepsilon - \tfrac{1}{3}\operatorname{tr}(\boldsymbol\varepsilon)$ を読みます。$\tau_Y$ を [`von_mises_yield_stress`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic.von_mises_yield_stress) として $\Delta\gamma = \lVert\hat{\boldsymbol\varepsilon}\rVert - \tau_Y / (2\mu)$ が正になると、ひずみを降伏曲面へ戻します：$\boldsymbol\varepsilon \leftarrow \boldsymbol\varepsilon - \Delta\gamma\, \hat{\boldsymbol\varepsilon} / \lVert\hat{\boldsymbol\varepsilon}\rVert$。射影は形状だけを変えるため体積は弾性のままで、物体は粘土や金属のようにへこみます。
+- **特異値のクランプ**（`use_von_mises=False`）：各特異値を $[1 - \texttt{yield\_lower},\ 1 + \texttt{yield\_higher}]$ にクランプし、弾性的な圧縮と伸長に上限を設けます。この範囲を超える変形は永久に残ります。
+
+### 砂 {/* #sand */}
+
+[`gs.materials.MPM.Sand`](api:genesis.engine.materials.MPM.sand.Sand) は、粘着力のない粒状体のための Drucker-Prager モデルです。応力は Hencky ひずみに対するSt. Venant-Kirchhoff 則、$\boldsymbol\tau = \mathbf U\,\big(2\mu \ln\boldsymbol\Sigma + \lambda \operatorname{tr}(\ln\boldsymbol\Sigma)\,\mathbf I\big)\,\mathbf U^\top$ です。リターンマッピングは、体積ひずみ $\operatorname{tr}\boldsymbol\varepsilon$ と、粒子がそれまでのサブステップで得た体積（$J^P$ に格納）を合計します。
+
+- **膨張**（合計が正）：粒子は近傍から離れます。特異値は 1 に戻るため応力を持たず、$J^P$ が得た体積を格納します。
+- **圧縮：** 粒子は、圧力とともに傾きが増す円錐までせん断に抵抗します。ソルバーは $\Delta\gamma = \lVert\hat{\boldsymbol\varepsilon}\rVert + \tfrac{3\lambda + 2\mu}{2\mu}\, \operatorname{tr}(\boldsymbol\varepsilon)\, \alpha$ でひずみを円錐に射影し、$J^P$ は 0 に戻ります。
+
+傾き $\alpha = \sqrt{2/3}\; 2\sin\phi / (3 - \sin\phi)$ は、度単位の [`friction_angle`](api:genesis.engine.materials.MPM.sand.Sand.friction_angle) $\phi$ から決まります。角度が大きいほど砂山は急になり、小さいと砂はほとんど液体のように流れます。
+
+### 雪 {/* #snow */}
+
+[`gs.materials.MPM.Snow`](api:genesis.engine.materials.MPM.snow.Snow) は、特異値のクランプを使う弾塑性マテリアルで、押し固められるにつれて硬化します。クランプは除いた体積の分だけ $J^P$ をスケールし、$J^P \leftarrow J^P \prod_k \sigma_k / \hat\sigma_k$（$\hat\sigma_k$ はクランプ後の特異値）、応力は $\mu$ と $\lambda$ に次の係数を掛けます。
+
+$$h = e^{10(1 - J^P)}.$$
+
+圧縮された粒子は $J^P < 1$ となって硬くなるため、雪は押し固められて形を保つ固体になります。一方、引き伸ばされた雪は柔らかくなって崩れます。`Snow(use_von_mises=True)` はエラーを送出します。
+
+### 液体 {/* #liquid */}
+
+[`gs.materials.MPM.Liquid`](api:genesis.engine.materials.MPM.liquid.Liquid) は弱圧縮性です。リターンマッピングは $\mathbf F$ の形状部分を捨てて体積を保ち、$\mathbf F \leftarrow J^{1/3}\, \mathbf I$ とするため、サブステップをまたいでせん断が蓄積しません。圧力は $\lambda J(J-1)$ から生じるため、`E` と `nu` が液体の自重による圧縮量を決めます。硬い液体ほど圧縮は小さくなりますが、より短いサブステップが必要です。
+
+[`viscous`](api:genesis.engine.materials.MPM.liquid.Liquid.viscous) でせん断項を選択します。デフォルトの `viscous=False` では、マテリアルは $\mu = 0$ とします。`viscous=True` では、1 サブステップ内の変形に対する共回転項 $2\mu(\mathbf F^\text{trial} - \mathbf R)\mathbf F^{\text{trial}\top}$ を保ちます。この項は粘性のようにせん断速度に抵抗し、液体はゆっくり流れます。
+
+### 筋肉 {/* #muscle */}
+
+[`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle) は、各粒子の繊維方向 $\mathbf m$ に沿った能動応力を弾性応力に加えます。弾性応力は `Elastic` と同じく [`model`](api:genesis.engine.materials.MPM.muscle.Muscle.model) で選択します。
+
+$$\boldsymbol\tau = \boldsymbol\tau_\text{elastic} + E\, a\, \mathbf F \mathbf m \mathbf m^\top \mathbf F^\top,$$
+
+ここで $a$ は粒子の作動量で、[`n_groups`](api:genesis.engine.materials.MPM.muscle.Muscle.n_groups) 個の繊維グループごとに各ステップで設定します。制御ループは[筋肉駆動](../../../guides/physics/muscle-actuation.mdx)で扱います。
+
+## ソルバーのオプション {/* #solver-options */}
+
+[`gs.options.MPMOptions`](api:gs.options.MPMOptions) のオプションは、グリッドの解像度、範囲、カップリングを設定します。シーンには `mpm_options` として渡します。
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=1e-2, substeps=32),
+    mpm_options=gs.options.MPMOptions(
+        lower_bound=(-0.5, -0.5, 0.0),  # meters
+        upper_bound=(0.5, 0.5, 1.0),
+    ),
+)
+```
+
+### グリッド密度と粒子サイズ {/* #grid-density-and-particle-size */}
+
+[`grid_density`](api:gs.options.MPMOptions.grid_density) は 1 メートルあたりのセル数で、$\Delta x = 1/\texttt{grid\_density}$ です。[`particle_size`](api:gs.options.MPMOptions.particle_size) のデフォルトは $0.01 \cdot 64 / \texttt{grid\_density}$ m で、各軸方向にセルあたり約 1.6 個の粒子を保ちます。デフォルト密度 64 では、1.56 cm のセルに 1 cm の粒子です。グリッドを細かくすると、より薄い形状と鋭い接触を解像できますが、セル数は細分化の 3 乗倍になり、粒子数も同様に増え、安定なサブステップは短くなります。
+
+### 領域 {/* #domain */}
+
+[`lower_bound`](api:gs.options.MPMOptions.lower_bound) と [`upper_bound`](api:gs.options.MPMOptions.upper_bound) は、グリッドが覆う箱をメートル単位で区切り、セル単位に丸められます。粒子は箱の 3 セル内側にとどまり、そこでは粒子のステンシルがまだグリッド内にあります。そのため、粒子が当たる壁は指定した境界より少し内側にあります。グリッドは箱全体のメモリを確保し、グリッド更新は毎サブステップで箱のすべてのセルを訪れるため、箱は動きが許す限り小さくします。$10^9$ セルを超えるグリッドはエラーを送出します。
+
+### サブステップ {/* #substep */}
+
+MPM は応力を陽的に積分するため、サブステップは弾性波が 1 セルを横切る時間より短くなければなりません。ビルド時、サブステップが $2\times10^{-2}\,\Delta x$ s を超えるとソルバーは警告を出します。デフォルトのグリッド密度では 0.31 ms です。デフォルトの `dt` 10 ms では、上の例のように 32 サブステップが必要です。硬いマテリアル、大きな `nu`、硬化した雪はさらに短いサブステップを必要とし、長すぎるサブステップは、図のように数ステップで速度を発散させます。
+
+サブステップは、[`gs.options.SimOptions`](api:gs.options.SimOptions) の [`dt`](api:gs.options.SimOptions.dt) を [`substeps`](api:gs.options.SimOptions.substeps) で割った値です。[`MPMOptions.dt`](api:gs.options.MPMOptions.dt) は MPM ソルバーのサブステップを直接設定し、その場合はステップを整数回で割り切る必要があります。両者の選び方は[シミュレーションパラメーターの調整](../../../guides/physics/tuning.mdx)で説明しています。
+
+### CPIC {/* #cpic */}
+
+ナイフの刃のようにセルより薄い剛体 geom は、グリッドの運動量を通してしまいます。刃の両側の節点が、同じ粒子から運動量を受け取るからです。[`enable_CPIC`](api:gs.options.MPMOptions.enable_CPIC) は互換粒子セル法（compatible particle-in-cell、CPIC）を有効にし、両側を分離します。各粒子は、カップリング対象の各 geom のどちら側にいるかを記憶します。geom の反対側にある節点は、その粒子から運動量を受け取らず、速度も与えません。粒子は代わりに geom との衝突速度をとり、リンクは反力を受けます。CPIC は、各ステンシルの節点ごと、カップリング対象の geom ごとに符号付き距離の問い合わせを必要とし、CPIC を使うシーンは微分可能ではありません。[`requires_grad=True`](api:gs.options.SimOptions.requires_grad) と `enable_CPIC=True` を併用するとエラーになります。
+
+## 参考資料 {/* #further-reading */}
+
+無料の書籍 [Physics-Based Simulation](https://phys-sim-book.github.io/) が、この手法を順を追って導出しています。
+
+- [Spatial and temporal discretization](https://phys-sim-book.github.io/material-point-method/spatial-and-temporal-discretization/mpm_disc.html)：粒子、グリッド、受け渡し、変形勾配の更新。
+- [Beyond elasticity: plasticity and viscosity](https://phys-sim-book.github.io/material-point-method/beyond-elasticity-plasticity-and-viscosity/mpm_plasticity.html)：リターンマッピングと降伏条件。
+- [Drucker-Prager elastoplasticity](https://phys-sim-book.github.io/material-point-method/case-study-plastic-material-models/drucker_prager.html)：コード付きの砂モデル。
+
+## 参考文献 {/* #references */}
+
+- Stomakhin, A. et al. "A Material Point Method for Snow Simulation." SIGGRAPH 2013.
+- Jiang, C. et al. "The Affine Particle-In-Cell Method." SIGGRAPH 2015.
+- Klár, G. et al. "Drucker-Prager Elastoplasticity for Sand Animation." SIGGRAPH 2016.
+- Hu, Y. et al. "A Moving Least Squares Material Point Method with Displacement Discontinuity and Two-Way Rigid Body Coupling." SIGGRAPH 2018.
+
+## 関連項目 {/* #see-also */}
+
+- [変形体と流体](../../../guides/physics/deformables-and-fluids.mdx)：MPM エンティティを含むシーンの作成と実行。次に読むページです。
+- [カップリング](../../../guides/physics/coupling/index.mdx)：MPM が剛体ソルバーや他の軟体ソルバーと力をやり取りする仕組み。
+- [MPMSolver](../../../api/engine/solvers/mpm-solver.mdx)：`MPMOptions` のリファレンス。

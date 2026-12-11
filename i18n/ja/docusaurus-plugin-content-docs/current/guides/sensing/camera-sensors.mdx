@@ -1,0 +1,157 @@
+---
+sidebar_position: 5
+source_hash: eac4d003b9c8
+---
+
+# カメラセンサー
+
+カメラセンサーはシーンをオフスクリーンで RGB 画像にレンダリングし、他の[センサー](./index.mdx)と同じく `read()` を通じてテンソルとして返します。ワールドに固定することも、動くリンクに取り付けることもでき、読み取ったときにだけレンダリングします。手首カメラのような、方策の画像観測に使います。
+
+Genesis World にはシーンを見る方法がほかに 2 つあり、どれを選ぶかはピクセルを誰が使うかで決まります。
+
+<Diagram id="camera-choice" />
+
+**ビューアー**は対話型のウィンドウで、[可視化](../viewer/visualization.mdx)で説明しています。**可視化カメラ**は、色、深度、セグメンテーション、表面法線を要求時にレンダリングし、動画を記録します。これは[カメラ](../rendering/cameras.mdx)で説明しています。深度をセンサーの読み取り値として得るには、[深度カメラのレイキャスター](./raycaster.mdx#depth-cameras)を使います。
+
+完全なスクリプトは [`examples/sensors/camera_as_sensor.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/camera_as_sensor.py) です。レンダリングバックエンドごとに固定カメラと取り付けカメラを追加し、そのフレームを保存します。
+
+## 最小例 {/* #minimal-example */}
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=False)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Sphere(radius=0.5, pos=(0.0, 0.0, 2.0)))
+
+camera = scene.add_sensor(
+    gs.sensors.RasterizerCameraOptions(
+        res=(500, 600),  # (width, height), pixels
+        pos=(3.0, 0.0, 2.0),  # m, world frame for a camera attached to no link
+        lookat=(0.0, 0.0, 1.0),
+        fov=60.0,  # vertical field of view, degrees
+    ),
+)
+
+scene.build()
+scene.step()
+
+data = camera.read()
+data.rgb.shape  # (600, 500, 3)
+```
+
+ラスタライザーは追加の設定が要らないため、この例はすべてのプラットフォームで動作します。
+
+## read() が返すもの {/* #what-read-returns */}
+
+`read()` は、前回のレンダリング以降にシーンが変化していればシーンをレンダリングし、[`CameraReturnType`](api:genesis.engine.sensors.camera.CameraReturnType) を返します。これは、唯一のフィールド `rgb` がカラー画像である名前付きタプルです。
+
+```python
+data = camera.read()
+rgb = data.rgb  # uint8, 0 to 255, shape ([n_envs,] H, W, 3)
+```
+
+`res` は `(width, height)` ですが、画像は NumPy の画像と同じく行ごとに `(H, W, 3)` として格納し、`H = res[1]`、`W = res[0]` です。同じステップ内の 2 回の読み取りは 1 回のレンダリングを共有します。一部の環境だけを読み取るには `envs_idx` を渡します。
+
+```python
+data = camera.read(envs_idx=[0, 2])
+data.rgb.shape  # (2, H, W, 3)
+```
+
+`read()` はシミュレーションのデバイス上のテンソルを返します。NumPy を想定するライブラリに渡す前に、`tensor_to_array` で変換します。
+
+```python
+import matplotlib.pyplot as plt
+
+from genesis.utils.misc import tensor_to_array
+
+plt.imsave("frame.png", tensor_to_array(camera.read().rgb))
+```
+
+カメラセンサーは `read()` だけを通じて画像を返します。`scene.read_sensors()` はカメラセンサーをレンダリングせず、カメラセンサーは `history_length`、`delay`、`jitter` を受け付けません。
+
+## レンダリングバックエンド {/* #rendering-backends */}
+
+オプションクラスがバックエンドを選びます。3 つとも `res`、`pos`、`lookat`、`up`、`fov`、`lights` を共有します。
+
+| オプションクラス | バックエンド | 並列環境 | 用途 |
+|---|---|---|---|
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL ラスタライザー | 対応 | 任意のプラットフォームでの高速な画像、魚眼レンズ |
+| [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | LuisaRender パストレーサー | 最大 1 環境 | フォトリアルなオフライン画像 |
+| [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | Madrona バッチレンダラー | GPU 上でまとめてレンダリング | 多数の環境での学習用の画像、CUDA のみ |
+
+レイトレーサーのカメラには、シーンにレイトレーシングのレンダラー `gs.Scene(renderer=gs.renderers.RayTracer(...))` も必要で、これがないとビルド時に例外を送出します。フォトリアルなパストレーシングには [Nyx レンダラー](../rendering/nyx-renderer.mdx)をお勧めします。シーン内のすべてのバッチレンダラーのカメラは、解像度を 1 つに揃える必要があります。
+
+各バックエンドには固有のオプションがあります。ラスタライザーとバッチレンダラーには `near` と `far` のクリッピング面、ラスタライザーには魚眼の `model` と `lens`、レイトレーサーには `spp`、`denoise`、薄レンズモデルによる被写界深度があります。オプションクラスに、それらすべてを記載しています。
+
+## カメラをリンクに取り付ける {/* #attaching-a-camera-to-a-link */}
+
+カメラをエンティティ（entity）に取り付けるには `entity_idx` を設定し、最初のリンク以外に取り付ける場合は `link_idx_local` も設定します。カメラはリンクに追従し、`pos`、`lookat`、`up` はリンクの座標系での値になります。
+
+```python
+camera = scene.add_sensor(
+    gs.sensors.RasterizerCameraOptions(
+        res=(500, 600),
+        pos=(0.0, 0.0, 1.0),  # m, in the link frame
+        lookat=(0.0, 0.0, 0.0),
+        fov=70.0,
+        entity_idx=robot.idx,
+        link_idx_local=0,
+    ),
+)
+```
+
+取り付けを行列で与えるには、リンクの座標系でのカメラの 4×4 同次変換 `offset_T` を渡します。これは `pos`、`lookat`、`up` の代わりになります。カメラは局所 -Z 軸の方向を向きます。
+
+## 魚眼カメラ {/* #fisheye-cameras */}
+
+`model="fisheye"` を指定したラスタライザーカメラは魚眼レンズを通して見るため、前方の半空間より広い範囲を写せます。キャリブレーションしたレンズがない場合は等距離射影になり、`fov` は画像に内接する円が張る角度で、最大 360 度です。
+
+```python
+gs.sensors.RasterizerCameraOptions(
+    res=(640, 640),
+    model="fisheye",
+    fov=220.0,  # degrees, across the inscribed circle
+)
+```
+
+実際のカメラに合わせるには、OpenCV の魚眼モジュール（Kannala-Brandt モデル）によるキャリブレーション結果を [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens) として渡します。レンズが魚眼モデルを選び視野を決めるので、`model` と `fov` は設定せずにおきます。キャリブレーションした内部パラメーターはキャリブレーション時の解像度でだけ成り立つので、画像に合わせてスケールします。[`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py) からの次の抜粋は、キャリブレーション済みの手首カメラを半分の解像度でレンダリングします。
+
+```python title="examples/sensors/fisheye_camera_franka.py"
+scale = 0.5
+wrist_camera = scene.add_sensor(
+    RasterizerCameraOptions(
+        res=(int(1600 * scale), int(1200 * scale)),
+        lens=gs.options.FisheyeLens(
+            intrinsics=(
+                (532.684 * scale, 0.0, 821.626 * scale),
+                (0.0, 532.656 * scale, 615.761 * scale),
+                (0.0, 0.0, 1.0),
+            ),
+            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
+        ),
+        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
+    )
+)
+```
+
+ラスタライザーは、カメラ周りのキューブマップのうち画像が届くすべての面をレンダリングし、それを魚眼画像に再サンプリングします。そのため魚眼画像には、ピンホール画像の 1 回に対して最大 6 回のシーンのレンダリングがかかります。
+
+## 複数の環境 {/* #multiple-environments */}
+
+`n_envs` を指定してビルドすると、`read()` は環境ごとに 1 枚の画像を返します。
+
+```python
+scene.build(n_envs=4)
+scene.step()
+
+camera.read().rgb.shape  # (4, H, W, 3)
+```
+
+## 関連項目 {/* #see-also */}
+
+- [カメラ](../rendering/cameras.mdx): 可視化カメラによる深度、セグメンテーション、法線の画像と動画の記録。
+- [レイキャスターセンサー](./raycaster.mdx): レイによる深度画像と点群。
+- [データの記録](./recorders.mdx): `VideoFile` でカメラのフレームを保存したり、`MPLImagePlot` でライブ表示したりします。

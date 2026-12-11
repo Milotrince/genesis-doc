@@ -1,0 +1,132 @@
+---
+sidebar_position: 8
+source_hash: a93d9e8ea8b7
+---
+
+# Enregistrer des données
+
+Un **enregistreur** échantillonne des données de la simulation selon un calendrier et les écrit dans un fichier ou les trace dans un graphique en direct, si bien que votre boucle de pas ne contient aucun code de journalisation. Vous décrivez quoi enregistrer et comment avant la construction, puis vous faites avancer la scène comme d'habitude.
+
+<Video src="/media/videos/imu.mp4" label="Un bras Franka qui trace un cercle, à côté des graphiques en direct des lectures de son IMU, tracés par un enregistreur" />
+
+Le script complet est [`examples/sensors/imu_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/imu_franka.py). Il trace une IMU en direct, comme dans la vidéo, et enregistre ses lectures dans un fichier `.npz` :
+
+```python title="examples/sensors/imu_franka.py"
+scene.add_recorder(
+    data_func=lambda: imu.read()._asdict(),
+    rec_options=gs.recorders.NPZFile(filename="out/imu_data.npz"),
+)
+```
+
+Cet appel capture les lectures de l'IMU à chaque pas et les écrit dans `out/imu_data.npz` quand l'enregistrement s'arrête.
+
+## Fonctionnement de l'enregistrement {/* #how-recording-works */}
+
+Chaque appel à [`scene.add_recorder()`](api:gs.Scene.add_recorder) inscrit un enregistreur auprès du [`RecorderManager`](api:genesis.recorders.recorder_manager.RecorderManager) de la scène. Un enregistreur associe une **fonction de données** à des **options d'enregistreur** de `gs.recorders`. La fonction de données est un appelable sans argument qui renvoie un scalaire, un tableau ou un `dict` de ceux-ci, et les options disent quoi faire de ces données. Le gestionnaire pilote ensuite chaque enregistreur pendant toute la vie de la scène :
+
+1. `scene.build()` construit et démarre chaque enregistreur : les fichiers s'ouvrent et les fenêtres des graphiques apparaissent.
+2. Avant chaque `scene.step()`, le gestionnaire appelle la fonction de données et transmet le résultat à l'enregistreur, à la fréquence que fixent les options. Un échantillon est donc l'état dont part un pas, avec les entrées de commande qu'utilise ce pas, qu'elles aient été écrites par un setter ou par un callback exécuté avant le pas.
+3. `scene.stop_recording()`, ou la destruction de la scène, enregistre l'état auquel l'exécution s'est arrêtée, quelle que soit la fréquence, puis chaque enregistreur vide ses tampons et se ferme. Une réinitialisation de toute la scène enregistre aussi l'état qu'elle laisse derrière elle.
+
+:::warning
+
+Ajoutez chaque enregistreur avant `scene.build()`. `scene.add_recorder()`, `scene.start_recording()` et `sensor.start_recording()` lèvent une exception sur une scène construite, car les enregistreurs ouvrent leurs fichiers et leurs fenêtres pendant la construction.
+
+:::
+
+`NPZFile` et `CSVFile` écrivent sur un thread d'arrière-plan, et `VideoFile` encode sur un thread de son propre encodeur : ils ajoutent donc peu à la durée d'un pas. Les traceurs et `TrajectoryFile` s'exécutent sur le thread qui fait avancer la scène.
+
+Deux outils voisins enregistrent autre chose. Une caméra de visualisation enregistre une vidéo avec `camera.start_recording()` après la construction, en dehors du gestionnaire d'enregistreurs : voir [Caméras](../rendering/cameras.mdx). [`scene.start_recording()`](api:gs.Scene.start_recording) enregistre l'état complet de la scène à chaque pas dans un fichier de trajectoire qui le rejoue : voir [Points de sauvegarde et état de la simulation](../using-the-api/checkpoints.mdx).
+
+## Enregistrer un capteur {/* #recording-a-sensor */}
+
+Pour un [capteur](./index.mdx), `sensor.start_recording()` est la forme la plus courte : elle utilise la méthode `read()` du capteur comme fonction de données, si bien que vous ne passez que les options d'enregistreur.
+
+```python
+imu = scene.add_sensor(gs.sensors.IMU(entity_idx=franka.idx))
+imu.start_recording(gs.recorders.NPZFile(filename="out/imu_data.npz"))
+```
+
+## Enregistrer n'importe quelles données {/* #recording-any-data */}
+
+Pour enregistrer autre chose, ou pour combiner ou transformer des lectures de capteurs, passez votre propre fonction de données à `scene.add_recorder()`, suivie des options d'enregistreur. Dans un graphique linéaire, un `dict` devient un sous-graphique étiqueté par clé. Cet extrait de l'exemple trace côte à côte les lectures mesurées de l'IMU et ses lectures de vérité terrain (ground truth) :
+
+```python title="examples/sensors/imu_franka.py"
+xyz = ("x", "y", "z")
+labels = {"lin_acc": xyz, "true_lin_acc": xyz, "ang_vel": xyz, "true_ang_vel": xyz}
+
+def data_func():
+    data = imu.read()
+    true_data = imu.read_ground_truth()
+    return {
+        "lin_acc": data.lin_acc,
+        "true_lin_acc": true_data.lin_acc,
+        "ang_vel": data.ang_vel,
+        "true_ang_vel": true_data.ang_vel,
+    }
+
+# ...
+scene.add_recorder(
+    data_func,
+    gs.recorders.MPLLinePlot(labels=labels, title="IMU Ground Truth Data"),
+)
+```
+
+## Enregistreurs disponibles {/* #available-recorders */}
+
+Passez l'un de ceux-ci, de `gs.recorders`, comme options d'enregistreur. Les **écrivains de fichiers** enregistrent les données sur disque :
+
+| Enregistreur | Écrit | Remarques |
+|---|---|---|
+| [`NPZFile`](api:genesis.options.recorders.NPZFile) | `.npz` | Garde chaque échantillon en mémoire et écrit une seule fois, à l'arrêt. Accepte des tableaux et des dicts de tableaux. |
+| [`CSVFile`](api:genesis.options.recorders.CSVFile) | `.csv` | Une ligne par échantillon. `header` nomme les colonnes, et `save_every_write=True` vide le tampon après chaque ligne. |
+| [`VideoFile`](api:genesis.options.recorders.VideoFile) | `.mp4` | Encode les images à mesure qu'elles arrivent, avec PyAV. Chaque échantillon est une image `uint8` de forme `(H, W)` ou `(H, W, 3)`. |
+| [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile) | `.gstraj` | L'état de la scène, une image par pas, que `gs.Scene.load_trajectory()` parcourt et rejoue. Inscrivez-le avec `scene.start_recording()`, car la scène est la source des données. |
+
+Les **traceurs** dessinent les données en direct, et enregistrent l'animation quand vous définissez `save_to_filename` :
+
+| Enregistreur | Affiche | Données |
+|---|---|---|
+| [`PyQtLinePlot`](api:genesis.options.recorders.PyQtLinePlot) | Graphique linéaire en direct, avec PyQtGraph | scalaires, tuples, ou dicts de ceux-ci |
+| [`MPLLinePlot`](api:genesis.options.recorders.MPLLinePlot) | Graphique linéaire en direct, avec Matplotlib | scalaires, tuples, ou dicts de ceux-ci |
+| [`MPLImagePlot`](api:genesis.options.recorders.MPLImagePlot) | Image en direct | `(H, W)`, ou `(H, W, C)` avec 1, 3 ou 4 canaux |
+| [`MPLVectorFieldPlot`](api:genesis.options.recorders.MPLVectorFieldPlot) | Vecteurs 3D projetés sur un plan, colorés selon leur norme | `(N, 3)` en des `positions` fixes |
+
+PyQtGraph et Matplotlib sont des dépendances facultatives. L'exemple utilise `PyQtLinePlot` quand PyQtGraph est installé, se rabat sur `MPLLinePlot` sinon, et omet le graphique en direct quand aucun des deux n'est installé. Il en décide avec `IS_PYQTGRAPH_AVAILABLE` et `IS_MATPLOTLIB_AVAILABLE` de `genesis.recorders.plotters`.
+
+D'autres exemples montrent d'autres enregistreurs : images et vidéo de caméra dans [`examples/manipulation/grasp_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_env.py), couples articulaires dans [`examples/sensors/joint_torque_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/joint_torque_franka.py), et champs de vecteurs tactiles dans [`examples/sensors/tactile_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/tactile_franka.py).
+
+## Fréquence d'échantillonnage et mise en tampon {/* #sampling-rate-and-buffering */}
+
+Chaque enregistreur accepte les trois mêmes options de cadencement :
+
+- [`hz`](api:genesis.options.recorders.RecorderOptions.hz) est la fréquence d'échantillonnage, en échantillons par seconde. Sans elle, l'enregistreur échantillonne à chaque pas. Genesis World ajuste `hz` pour qu'un échantillon couvre un nombre entier de pas, et émet un avertissement quand il le fait.
+- [`buffer_size`](api:genesis.options.recorders.RecorderOptions.buffer_size) borne la file d'un enregistreur qui s'exécute sur un thread d'arrière-plan, et 0 la laisse non bornée.
+- [`buffer_full_wait_time`](api:genesis.options.recorders.RecorderOptions.buffer_full_wait_time) est la durée, en secondes, pendant laquelle une file pleine attend de la place avant d'abandonner son plus ancien échantillon.
+
+```python
+scene.add_recorder(
+    data_func=lambda: franka.get_qpos(),
+    rec_options=gs.recorders.NPZFile(filename="qpos.npz", hz=50),
+)
+```
+
+## Erreurs et réinitialisations {/* #errors-and-resets */}
+
+Une défaillance dans un enregistreur, comme une écriture sur un disque plein, est levée sur le thread qui fait avancer la scène. Un enregistreur sur ce thread la lève immédiatement depuis `scene.step()`, et un enregistreur sur un thread d'arrière-plan la lève à un pas ultérieur. L'enregistreur défaillant n'enregistre plus rien, une réinitialisation de la scène redémarre les autres, et `scene.stop_recording()` vide quand même ce qui a été écrit.
+
+Après une réinitialisation de la scène, chaque enregistreur continue d'écrire dans le même fichier.
+
+## Arrêter l'enregistrement {/* #stopping-the-recording */}
+
+Un enregistrement encore en cours à la fin du programme s'arrête et vide ses tampons sans enregistrer d'échantillon final, si bien qu'un script court n'a besoin d'aucun code de fermeture. Appelez [`scene.stop_recording()`](api:gs.Scene.stop_recording) pour arrêter et vider chaque enregistreur plus tôt, par exemple pour terminer un fichier avant que le script ne continue :
+
+```python
+scene.stop_recording()  # flushes the files and closes the plot windows
+```
+
+## Voir aussi {/* #see-also */}
+
+- [Référence de l'API d'enregistrement](../../api/recording/index.mdx) : le gestionnaire d'enregistreurs, les enregistreurs et chaque classe d'options d'enregistreur.
+- [Capteurs](./index.mdx) : les capteurs que vous pouvez enregistrer.
+- [Capteurs caméra](./camera-sensors.mdx) : les images RVB, qui vont de pair avec `VideoFile` et `MPLImagePlot`.

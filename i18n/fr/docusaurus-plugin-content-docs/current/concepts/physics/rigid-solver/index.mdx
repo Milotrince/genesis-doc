@@ -1,0 +1,15 @@
+---
+source_hash: cdbbbf154379
+---
+
+# Solveur de corps rigides
+
+Le solveur de corps rigides simule des corps rigides articulés : robots, mécanismes et objets rigides. Chaque sous-pas exécute les étapes ci-dessous, qui se regroupent en trois couches. Cliquez sur une étape pour en voir un résumé, et suivez son lien vers la page qui l'explique.
+
+<StepPipeline initialView="rigid" />
+
+1. **[Dynamique directe](./forward-dynamics.mdx)** place les segments à partir des positions articulaires, construit la matrice de masse (mass matrix) et calcule l'accélération sous toutes les forces sauf le contact et les contraintes. L'intégration, la dernière étape, appartient aussi à cette couche.
+2. **[Détection de collisions](./collision-detection.mdx)** écarte les paires de geoms qui ne peuvent pas se toucher, puis calcule les contacts exacts des paires restantes. Elle regroupe aussi les corps en îlots de contact (contact islands), que la mise en veille (hibernation) endort.
+3. **[Modèle de contraintes](./constraints.mdx)** transforme les contacts, les butées articulaires et les contraintes d'égalité en forces, et corrige l'accélération.
+
+[`gs.options.RigidOptions`](api:gs.options.RigidOptions) configure les trois couches. Un [coupleur (coupler)](../../../guides/physics/coupling/index.mdx) gère les contacts entre les corps rigides et les entités (entities) des autres solveurs.

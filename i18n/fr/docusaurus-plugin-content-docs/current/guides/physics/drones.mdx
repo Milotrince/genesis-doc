@@ -1,0 +1,135 @@
+---
+sidebar_position: 5
+source_hash: 507f82db8ecb
+---
+
+# Drones
+
+Une [`DroneEntity`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity) est un quadrirotor piloté par la vitesse de ses quatre hélices. Vous réglez la vitesse de chaque hélice en tours par minute (**RPM**), et Genesis World convertit chaque vitesse en une poussée et un couple de lacet sur cette hélice. La figure ci-dessous applique ce modèle au Crazyflie 2.X fourni avec Genesis World :
+
+<DroneMixer />
+
+## Comment le régime des hélices produit le mouvement {/* #how-propeller-rpm-becomes-motion */}
+
+À chaque pas, Genesis World applique deux charges à chaque segment d'hélice, en son centre de masse et selon son axe +Z local :
+
+- **La poussée**, la force `F = KF * rpm²`.
+- **Le couple de réaction**, le moment de lacet `tau = KM * rpm² * spin`, où `spin` vaut `+1` pour une hélice qui tourne dans le sens antihoraire et `-1` pour une hélice qui tourne dans le sens horaire.
+
+Le coefficient de poussée `KF` et le coefficient de moment `KM` proviennent de la balise `<properties>` de l'URDF du drone, et l'entité (entity) les expose sous les noms [`KF`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KF) et [`KM`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KM). Pour le fichier `cf2x.urdf` fourni, `KF` vaut `3.16e-10` N/RPM² et `KM` vaut `7.94e-12` N·m/RPM². La poussée croît avec le carré du régime : doubler la vitesse de chaque hélice quadruple donc la portance.
+
+Les hélices sont placées aux coins du corps. Une différence de poussée entre deux côtés incline donc le drone, et une différence de vitesse entre la paire horaire et la paire antihoraire laisse un couple de lacet net. La figure montre les trois cas :
+
+- **Le régime commun règle l'altitude.** Des vitesses égales produisent une poussée purement verticale, et le drone reste en vol stationnaire au régime où `4 * KF * rpm²` égale son poids : `sqrt(m * g / (4 * KF))`, soit environ 14 476 RPM pour le Crazyflie de 27 g sous 9,81 m/s².
+- **Une différence entre deux côtés règle l'attitude.** Accélérer les deux hélices du côté +y soulève ce côté : la poussée s'incline vers -y et le drone accélère dans cette direction.
+- **Une différence entre les paires de rotation règle le cap.** Accélérer la paire antihoraire (hélices 1 et 3) et ralentir la paire horaire fait pivoter le drone sur place.
+
+:::note
+
+Un drone est une entité rigide comme les autres : la gravité l'attire, ses hélices le poussent, et sa géométrie de collision, un cylindre autour du corps du fichier `cf2x.urdf` fourni, lui permet de se poser au sol et de heurter les autres entités.
+
+:::
+
+## Vol stationnaire {/* #hovering */}
+
+Le plus petit programme qui maintient un drone en l'air règle toutes les hélices sur le régime de vol stationnaire à chaque pas :
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01))
+scene.add_entity(gs.morphs.Plane())
+drone = scene.add_entity(gs.morphs.Drone(file="urdf/drones/cf2x.urdf", pos=(0.0, 0.0, 0.5)))
+scene.build()
+
+hover_rpm = 14475.8  # sqrt(m * g / (4 * KF)) for the CF2X under the default 9.81 m/s2 gravity
+for _ in range(1000):
+    drone.set_propellers_rpm([hover_rpm] * 4)
+    scene.step()
+```
+
+Le régime de vol stationnaire dépend du modèle et de la gravité. [`examples/drone/fly.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly.py) et `fly_route.py` utilisent 14 468,43 RPM, la vitesse de vol stationnaire sous 9,8 m/s², qui donne une poussée inférieure au poids d'environ 0,1 % sous la [`gravity`](api:genesis.options.solvers.SimOptions.gravity) par défaut de 9,81 m/s².
+
+## Morph Drone {/* #drone-morph */}
+
+[`gs.morphs.Drone`](api:genesis.options.morphs.Drone) charge l'URDF désigné par `file`, et ses autres options ont pour valeurs par défaut celles du Crazyflie 2.X. Cet appel règle sur leurs valeurs par défaut les options qui décrivent le drone :
+
+```python
+drone = scene.add_entity(
+    gs.morphs.Drone(
+        file="urdf/drones/cf2x.urdf",
+        model="CF2X",  # "CF2X", "CF2P", or "RACE"
+        pos=(0.0, 0.0, 0.5),  # meters
+        euler=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        propellers_link_name=("prop0_link", "prop1_link", "prop2_link", "prop3_link"),
+        propellers_spin=(-1, 1, -1, 1),  # -1 clockwise, +1 counter-clockwise
+    ),
+)
+```
+
+`propellers_link_name` fixe l'ordre des hélices : `set_propellers_rpm` associe donc ses valeurs à ces segments par position. Genesis World conserve ces segments lorsqu'il fusionne les segments fixes de l'URDF, car chacun d'eux porte une force. `propellers_spin` fixe le signe de chaque couple de réaction, et le modèle `RACE` inverse les quatre.
+
+| `model` | `file` | Description |
+|---|---|---|
+| `CF2X` | `urdf/drones/cf2x.urdf` | Crazyflie 2.X, hélices sur les diagonales |
+| `CF2P` | `urdf/drones/cf2p.urdf` | Crazyflie 2.X, hélices sur les axes x et y |
+| `RACE` | `urdf/drones/racer.urdf` | Quadrirotor de course |
+
+## Régler le régime des hélices {/* #setting-propeller-rpm */}
+
+[`set_propellers_rpm`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.set_propellers_rpm) est le seul appel d'actionnement. Il prend un régime par hélice, de forme `([n_envs,] n_propellers)`, et attend des valeurs positives ou nulles sans les vérifier.
+
+:::warning
+
+Appelez `set_propellers_rpm` une fois par pas, avant `scene.step()`. Un second appel dans le même pas lève une exception, car chaque appel fait aussi avancer l'angle sous lequel la visionneuse dessine chaque hélice.
+
+:::
+
+[`examples/drone/interactive_drone.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/interactive_drone.py) pilote le drone au clavier en ajoutant à une poussée commune un décalage par hélice, borné à `[-1, 1]` :
+
+```python title="examples/drone/interactive_drone.py"
+clipped_dir = np.clip(self.cur_dir, -1.0, 1.0)
+rpms = self.thrust + clipped_dir * self.rotation_delta
+return np.clip(rpms, 0, 25000)
+```
+
+Sa flèche vers le haut ajoute `(1, 1, -1, -1)`, ce qui accélère les hélices 0 et 1 du côté -y : le drone s'incline vers +y et s'éloigne de la caméra. Ses flèches gauche et droite ajoutent `(-1, 1, -1, 1)` et son opposé, ce qui modifie la vitesse des paires de rotation et fait pivoter le drone sur place.
+
+## Commande en boucle fermée {/* #closed-loop-control */}
+
+Une consigne de régime en boucle ouverte dérive. Pour voler vers une cible, fermez la boucle sur l'état que `DroneEntity` hérite des getters de l'entité rigide :
+
+```python
+pos = drone.get_pos()  # shape ([n_envs,] 3), meters
+vel = drone.get_vel()  # shape ([n_envs,] 3), m/s
+quat = drone.get_quat()  # shape ([n_envs,] 4), (w, x, y, z)
+```
+
+[`examples/drone/quadcopter_controller.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/quadcopter_controller.py) enchaîne des régulateurs PID en cascade, de la position à la vitesse puis à l'attitude, et son dernier étage mélange les corrections en quatre régimes, comme le fait la figure :
+
+```python title="examples/drone/quadcopter_controller.py"
+M1 = self.__base_rpm + (thrust - roll - pitch - yaw - x_vel + y_vel)
+M2 = self.__base_rpm + (thrust - roll + pitch + yaw + x_vel + y_vel)
+M3 = self.__base_rpm + (thrust + roll + pitch - yaw + x_vel - y_vel)
+M4 = self.__base_rpm + (thrust + roll - pitch + yaw - x_vel - y_vel)
+```
+
+[`examples/drone/fly_route.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly_route.py) fait suivre à ce régulateur une suite de points de passage, et borne chaque régime entre 0,9 et 1,5 fois le régime de vol stationnaire avant de l'appliquer.
+
+## Plusieurs environnements {/* #multiple-environments */}
+
+La commande en régime se traite par lot sur les [environnements parallèles](../get-started/parallel-simulation.mdx). Construisez la scène avec `n_envs`, puis passez une ligne de régimes par environnement :
+
+```python
+scene.build(n_envs=32)
+
+rpms = np.tile([hover_rpm] * drone.n_propellers, (32, 1))  # shape (n_envs, n_propellers)
+drone.set_propellers_rpm(rpms)
+```
+
+## Voir aussi {/* #see-also */}
+
+- [Vol stationnaire d'un drone](../policy-training/examples/drone-hover.mdx) : un environnement d'apprentissage par renforcement (reinforcement learning) construit sur cette entité.
+- [Référence de DroneEntity](../../api/engine/entity/drone-entity.mdx) : l'API complète de la classe.

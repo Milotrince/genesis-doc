@@ -1,0 +1,8 @@
+# Custom sensors
+
+The delay, noise, history, and same-value-per-step reads that the [sensor overview](../index.mdx) describes all come from one per-step pipeline between `scene.step()` and `read()`. A sensor type of your own plugs into it through a few hooks.
+
+- **[Sensor pipeline](./sensor-pipeline.mdx):** the runtime model. It follows one reading from the physics state through the stages and buffers of a step to `read()`.
+- **[Writing a custom sensor](./writing-a-sensor.mdx):** the hooks to override, the shape and dtype contract of each, and how Genesis World pairs your options class with your sensor class.
+
+Start with the pipeline, since every hook of the second page is one of its stages.

@@ -1,0 +1,10 @@
+.css { --preview-class: 1; }
+.stage { --preview-class: 1; }
+.module { --preview-class: 1; }
+.layer { --preview-class: 1; }
+.fallbackWall { --preview-class: 1; }
+.fallbackLiquid { --preview-class: 1; }
+.toolbar { --preview-class: 1; }
+.buttons { --preview-class: 1; }
+.legend { --preview-class: 1; }
+.warning { --preview-class: 1; }

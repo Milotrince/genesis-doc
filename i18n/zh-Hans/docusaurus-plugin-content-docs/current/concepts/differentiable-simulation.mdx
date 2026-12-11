@@ -1,0 +1,93 @@
+---
+sidebar_position: 3
+source_hash: 64e8b8f92758
+---
+
+# 可微分仿真
+
+在可微分仿真（differentiable simulation）模式下，Genesis World 场景的每一次步进、每一次 setter 调用和 getter 调用都是 PyTorch autograd 图中的一个节点，因此 `loss.backward()` 能把由仿真计算出的损失反向传播到产生它的输入。可以用它优化控制信号、拟合物理参数，或通过动力学训练策略。
+
+<Diagram id="autodiff-graph" />
+
+## 最小示例 {/* #minimal-example */}
+
+在 [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions) 上设置 `requires_grad=True` 以启用可微分模式，从一个需要梯度的输入开始前向运行仿真，然后对损失调用 `backward()`。这里的损失衡量一个下落的盒子落点与目标的距离，梯度则指出应如何改变它的初速度才能落得更近：
+
+```python
+import torch
+
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,  # seconds
+        requires_grad=True,
+    ),
+)
+box = scene.add_entity(gs.morphs.Box(pos=(0.0, 0.0, 1.0), size=(0.1, 0.1, 0.1)))
+scene.build()
+
+vel = torch.zeros(box.n_dofs, dtype=gs.tc_float, device=gs.device, requires_grad=True)
+box.set_dofs_velocity(vel)
+for _ in range(100):
+    scene.step()
+
+target = torch.tensor([0.5, 0.0, 1.0], dtype=gs.tc_float, device=gs.device)
+loss = ((box.get_pos() - target) ** 2).sum()
+loss.backward()  # propagates through every step back to vel
+print(vel.grad)
+```
+
+## 梯度如何传播 {/* #how-gradients-flow */}
+
+- **场景上的一个标志。** `SimOptions` 上的 [`requires_grad=True`](api:gs.options.SimOptions.requires_grad) 让每一步保存它的起始状态，这样这一步的反向传播可以从该状态重放这一步，并反转它运行过的核函数。不需要梯度的场景请保持关闭（见[限制](#limitations)）。
+- **查询得到的状态带有梯度。** 实体（entity）的 getter（`get_pos()`、`get_qpos()`、`get_dofs_position()`、`get_dofs_velocity()`、`get_links_pos()`、`get_dofs_control_force()`、`get_dofs_force()`、`get_particles_pos()` 等）返回跟踪梯度的普通 `torch.Tensor`。在 `torch.no_grad()` 中的查询（例如为了记录日志）返回不带梯度的值。[`scene.get_state()`](api:genesis.engine.scene.Scene.get_state) 返回图之外的副本，用于恢复场景，而不是用于计算损失。
+- **输入可以是任意 torch 张量。** 控制力、PD 目标（`control_dofs_position`、`control_dofs_velocity`、`control_dofs_position_velocity`），以及传给 setter 的位置和速度，都可以是用 `requires_grad=True` 创建的叶张量，也可以是 torch 计算（例如策略网络）的输出。
+- **两个 autograd 入口都可用。** `loss.backward()` 和 `torch.autograd.grad(loss, params)` 都会在一次传播中穿过物理求导，一直到产生每个输入的源头。
+
+rollout 的行为类似于一个由仿真器原地修改的张量。传入 `retain_graph=True` 可以对同一段 rollout 多次运行反向传播。以下每种操作都会让之后穿过该 rollout 的反向传播报错，因此请在它之前调用反向传播：`scene.reset()`、对模型的修改（例如 `set_dofs_kv`），或在 `torch.no_grad()` 中调用 setter。然后在下一次前向传播之前重置场景，通常每个优化步一次。
+
+[`scene.backward(loss)`](api:genesis.engine.scene.Scene.backward) 运行反向传播，然后恢复场景在此之前所处的物理状态，使 rollout 可以从那里继续。非有限的梯度会在反向传播过程中报错，并指出它出现的那一步。
+
+## 通过动力学训练策略 {/* #training-a-policy-through-the-dynamics */}
+
+输入可以依赖同一段 rollout 中更早查询得到的状态，从而把策略与仿真连成闭环。梯度经过每一步到达策略参数，动作惩罚项也可以与状态共用同一个损失，而无需 `retain_graph=True`。这里 `robot` 是一个刚体实体，场景用 `scene.build(n_envs=16)` 构建，因此动作的每一行对应一个环境：
+
+```python
+n_qs, n_dofs = robot.n_qs, robot.n_dofs
+policy = torch.nn.Linear(n_qs + n_dofs, n_dofs).to(device=gs.device, dtype=gs.tc_float)
+optimizer = torch.optim.Adam(policy.parameters(), lr=1e-3)
+target_qpos = robot.get_qpos().detach() + 0.1
+
+for _ in range(100):  # optimization iterations
+    scene.reset()
+    loss = 0.0
+    for _ in range(50):  # horizon
+        force = policy(torch.cat((robot.get_qpos(), robot.get_dofs_velocity()), dim=-1))
+        robot.control_dofs_force(force)
+        scene.step()
+        loss = loss + 1e-4 * (force**2).sum()
+    loss = loss + ((robot.get_qpos() - target_qpos) ** 2).sum()
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+在损失读取的最后一个状态之后给出的输入无法影响损失，因此它的梯度保持为 `None`，这与任何不参与 PyTorch 损失的张量一样。对查询得到的状态调用 `detach()`，可以阻止梯度经由它反向传播。
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py) 优化一根刚性推杆每一步的速度，推杆推动两个由物质点法（material point method，MPM）仿真的物体，损失基于它们的粒子位置。
+
+## 限制 {/* #limitations */}
+
+- **支持的求解器。** 刚体求解器和运动学求解器、不使用 CPIC 的 MPM 求解器，以及显式或隐式的有限元法（finite element method，FEM）求解器支持梯度。基于位置的动力学（position-based dynamics，PBD）求解器和光滑粒子流体动力学（smoothed particle hydrodynamics，SPH）求解器不支持。`scene.build()` 会报错，并指出每个不支持的组件。
+- **支持的耦合器。** 旧版耦合器（coupler）是未传入 [`coupler_options`](api:gs.options.SceneOptions.coupler) 时场景所用的耦合器，它传递梯度，但 FEM 实体与刚体、MPM 或 SPH 实体之间的耦合除外。SAP 耦合器和 IPC 耦合器不传递梯度。见[耦合](../guides/physics/coupling/index.mdx)。
+- **刚体求解器选项。** 在 `requires_grad=True` 时，椭圆摩擦锥（friction cone）、`box_box_detection=True`、noslip、扭转摩擦和滚动摩擦、screw 约束，以及 `approximate_implicitfast` 之外的积分器会报错。休眠（hibernation）不起作用。需要梯度时，[`use_gjk_collision`](api:gs.options.RigidOptions.use_gjk_collision) 解析为 GJK 碰撞检测（见[碰撞检测](./physics/rigid-solver/collision-detection.mdx)和[约束模型](./physics/rigid-solver/constraints.mdx)）。
+- **内存随时间跨度增长。** 每一步都保存它的起始状态，因此一段 `n` 步的 rollout 在反向传播之前持有 `n` 个保存的状态。
+- **长时间跨度。** 经过许多步反向传播的梯度可能消失或爆炸，这与任何长循环计算一样。
+
+## 另请参阅 {/* #see-also */}
+
+- [检查点与仿真状态](../guides/using-the-api/checkpoints.mdx)：在优化轮次之间重置场景。
+- [耦合](../guides/physics/coupling/index.mdx)：需要梯度时使用哪个耦合器。

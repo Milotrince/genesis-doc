@@ -1,0 +1,126 @@
+---
+sidebar_position: 2
+source_hash: 9d647fca57c6
+---
+
+# こんにちは、Genesis World
+
+<Figure src="/media/images/hello_genesis.png" alt="Genesis World のビューアーで、地面の平面上に置かれた Franka アーム" />
+
+次の完全な Genesis World のプログラムは、地面の平面の上に Franka アームを読み込み、重力で落下させます。
+
+```python title="examples/tutorials/hello_genesis.py"
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+
+plane = scene.add_entity(
+    gs.morphs.Plane(),
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+
+scene.build()
+for i in range(1000):
+    scene.step()
+```
+
+同じスクリプトは [`examples/tutorials/hello_genesis.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/hello_genesis.py) です。Genesis World のシミュレーションはすべて、初期化、シーンの記述、ビルド、ステップという 4 つの手順をこの順に実行します。
+
+## 初期化 {/* #initialize */}
+
+`gs.init()` は、ほかのどの呼び出しよりも前に一度だけ実行します。以降のすべての呼び出しがメモリを確保するデバイスを、ここで選択するためです。主な引数は計算用の**バックエンド**です。
+
+```python
+gs.init(backend=gs.cpu)
+```
+
+`gs.cpu` はどこでも動作します。`gs.gpu` はマシンの GPU（CUDA、ROCm、Metal）を選び、GPU がない場合は CPU にフォールバックします。[並列シミュレーション](./parallel-simulation.mdx)は GPU バックエンドで実行します。`gs.init()` は浮動小数点の精度、ログレベル、乱数シードも設定します。長時間の学習向けの `performance_mode` を含め、すべての引数は[初期化とバックエンド](../using-the-api/initialization.mdx)で説明しています。
+
+## シーンを記述する {/* #describe-the-scene */}
+
+[`gs.Scene`](api:gs.Scene) は、シミュレーションまたは描画されるすべてのものを保持します。シーンは、物理ソルバーを実行するシミュレーターと、ビューアーとカメラを描画するビジュアライザーを持っています。
+
+```python
+scene = gs.Scene()
+```
+
+引数なしの場合、シーンはヘッドレスで、デフォルトのオプションを使います。物理と表示を変更するにはオプションオブジェクトを渡し、インタラクティブなウィンドウを開くには `show_viewer=True` を渡します。
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -10.0)),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+[`SimOptions`](api:gs.options.SimOptions) は、タイムステップ `dt` を秒単位で、`gravity` を m/s² 単位で設定します。ワールド座標系は Z 軸が上向きなので、重力は `-Z` 方向を向きます。[`ViewerOptions`](api:gs.options.ViewerOptions) はカメラの初期姿勢を設定します。オプションの組み合わせ方は、[オプションシステム](../using-the-api/options-system.mdx)で説明しています。
+
+### エンティティ（entity）の追加 {/* #add-entities */}
+
+**エンティティ**はシーン内の 1 つの物体で、ロボット、箱、ひとまとまりの流体などです。[`scene.add_entity()`](api:gs.Scene.add_entity) はエンティティを返し、そのエンティティ自身のメソッドで制御や読み取りを行います。
+
+```python
+plane = scene.add_entity(gs.morphs.Plane())
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+```
+
+最初の引数は **morph** で、エンティティの形状と初期姿勢を表します。形状プリミティブ（`gs.morphs.Plane`、`Box`、`Sphere`、`Cylinder`）から作るか、ファイルから読み込みます。
+
+| Morph | 読み込むもの |
+|---|---|
+| [`gs.morphs.MJCF`](api:gs.morphs.MJCF) | MuJoCo の `.xml` モデル |
+| [`gs.morphs.URDF`](api:gs.morphs.URDF) | ロボット記述ファイル、`.urdf` と `.xacro` |
+| [`gs.morphs.USD`](api:gs.morphs.USD) | Universal Scene Description: `.usd`、`.usda`、`.usdc`、`.usdz`（[USD のインポート](../assets/usd-import.mdx)） |
+| [`gs.morphs.Mesh`](api:gs.morphs.Mesh) | ジョイントのないメッシュ: `.obj`、`.stl`、`.glb`、`.gltf`（[上方向の軸のルール](../../concepts/conventions.mdx#axis-conversion-at-import-time)） |
+
+Genesis World は相対ファイルパスを、作業ディレクトリと同梱の `genesis/assets` ディレクトリを基準に解決します。そのため、`xml/franka_emika_panda/panda.xml` は、Genesis World に同梱されている Franka モデルを読み込みます。
+
+morph は姿勢とスケールも受け取ります。向きは `euler` または `quat` で指定します。
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(
+        file="xml/franka_emika_panda/panda.xml",
+        pos=(0, 0, 0),  # m
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+クォータニオンは `(w, x, y, z)` で、スカラー部が先頭です。どちらの定義も[規約](../../concepts/conventions.mdx)にあります。
+
+:::note
+
+MJCF ファイルはロボットのベースとワールドの間のジョイントを宣言しますが、URDF ファイルは宣言しません。そのため、morph に `fixed=True` を渡さない限り、URDF のベースは 6 自由度（degree of freedom）で自由に動きます。`gs.morphs.Mesh` も同様です。
+
+:::
+
+## ビルドとステップ {/* #build-and-step */}
+
+```python
+scene.build()
+for i in range(1000):
+    scene.step()
+```
+
+Genesis World は、シーンの内容に正確に合わせて GPU カーネルをジャストインタイムでコンパイルします。そのため [`scene.build()`](api:gs.Scene.build) は明示的な手順になっています。ビルドでは、シミュレーションデータを配置し、デバイスメモリを確保し、カーネルをコンパイルします。ビルド後は、エンティティを追加できません。
+
+[`scene.step()`](api:gs.Scene.step) を 1 回呼ぶごとに、シミュレーションが `dt` だけ進みます。ビューアーを開いている場合、Genesis World はステップを実時間に合わせて進めます。ハードウェアが許す限り速くステップを進めるには、`gs.options.ViewerOptions(realtime_factor=None)` を渡します。
+
+:::note
+
+新しいシーンの最初のビルドは、カーネルをコンパイルするため時間がかかります。Genesis World はカーネルをキャッシュするため、同じシーンの以降のビルドではキャッシュを再利用し、より速くビルドできます。Genesis World は、プログラムが正常に終了したとき、または `Ctrl-C` で終了したときにキャッシュを書き込みます。`Ctrl-\` で終了するとキャッシュは失われます。
+
+:::

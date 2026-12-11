@@ -1,0 +1,139 @@
+---
+sidebar_position: 1
+source_hash: bfc007eede52
+---
+
+# 传感器流水线
+
+传感器管理器在每次 `scene.step()` 中计算每个传感器一次并保存结果，因此 `read()` 只是复制一份已保存的快照，不做任何测量。[自定义传感器](./writing-a-sensor.mdx)的钩子就是这里展示的各个阶段。
+
+<Diagram id="sensor-pipeline" />
+
+## 读取即查表 {/* #read-is-a-lookup */}
+
+真实机器人的控制循环请求数值时，传感器很少恰好在那一刻采集。固件以自己的频率对硬件采样、处理信号，再把数字快照写入共享内存，应用程序读到的是当时内存中的那份快照。Genesis World 以同样的方式建模传感器：管理器在 `scene.step()` 期间写入每份快照，`read()` 和 `read_ground_truth()` 将其复制出来。由此得到两条性质，流水线的其余部分都保持这两条性质：
+
+- **同一步内的读取是幂等的。** 同一步内的两次读取返回相同的值，因为两次读取之间不会重新计算。控制器、日志记录器和可视化工具可以读取同一个传感器，既没有额外开销，结果也不会互相矛盾。
+- **非理想因素在采集时就已确定。** 噪声、偏置和漂移在写入快照时加入。因此带延迟的读取返回的正是传感器过去产生的那个带噪声的值。
+
+## 管理器保存的内容 {/* #what-the-manager-stores */}
+
+`SensorManager` 位于 [`genesis/engine/sensors/sensor_manager.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/sensor_manager.py)，它持有所有传感器的存储，并在每一步驱动更新。传感器本身不持有缓冲区：它得到管理器存储中的一个切片，以及一组向该切片写入计算结果的钩子。
+
+管理器按类对传感器分组，使一次遍历即可计算一个类的所有传感器。在同一个类中，每个传感器占据同一缓冲区中的一段连续切片，并按其所挂载的实体（entity）排序。因此同一类的所有传感器共用一个 dtype，而形状可以各不相同：射线投射器的射线图案或温度传感器的网格会改变读数的形状，但不会破坏批量计算。
+
+管理器维护四种缓冲区：
+
+| 缓冲区 | 保存的内容 | 读取方 |
+|---|---|---|
+| 中间缓存，每种 dtype 一个 | 当前步在 `_post_process` 之前的工作值 | 各个钩子 |
+| 时间线环形缓冲区，每种 dtype 一个真值（ground truth）的、一个测量值的 | 过去各步在 `_apply_transform` 之后、硬件非理想因素之前的值 | `_apply_transform` 中的有状态滤波器 |
+| 返回空间环形缓冲区，每个类一个真值的、一个测量值的 | 过去每一步的最终快照 | 延迟、历史记录 |
+| 返回缓存，每个类一个真值的、一个测量值的 | `read()` 和 `read_ground_truth()` 复制的值 | 读取操作 |
+
+管理器只为需要返回空间环形缓冲区的类分配它们：即设置了 `delay` 或 `history_length`，或重写了 `_post_process` 的类。没有这些缓冲区时，返回缓存是中间缓存的一个视图，步进直接写入 `read()` 返回的值。
+
+## 每一步的流水线 {/* #per-step-pipeline */}
+
+`SensorManager.step()` 首先轮转时间线环形缓冲区，使计算钩子写入一个新的槽位 0，而槽位 1 仍保存上一步的值。接着，它在任何传感器读取之前，将每个[共享上下文](#shared-contexts)刷新一次。最后，它对每个类依次运行图中的各个阶段：
+
+1. `_update_shared_cache` 计算该类所有传感器的真值和测量工作值。`SimpleSensor` 将它实现为图中固定的钩子序列，[编写自定义传感器](./writing-a-sensor.mdx#optional-pipeline-hooks)逐一介绍了这些钩子。
+2. `_post_process` 将每个分支从中间空间转换到返回空间，例如把接触数量转换为布尔值。
+3. 管理器轮转返回空间环形缓冲区，并把两份最终快照写入槽位 0。它在 `_post_process` 之后才轮转，因此在该调用期间槽位 0 仍保存上一次的输出，供有状态的 `_post_process` 读取。
+4. 真值返回缓存取槽位 0，`_apply_delay` 则把 `delay` 秒之前、再按抖动偏移的那个槽位复制到测量值返回缓存中。
+
+管理器每一步对每个分支只执行一次 `_post_process`，而不是每次读取都执行。这样转换次数与读取方的数量无关，有状态的转换也恰好每步运行一次。
+
+## 真值与测量值 {/* #ground-truth-and-measured */}
+
+每个传感器都带着图中的两个分支走完流水线，并分别用各自的方法读取：
+
+- **`read()`** 返回测量值，包含传感器的非理想因素和读出延迟。打算迁移到真实硬件的控制器应当使用它。
+- **`read_ground_truth()`** 返回同一步不含非理想因素、不含延迟的值，形状相同。可将它用于奖励、日志和调试。
+
+真值分支只携带仿真得到的物理量，因此不受读出延迟影响：它的返回缓存取自其环形缓冲区的当前槽位，而测量值分支则采样更早的槽位。
+
+## 历史记录与延迟 {/* #history-and-delay */}
+
+将 [`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) 设为 `N` 后，`read()` 返回最近 `N` 份快照，沿批次维度之后新增的一个轴堆叠，索引 0 为当前步：
+
+```python
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+    )
+)
+# ... after scene.build() and some steps ...
+window = contact.read()  # shape ([n_envs,] 4, 1)
+```
+
+历史记录和延迟都读取测量值的返回空间环形缓冲区，其中保存每一步的最终快照。时间线环形缓冲区保存的是加入硬件非理想因素之前的值，用它们会得到错误的历史记录。管理器按两者中回溯更远的一方确定环形缓冲区的大小：延迟加上为抖动预留的一个槽位，或者历史长度。
+
+## 共享上下文 {/* #shared-contexts */}
+
+有些传感器需要一种开销很大、且对多种传感器类型都相同的资源。射线投射器和深度相机针对同一组几何体投射射线，如果每种类型各自构建一次加速结构，就会重复计算。**共享上下文**就是这样一种资源：它只构建一次，由每个声明了它的类型读取。
+
+[`SharedSensorContext`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/base_sensor.py) 是其基类。传感器类型在第二个类型参数中指定它使用的上下文，所有指定同一上下文类的类型都会得到管理器持有的同一个实例：
+
+```python
+class RaycasterSensor(
+    KinematicSensorMixin, SimpleSensor[RaycasterOptions, RaycastContext, RaycasterSharedMetadata, RaycasterReturnType]
+): ...
+```
+
+上下文与传感器类的**元数据**不同。元数据汇集一个类中各传感器的参数，使一个 kernel 能处理所有传感器，其大小随传感器数量增长。上下文是由多个类读取的一份资源，其大小与传感器数量无关。
+
+上下文只是一种优化，因此它不得改变任何结果。管理器通过固定的生命周期保证它的一致性：
+
+- **`activate()`：** 传感器在自己的 `build()` 中调用它，此时场景的几何体已经存在。第一次调用构建资源，之后的调用不做任何事。没有任何传感器激活的上下文保持为空，不产生开销。
+- **`update()`：** 管理器每一步在各个类更新之前调用它一次，使所有传感器读到同一份刷新后的资源。上下文未激活时它不做任何事。
+- **`reset()`、`destroy()`：** 管理器在 `scene.reset()` 时以及场景销毁时调用它们。
+
+读取未激活的上下文会抛出异常，因此传感器只能读取已被某个传感器激活的资源。
+
+## 一次读取整个类 {/* #reading-a-whole-class-at-once */}
+
+对于需要所有传感器数据的使用方，例如日志记录器或策略的观测，`scene.read_sensors()` 和 `entity.read_sensors()` 一次调用即可为每个传感器类返回一个张量。二者都把传感器类型标签 `gs.sensors.types.<Name>` 映射到形状为 `([n_envs,] [history,] class_size)` 的张量，当该类中有传感器带历史记录时才有 history 轴：
+
+```python
+data = scene.read_sensors()  # every sensor of the scene, grouped by class
+data = robot.read_sensors()  # the sensors attached to this entity
+```
+
+返回的是一个新张量，调用方可以修改它，而不会影响管理器的存储。
+
+## 影响流水线的选项 {/* #options-that-shape-the-pipeline */}
+
+有两个选项类为流水线提供参数。`SensorOptions` 保存每个传感器都有的时序选项，`SimpleSensorOptions` 则加入 `SimpleSensor` 在 `_apply_hardware_imperfections` 中施加的非理想因素：
+
+| 选项 | 在流水线中的作用 |
+|---|---|
+| [`delay`](api:genesis.options.sensors.options.SensorOptions.delay) | `read()` 在测量值返回空间环形缓冲区中回溯的时长，单位为秒。Genesis World 将其取整为整数步。 |
+| [`jitter`](api:genesis.options.sensors.options.SensorOptions.jitter) | 每一步为每个环境从 `[0, jitter)` 中均匀抽取的额外延迟。不超过 `delay`，也不超过一个时间步长。 |
+| [`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) | 为正数时，`read()` 返回最近 `history_length` 份快照，索引 0 为当前步。 |
+| [`noise`](api:genesis.options.sensors.options.SimpleSensorOptions.noise) | 零均值高斯噪声的标准差，每一步重新抽取。 |
+| [`bias`](api:genesis.options.sensors.options.SimpleSensorOptions.bias) | 恒定偏移。 |
+| [`random_walk`](api:genesis.options.sensors.options.SimpleSensorOptions.random_walk) | 随步数累积的漂移中每一步增量的标准差。 |
+| [`resolution`](api:genesis.options.sensors.options.SimpleSensorOptions.resolution) | 量化步长：读数被取整为它的整数倍。0.0 表示不取整。 |
+
+`SimpleSensor` 依次加入随机游走、噪声和偏置，最后对总和取整。它把这些非理想因素施加在当前步的工作值上，从不施加在时间线环形缓冲区上，因此 `_apply_transform` 中的有状态滤波器永远不会看到读出噪声。
+
+## 环形缓冲区流水线之外的传感器 {/* #sensors-outside-the-ring-pipeline */}
+
+相机传感器在被读取时才渲染，因此它们设置 `uses_ring_pipeline = False`，不分配任何环形缓冲区。延迟、抖动和历史记录都需要返回空间环形缓冲区，因此基类会在创建这类传感器时拒绝这些选项：
+
+```python
+# Sensor.__init__
+if not self.uses_ring_pipeline:
+    if options.delay > 0.0:
+        gs.raise_exception(f"{type(self).__name__} does not support `delay`; got delay={options.delay}.")
+```
+
+其余所有内置传感器（IMU、接触、接触力、关节力矩、射线投射器、深度相机、表面距离、温度，以及各种触觉传感器）都派生自 `SimpleSensor`，运行完整的流水线。
+
+## 另请参阅 {/* #see-also */}
+
+- [编写自定义传感器](./writing-a-sensor.mdx)：添加自己的传感器类型时需要重写的钩子，以及它们的形状与 dtype 约定。
+- [传感器](../index.mdx)：挂载和读取内置传感器。

@@ -1,0 +1,152 @@
+---
+sidebar_position: 4
+source_hash: 17d69d997865
+---
+
+# 地形
+
+[`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain) 添加一块固定的刚性地面，其形状由**高度场**定义，即一个二维高程网格。这样机器人可以在斜坡、台阶和障碍物上行走，而不只是在平坦的 [`Plane`](api:genesis.options.morphs.Plane) 上。Genesis World 可以从程序化生成的**子地形**网格生成高度场，也可以使用你提供的高度场：
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),  # meters per tile
+        subterrain_types="pyramid_stairs_terrain",
+    ),
+)
+scene.build()
+for _ in range(1000):
+    scene.step()
+```
+
+三个可运行的示例分别对应构建地形的三种方式：[`terrain_subterrain.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_subterrain.py) 生成子地形，[`terrain_height_field.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_height_field.py) 使用 NumPy 数组，[`terrain_from_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_from_mesh.py) 对三角网格采样。
+
+## 地形的构建方式 {/* #how-a-terrain-is-built */}
+
+<Diagram id="terrain-build" />
+
+高度场是规则网格上的高度数组 `height_field[i, j]`。两个缩放系数把它转换为场景 Z 轴向上坐标系中的米：
+
+- [`horizontal_scale`](api:genesis.options.morphs.Terrain.horizontal_scale)：相邻网格点之间的距离（米），即单元格大小。
+- [`vertical_scale`](api:genesis.options.morphs.Terrain.vertical_scale)：每个高度场单位对应的米数。
+
+网格点 `(i, j)` 位于 `(i * horizontal_scale, j * horizontal_scale, height_field[i, j] * vertical_scale)`，再加上 morph 的 `pos` 偏移。构建时，Genesis World 把网格转换为碰撞几何体和用于渲染的网格。碰撞有向距离场的分辨率由它自己计算，忽略 `gs.materials.Rigid` 上设置的分辨率。
+
+## 程序化子地形 {/* #procedural-sub-terrains */}
+
+用子地形铺满地面，每块由一个命名的生成器填充。三个选项设置网格：
+
+- [`n_subterrains=(nx, ny)`](api:genesis.options.morphs.Terrain.n_subterrains)：x 和 y 方向的地块数量。
+- [`subterrain_size=(sx, sy)`](api:genesis.options.morphs.Terrain.subterrain_size)：每块的尺寸（米），必须是 `horizontal_scale` 的整数倍。
+- [`subterrain_types`](api:genesis.options.morphs.Terrain.subterrain_types)：所有地块共用的一个生成器名称，或者形状与 `n_subterrains` 相同的二维列表。
+
+```python
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),
+        horizontal_scale=0.25,
+        vertical_scale=0.005,
+        subterrain_types=[
+            ["flat_terrain", "random_uniform_terrain"],
+            ["pyramid_sloped_terrain", "discrete_obstacles_terrain"],
+        ],
+    ),
+)
+```
+
+| 生成器 | 生成内容 |
+|---|---|
+| `flat_terrain` | 平坦地块 |
+| `random_uniform_terrain` | 均匀随机起伏 |
+| `sloped_terrain` | 单一恒定斜坡 |
+| `pyramid_sloped_terrain` | 向中央顶点升高的斜坡 |
+| `discrete_obstacles_terrain` | 散布的凸起和凹陷方块 |
+| `wave_terrain` | 正弦波 |
+| `stairs_terrain` | 平行台阶 |
+| `pyramid_stairs_terrain` | 向中央平台升高的台阶 |
+| `stepping_stones_terrain` | 彼此间有空隙的孤立踏石 |
+| `fractal_terrain` | 分形噪声 |
+
+涉及随机性的生成器使用固定种子，因此每次构建得到的地形都相同。设置 `randomize=True` 可以在每次构建时重新抽取参数。用 `subterrain_parameters`（以生成器名称为键的字典）覆盖生成器的参数，例如 `random_uniform_terrain` 的高度范围。默认值见 [`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain)。
+
+## 自定义高度场 {/* #custom-height-field */}
+
+传入 `height_field`，用你自己的数据（例如数字高程模型）构建地形。它会覆盖所有子地形选项：
+
+```python
+horizontal_scale = 0.25
+vertical_scale = 0.005
+height_field = np.zeros([40, 40])
+heights_range = np.arange(-10, 20, 10)
+height_field[5:35, 5:35] = 200 + np.random.choice(heights_range, (30, 30))
+
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=vertical_scale,
+        height_field=height_field,
+        name="example",
+    ),
+)
+```
+
+数值以高度场单位表示：在 `vertical_scale=0.005` 下，值为 `200` 的条目位于 1.0 m 高处。构建之后，地形使用的高度场是 `terrain.geoms[0].metadata["height_field"]`，示例读取它在每个网格点上绘制调试球。
+
+## 从网格生成高度场 {/* #height-field-from-a-mesh */}
+
+`genesis.utils.terrain.mesh_to_heightfield` 向三角网格投射竖直射线，返回可用于 `Terrain` 的高度场。地形随后按高度场进行碰撞，代价是失去网格中原有的悬垂结构和竖直墙面：
+
+```python
+from genesis.utils.terrain import mesh_to_heightfield
+
+horizontal_scale = 2.0  # grid spacing, in the units of the mesh
+hf_terrain, xs, ys = mesh_to_heightfield(path_terrain, spacing=horizontal_scale, oversample=1)
+
+# The height field starts at the origin, so shift it under the mesh
+translation = np.array([np.nanmin(xs), np.nanmin(ys), 0.0])
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=1.0,  # heights are already in mesh units
+        height_field=hf_terrain,
+        pos=translation,
+    ),
+)
+```
+
+`hf_terrain` 的形状为 `(nx, ny)`，`xs` 和 `ys` 保存网格线的坐标。`oversample` 在每个单元格内投射额外的射线，以保留单元格内部的峰值，内存随其平方增长。对于以 Y 轴向上制作的网格（例如 glTF），传入 `up_axis="y"`，函数会在采样前将其旋转为 Z 轴向上。没有被任何射线击中的单元格返回 `NaN`。
+
+## 查询表面高度 {/* #querying-the-surface-height */}
+
+对于地形 morph，`scene.add_entity` 返回一个 [`TerrainEntity`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity)。它的 [`get_terrain_height`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity.get_terrain_height) 返回世界坐标系中给定 x-y 位置处的表面高度。它查询的分段平面表面与物体停靠的表面相同，因此运动策略可以读取每只脚下方的地面高度：
+
+```python
+positions = torch.tensor([[1.0, 1.0], [2.0, 3.5]], device=gs.device)  # x-y, meters
+heights = terrain.get_terrain_height(positions)  # shape ([n_envs,] n_points), meters
+```
+
+查询会考虑地形的平移和偏航，所以要传入世界坐标。`positions` 的形状决定批量方式：
+
+| `positions` 的形状 | 含义 |
+|---|---|
+| `(2,)` | 单个点，结果中去掉点维度。 |
+| `(n_points, 2)` | 所有环境共用的点。 |
+| `(n_envs, n_points, 2)` | 每个环境各自的点。 |
+
+传入 `envs_idx` 可以只查询部分环境。超出地形边界不超过一个网格单元的位置会被夹到边缘。对于更远的位置、包含 `NaN` 或无穷大的位置，以及相对世界竖直方向倾斜超过 0.001 rad 的地形上的所有位置，查询返回 `NaN`。
+
+## 缓存生成的地形 {/* #caching-generated-terrains */}
+
+Genesis World 在每次构建时都会生成高度场和两个网格。传入 `name`，对给定的一组选项只生成一次，之后的构建从缓存加载。即使设置了 `randomize=True`，缓存依然有效，因此有名称的地形可以在多次运行之间精确复现一个随机化的地形。
+
+## 另请参阅 {/* #see-also */}
+
+- [运动训练](../policy-training/examples/locomotion.mdx)：在地形上训练的行走策略。
+- [gs.morphs.Terrain](../../api/engine/entity/morph/file-morph/terrain.mdx) 和 [TerrainEntity](../../api/engine/entity/terrain-entity.mdx)：该 morph 的所有选项，以及 `add_entity` 返回的实体（entity）。

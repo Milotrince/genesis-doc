@@ -1,0 +1,179 @@
+---
+sidebar_position: 1
+source_hash: fe05817f772e
+---
+
+# RL による歩行方策の学習
+
+<Video src="/media/videos/locomotion_eval.mp4" label="学習した方策でビューアーの中を前進する Unitree Go2" />
+
+このチュートリアルでは、Unitree Go2 四足歩行ロボットの歩行方策を強化学習（reinforcement learning、RL）で学習し、それをビューアーで再生します。パイプラインは意図的に最小限にしてあります。gym 形式の環境、外部 RL ライブラリの PPO、短い評価ループからなり、報酬項も単純です。歩行スタックの出発点として扱ってください。その構成は [Legged Gym](https://github.com/leggedrobotics/legged_gym) に倣っています。
+
+この例は 3 つのスクリプトからなります。
+
+- [`go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py): 環境です。シーン、制御、観測、報酬、リセットを含みます。
+- [`go2_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_train.py): 設定と学習のエントリポイントです。
+- [`go2_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_eval.py): チェックポイントを読み込み、方策を実行します。
+
+## 前提条件 {/* #prerequisites */}
+
+学習には [rsl-rl](https://github.com/leggedrobotics/rsl_rl) の PPO を使い、ログは TensorBoard に出力します。Genesis World と一緒に両方をインストールしてください。
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+`rsl-rl-lib` が古いと、スクリプトは起動時に `ImportError` を送出します。バージョン 5 の観測グループと `TensorDict` 形式の観測に依存しているためです。
+
+## 環境 {/* #environment */}
+
+`Go2Env` は、`n_envs` 個の[並列環境](../../get-started/parallel-simulation.mdx)でビルドした Genesis World の[シーン](../../../api/engine/scene.mdx)を所有し、`reset()` と `step(actions)` を公開します。学習では 1 つの GPU で数千体のロボットを動かすので、すべてのバッファは先頭に `n_envs` 次元を持ち、ステップはデバイス上でバッチ処理のまま進みます（この環境を手本にしている[効率的な RL 環境の書き方](../../performance/efficient-environments.mdx)を参照）。
+
+コンストラクターは、すべての環境のために 1 つのシーンをビルドし、実機の 50 Hz の制御レートである `dt = 0.02` s でステップを進めます。
+
+```python title="examples/locomotion/go2_env.py"
+self.scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=self.dt,
+        substeps=2,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        enable_self_collision=False,
+        # For this locomotion policy, there are usually no more than 20 collision pairs. Setting a low value
+        # can save memory. Violating this condition will raise an exception.
+        max_collision_pairs=20,
+        tolerance=1e-5,
+    ),
+    # ... viewer and visualization options ...
+)
+# ... add the plane and the Go2 ...
+self.scene.build(n_envs=num_envs)
+```
+
+### 制御 {/* #control */}
+
+ジョイント空間の PD コントローラーが 12 個の脚のジョイントを駆動します。環境はジョイントを名前で見つけ、ビルド後に 1 回だけ、設定の `kp = 20` と `kd = 0.5` でゲインを設定します。
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_dofs_kp([self.env_cfg["kp"]] * self.num_actions, self.motors_dof_idx)
+self.robot.set_dofs_kv([self.env_cfg["kd"]] * self.num_actions, self.motors_dof_idx)
+```
+
+方策はデフォルトの立ち姿勢からのオフセットを出力し、`step` はそれを `action_scale`（0.25 rad）でスケールしてその姿勢に加え、位置目標にします。
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+立ち姿勢の周りで行動させると、初期の探索が安定した姿勢の近くにとどまります。そのため、デフォルトの 101 イテレーションの実行で歩容を獲得できます。環境は 1 つ前のステップの行動を適用し（`simulate_action_latency`）、実際の Go2 の 1 ステップ（20 ms）の駆動遅延を再現します。
+
+### 観測 {/* #observations */}
+
+`scene.step()` の後、環境はロボットの状態を読み取り、ベースの速度をロボット座標系に回転させ、形状 `(n_envs, 45)` の 45 次元の観測を組み立てます。観測は順に、ロボット座標系でのベースの角速度と重力の向き、そして指令（目標の x と y の速度と目標のヨーレート）を含みます。その後に、12 個のジョイントのデフォルト姿勢からのオフセット、その速度、前のステップの行動が続きます。
+
+```python title="examples/locomotion/go2_env.py"
+self.obs_buf = torch.concatenate(
+    (
+        self.base_ang_vel * self.obs_scales["ang_vel"],  # 3
+        self.projected_gravity,  # 3
+        self.commands * self.commands_scale,  # 3
+        (self.dof_pos - self.default_dof_pos) * self.obs_scales["dof_pos"],  # 12
+        self.dof_vel * self.obs_scales["dof_vel"],  # 12
+        self.actions,  # 12
+    ),
+    dim=-1,
+)
+```
+
+固定のスケールによって、ネットワークに入る前に各項の大きさをそろえます。`get_observations()` はバッファを `"policy"` というキーで `TensorDict` に包みます。これが rsl-rl の期待する形式です。
+
+**指令**がタスクです。環境ごとの前進速度、横方向速度、ヨーレートの目標で、リセット時と `resampling_time_s` ごとに、設定された範囲からランダムに引かれます。デフォルトの設定では、すべての範囲を 1 つの指令（0.5 m/s で前進）に固定しています。範囲内の任意の指令に従う方策を学習するには、`go2_train.py` の `lin_vel_x_range`、`lin_vel_y_range`、`ang_vel_range` を広げてください。
+
+### 報酬 {/* #rewards */}
+
+報酬は 6 つの項の重み付き和で、各項は環境のメソッドです。2 つがタスクに報酬を与え、4 つが動きを正則化します。
+
+| 項 | 目的 | スケール |
+|---|---|---|
+| `tracking_lin_vel` | 指令された x と y の速度に従う | `1.0` |
+| `tracking_ang_vel` | 指令されたヨーレートに従う | `0.2` |
+| `lin_vel_z` | 上下の跳ねにペナルティを与える | `-1.0` |
+| `base_height` | ベースを目標高さ 0.3 m の近くに保つ | `-50.0` |
+| `action_rate` | 行動の急な変化にペナルティを与える | `-0.005` |
+| `similar_to_default` | デフォルトのジョイント姿勢の近くにとどまる | `-0.1` |
+
+追従の項は二乗誤差の負の指数を取ります。これにより、目標に近づくことには報酬を与えつつ、ほぼ完璧な追従を過度に重視しません。
+
+```python title="examples/locomotion/go2_env.py"
+def _reward_tracking_lin_vel(self):
+    # Tracking of linear velocity commands (xy axes)
+    lin_vel_error = torch.sum(torch.square(self.commands[:, :2] - self.base_lin_vel[:, :2]), dim=1)
+    return torch.exp(-lin_vel_error / self.reward_cfg["tracking_sigma"])
+```
+
+環境は各スケールに `dt` を掛けるので、重みは毎秒あたりのレートとして読め、制御レートを変えても有効なままです。スケールは `go2_train.py` の `get_cfgs()` にあるので、振る舞いは環境ではなくそこで調整してください。
+
+### リセット {/* #resets */}
+
+環境がリセットされるのは、エピソードが `episode_length_s`（20 s）に達したとき、ベースのロールまたはピッチが 10 度を超えたとき（ロボットが転倒したことを意味します）、またはソルバーが数値エラーを検出したときです。環境はその環境をその場で初期姿勢に戻し、新しい指令を与えます。その間、ほかの環境はそのまま進みます。
+
+## 学習 {/* #training */}
+
+`go2_train.py` は環境を rsl-rl の `OnPolicyRunner` に渡し、PPO の方策を学習します。actor と critic はどちらも隠れ層 `[512, 256, 128]` と ELU 活性化を持つ MLP で、その他のハイパーパラメーターは `get_train_cfg()` にあります。スクリプトは Genesis World を GPU 上でパフォーマンスモードで初期化します。シーンの固定形状に合わせてカーネルをコンパイルするので、長い実行でステップが速くなります。
+
+```python title="examples/locomotion/go2_train.py"
+gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
+```
+
+リポジトリのルートから学習を開始します。
+
+```bash
+python examples/locomotion/go2_train.py
+```
+
+デフォルトでは、実験 `go2-walking` として 4096 環境で 101 イテレーション実行し、チェックポイントと使用した設定 `cfgs.pkl` を `logs/go2-walking/` に書き出します。これらは `-b/--num-envs`、`--max-iterations`、`-e/--exp-name` で変更できます。学習の様子は TensorBoard で確認します。
+
+```bash
+tensorboard --logdir logs
+```
+
+<Figure src="/media/images/locomotio_curve.png" alt="Go2 歩行方策の学習イテレーションとともに上昇する TensorBoard の報酬曲線" />
+
+## 評価 {/* #evaluation */}
+
+`go2_eval.py` は保存した設定を読み込み直し、1 つの環境とビューアーで `Go2Env` をビルドし、チェックポイントを復元して方策を実行します。
+
+```python title="examples/locomotion/go2_eval.py"
+runner.load(os.path.join(log_dir, f"model_{args.ckpt}.pt"))
+policy = runner.get_inference_policy(device=gs.device)
+
+obs_dict = env.reset()
+with torch.no_grad():
+    while True:
+        actions = policy(obs_dict)
+        obs_dict, rews, dones, infos = env.step(actions)
+```
+
+評価は CPU 上で実行します（`gs.init(backend=gs.cpu)`）。1 つの環境ならそれで十分です。実験名とチェックポイントのイテレーションを渡します。
+
+```bash
+python examples/locomotion/go2_eval.py -e go2-walking --ckpt 100
+```
+
+学習した方策はジョイントの位置コントローラーで、実機の Go2 でも動作します。
+
+<Video src="/media/videos/locomotion_real.mp4" label="学習した方策で歩く実機の Unitree Go2" />
+
+## バク転 {/* #backflips */}
+
+`go2_backflip.py` は `Go2Env` をバク転に再利用します。環境のサブクラスを作って観測に位相を加え、`examples/locomotion/backflip/` にある学習済み方策 `single` または `double` のいずれかを実行します。`-v` でビューアーを開きます。
+
+```bash
+python examples/locomotion/go2_backflip.py -e single -v
+```
+
+## 関連項目 {/* #see-also */}
+
+- [ドメインランダム化（domain randomization）](../domain-randomization.mdx): 方策が実機に転移するよう物理をランダム化する方法です。
+- [RL によるドローンのホバリング方策の学習](./drone-hover.mdx): 同じパイプラインをクアッドローターに適用した例です。

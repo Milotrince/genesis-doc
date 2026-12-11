@@ -1,0 +1,12 @@
+---
+source_hash: 19c46c826909
+---
+
+# Capteurs personnalisés
+
+Le retard, le bruit, l'historique et les lectures qui gardent la même valeur au cours d'un pas, que décrit la [présentation des capteurs](../index.mdx), viennent tous d'un seul pipeline exécuté à chaque pas entre `scene.step()` et `read()`. Un type de capteur que vous écrivez s'y branche par quelques hooks.
+
+- **[Pipeline des capteurs](./sensor-pipeline.mdx) :** le modèle d'exécution. Il suit une lecture depuis l'état physique, à travers les étapes et les tampons d'un pas, jusqu'à `read()`.
+- **[Écrire un capteur personnalisé](./writing-a-sensor.mdx) :** les hooks à surcharger, le contrat de forme et de dtype de chacun, et la façon dont Genesis World associe votre classe d'options à votre classe de capteur.
+
+Commencez par le pipeline, car chaque hook de la deuxième page en est une étape.

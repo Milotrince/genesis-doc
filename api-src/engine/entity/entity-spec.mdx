@@ -1,0 +1,66 @@
+---
+sidebar_position: 1
+---
+
+# Entity spec and part selection
+
+An entity spec describes an entity before it is built. Pass it as [`scene.add_entity(spec=...)`](api:genesis.engine.scene.Scene.add_entity), in place of the `morph`, `material` and `surface` arguments. Its class, such as `gs.entities.Rigid` or `gs.entities.FEM`, decides the kind of entity and the solver simulating it.
+
+The `select` method of a spec picks parts of the entity with a `gs.indices` selector: links, collision geoms, visual geoms or vertices. The selection then sets options on those parts, such as density, friction, surface or fixed vertices:
+
+```python
+franka_spec = gs.entities.Rigid(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+fingers = franka_spec.select(gs.indices.Link.named("left_finger", "right_finger"))
+fingers.select(gs.indices.Geom.at(slice(1, 6))).set_friction(1.5)
+franka = scene.add_entity(spec=franka_spec)
+```
+
+A value set on a finer level overrides one set on a coarser level: the material or the surface of the entity, then a link selection, then a geom or visual geom selection. For usage, see [Rigid bodies](../../../guides/physics/rigid-bodies.mdx) and [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx).
+
+## Entity specs
+
+<ApiObject target="genesis.options.entities.Spec" members />
+
+<ApiObject target="genesis.options.entities.Rigid" members showInheritance />
+
+<ApiObject target="genesis.options.entities.Kinematic" members showInheritance />
+
+<ApiObject target="genesis.options.entities.FEM" members showInheritance />
+
+<ApiObject target="genesis.options.entities.MPM" showInheritance />
+
+<ApiObject target="genesis.options.entities.SPH" showInheritance />
+
+<ApiObject target="genesis.options.entities.PBD" showInheritance />
+
+<ApiObject target="genesis.options.entities.Hybrid" showInheritance />
+
+## Selectors
+
+<ApiObject target="genesis.options.indices.Link" members />
+
+<ApiObject target="genesis.options.indices.Geom" members />
+
+<ApiObject target="genesis.options.indices.VGeom" members />
+
+<ApiObject target="genesis.options.indices.Vertex" members />
+
+## Selections
+
+<ApiObject target="genesis.options.entities.LinkSelection" members />
+
+<ApiObject target="genesis.options.entities.GeomSelection" members />
+
+<ApiObject target="genesis.options.entities.VGeomSelection" members />
+
+<ApiObject target="genesis.options.entities.VertexSelection" members />
+
+## Options set on parts
+
+<ApiObject target="genesis.options.patches.Geom" />
+
+<ApiObject target="genesis.options.patches.VGeom" />
+
+<ApiObject target="genesis.options.patches.Vertex" />

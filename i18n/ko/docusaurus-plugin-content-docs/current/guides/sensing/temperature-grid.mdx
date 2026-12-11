@@ -1,0 +1,101 @@
+---
+sidebar_position: 7
+source_hash: 0052e54bdfec
+---
+
+# 온도 그리드
+
+[`gs.sensors.TemperatureGrid`](api:genesis.options.sensors.options.TemperatureGrid)는 강체 링크 하나의 바운딩 박스를 `(nx, ny, nz)`개 셀의 그리드로 나누고, 각 셀의 온도를 섭씨로 보고합니다. Genesis World는 접촉을 통한 전도, 링크 내부의 확산, 복사, 대류, 그리고 선택적인 발열로부터 셀 온도를 변화시킵니다. 다른 링크가 닿을 때 표면이 어떻게 가열되거나 냉각되는지 관찰할 때 사용합니다.
+
+<Video src="/media/videos/temperaturegrid.mp4" label="센서를 단 플랫폼 위를 미끄러지는 뜨거운 빨간색 푸셔. 닿는 곳의 셀이 파란색에서 빨간색으로 바뀝니다" />
+
+전체 스크립트는 [`examples/sensors/temperature_grid.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/temperature_grid.py)이며, 뜨거운 푸셔와 떨어뜨린 물체가 센서를 단 플랫폼을 가열하는 인터랙티브 씬입니다.
+
+## 최소 예제 {/* #minimal-example */}
+
+센서는 강체 엔티티(entity)의 한 링크에 부착하며, `grid_size`가 해상도를 정합니다. 여기서는 예제의 플랫폼을 10×10 셀의 단일 층으로 덮습니다.
+
+```python
+temperature_sensor = scene.add_sensor(
+    gs.sensors.TemperatureGrid(
+        entity_idx=platform.idx,
+        link_idx_local=0,
+        grid_size=(10, 10, 1),  # (nx, ny, nz) cells over the bounding box of the link
+        properties_dict=properties_dict,
+        ambient_temperature=22.0,  # degC
+        convection_coefficient=0.0,  # W/(m^2*K), 0.0 disables convective cooling
+        draw_debug=True,
+        debug_temperature_range=(0.0, 80.0),  # degC drawn from blue to red
+    )
+)
+
+scene.build()
+scene.step()
+
+temperatures = temperature_sensor.read()  # degC, shape ([n_envs,] nx, ny, nz)
+```
+
+## 온도가 변하는 방식 {/* #how-the-temperature-evolves */}
+
+각 스텝에서 Genesis World는 네 단계에 걸쳐 그리드를 갱신합니다. 순서대로 셀 사이의 확산, `heat_generation`에 따른 발열, 접촉을 통한 전도, 그리고 주변 공기로의 복사와 대류입니다.
+
+확산은 링크의 열전도율에 따라 이웃한 셀 사이로 열을 퍼뜨리며, 그리드의 면을 통한 열 흐름은 없습니다. 전도는 접촉한 모든 링크와 접촉 면적에 비례하여 열을 교환합니다. 복사와 대류는 표면 셀을 `ambient_temperature` 쪽으로 냉각하거나 가열합니다. 각 단계는 관련된 링크의 [재질 특성](#material-properties)을 사용합니다.
+
+## 재질 특성 {/* #material-properties */}
+
+열은 열 특성을 가진 링크 사이에서만 흐릅니다. 열 특성은 `properties_dict`로 지정하며, 이는 **전역** 링크 인덱스를 [`gs.sensors.TemperatureProperties`](api:genesis.options.sensors.options.TemperatureProperties)에 대응시킵니다. 키 `-1`은 딕셔너리에 없는 모든 링크의 기본값을 설정합니다. 이 키가 없으면 목록에 없는 링크와의 접촉은 열을 교환하지 않으며, 센서의 링크는 반드시 목록에 있어야 합니다.
+
+```python
+properties_dict = {
+    -1: gs.sensors.TemperatureProperties(  # default for unlisted links
+        base_temperature=-40.0,
+        conductivity=200.0,
+        density=2000.0,
+        specific_heat=1.0,
+        emissivity=0.85,
+    ),
+    platform.base_link_idx: gs.sensors.TemperatureProperties(
+        base_temperature=22.0,
+        conductivity=100.0,
+        density=1000.0,
+        specific_heat=0.2,
+        emissivity=0.4,
+    ),
+    pusher.base_link_idx: gs.sensors.TemperatureProperties(
+        base_temperature=200.0,  # hot
+        conductivity=1000.0,
+        density=2000.0,
+        specific_heat=1.0,
+        emissivity=0.8,
+    ),
+}
+```
+
+| 필드 | 의미 | 단위 |
+|---|---|---|
+| `base_temperature` | 시작 시점과 `scene.reset()` 후의 링크 온도 | °C |
+| `conductivity` | 열전도율 | W/(m·K) |
+| `density` | 질량 밀도 | kg/m³ |
+| `specific_heat` | 비열 | J/(kg·K) |
+| `emissivity` | 복사 방사율, 0에서 1 | 없음 |
+
+`properties_dict`, `ambient_temperature`, `convection_coefficient`, `simulate_all_link_temperatures`는 씬의 모든 온도 센서가 공유합니다. Genesis World는 딕셔너리를 병합하고, 마지막으로 설정된 주변 온도와 대류 계수를 유지하며, 센서 하나라도 요청하면 모든 링크를 시뮬레이션합니다.
+
+## 옵션 {/* #options */}
+
+- **그리드.** 그리드는 링크의 프레임에 놓이고 바운딩 박스 전체에 걸쳐 있으므로, 링크와 함께 이동하고 회전합니다. 셀 `(0, 0, 0)`은 박스의 아래쪽 모서리에 있습니다.
+- **주변 공기.** [`ambient_temperature`](api:genesis.options.sensors.options.TemperatureGrid.ambient_temperature)는 주변 공기의 온도(°C)입니다. [`convection_coefficient`](api:genesis.options.sensors.options.TemperatureGrid.convection_coefficient)는 W/(m²·K) 단위의 대류 열전달 계수 *h*이며, 0.0은 대류 냉각을 끕니다.
+- **다른 링크.** [`simulate_all_link_temperatures`](api:genesis.options.sensors.options.TemperatureGrid.simulate_all_link_temperatures)가 `False`이면 센서 자신의 링크를 제외한 모든 링크는 `base_temperature`를 유지합니다. `True`로 설정하면 열 특성을 가진 모든 링크에 대해 링크마다 온도 하나를 함께 계산하며, `link_temperatures` 속성에서 읽습니다.
+- **발열.** W/m² 단위이며 `grid_size`와 같은 형태의 배열인 [`heat_generation`](api:genesis.options.sensors.options.TemperatureGrid.heat_generation)은 선택한 셀에 열을 주입합니다. 예를 들어 링크 내부의 발열체를 모델링할 때 사용합니다.
+- **응답 시간.** 초 단위의 [`sensor_time_constant`](api:genesis.options.sensors.options.TemperatureGrid.sensor_time_constant)는 감지 소자의 열용량을 모델링하는 1차 지연으로 `read()`를 필터링합니다. `read_ground_truth()`는 필터링하지 않은 온도를 반환합니다. 시상수 0.0은 지연을 적용하지 않습니다.
+
+:::tip
+
+`draw_debug=True`는 뷰어에서 각 셀을 `debug_temperature_range`(°C)에 걸쳐 파란색에서 빨간색으로 칠합니다. 색상은 `read()`가 반환하는 값을 바꾸지 않습니다.
+
+:::
+
+## 참고 항목 {/* #see-also */}
+
+- [데이터 기록](./recorders.mdx): 온도장을 시뮬레이션과 함께 저장.
+- [센서](./index.mdx): 측정값과 참값(ground truth) 읽기, 이력, `scene.read_sensors()`를 사용한 배치 읽기.

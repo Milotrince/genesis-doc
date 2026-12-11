@@ -1,0 +1,23 @@
+---
+sidebar_position: 1
+---
+
+# Rasterizer
+
+The default renderer: fast, GPU-accelerated rasterization for real-time viewing, control loops, and reinforcement-learning rollouts. It is also the backend the interactive viewer always uses. Name it explicitly with `gs.Scene(renderer=gs.renderers.Rasterizer())`, though it is already the default when `renderer` is omitted.
+
+The options class takes no parameters. Rasterizer behavior such as shadows, lights, and per-environment isolation (`split_envs`) is configured on `gs.options.VisOptions`, not on the renderer. See [Cameras](../../../guides/rendering/cameras.mdx) for adding cameras and reading back images.
+
+## Options
+
+<ApiObject target="genesis.options.renderers.Rasterizer" />
+
+## Implementation
+
+<ApiObject target="genesis.vis.rasterizer.Rasterizer" members undocMembers showInheritance />
+
+## See also
+
+- [RayTracer](./raytracer.mdx): photorealistic path tracing.
+- [BatchRenderer](./batch-renderer.mdx): high-throughput parallel rendering.
+- [Lights](../lights.mdx): lighting the rasterized scene.

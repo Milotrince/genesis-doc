@@ -1,0 +1,69 @@
+---
+sidebar_position: 1
+source_hash: 95c57cf40a84
+---
+
+# 에셋 불러오기
+
+로봇, 강체 물체, 고정된 배경 요소처럼 씬에 넣는 거의 모든 것은 에셋 파일에서 오며, **morph**를 통해 불러옵니다. morph는 엔티티(entity)의 형상과 초기 자세를 담으며, `scene.add_entity()`의 첫 번째 인자로 전달합니다.
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.1),
+)
+```
+
+| morph | 형식 | 용도 |
+|---|---|---|
+| [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) | `.xml` | MuJoCo 로봇 모델과 씬 모델 |
+| [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) | `.urdf`, `.xacro` | 로봇 기술 파일. `.xacro`는 불러올 때 전개됩니다 |
+| [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) | `.obj`, `.stl`, `.dae`, `.glb`, `.gltf` | 조인트가 없는 물체 |
+| [`gs.morphs.USD`](api:genesis.options.morphs.USD) | `.usd`, `.usda`, `.usdc`, `.usdz` | Universal Scene Description 스테이지. [USD 에셋 가져오기](./usd-import.mdx) 참고 |
+
+형상 프리미티브 [`gs.morphs.Plane`](api:genesis.options.morphs.Plane), [`Box`](api:genesis.options.morphs.Box), [`Cylinder`](api:genesis.options.morphs.Cylinder), [`Sphere`](api:genesis.options.morphs.Sphere)와 절차적으로 생성하는 [`Terrain`](api:genesis.options.morphs.Terrain)에는 파일이 필요 없습니다. [`gs.morphs.Drone`](api:genesis.options.morphs.Drone)은 드론 URDF를 [드론 엔티티](../physics/drones.mdx)로 불러옵니다. 처음 불러오는 과정은 [안녕, Genesis World](../get-started/hello-genesis-world.mdx)에서 단계별로 설명합니다.
+
+## 자세와 스케일 {/* #pose-and-scale */}
+
+모든 morph는 초기 자세를 받고, 모든 파일 morph는 스케일을 받습니다.
+
+```python
+scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0, 0, 0.4),  # meters, world frame
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+- **`pos`:** 오른손 좌표계이고 Z축이 위인 월드 좌표계의 위치. 단위는 미터입니다.
+- **`euler`:** SciPy를 따르는 외인성 x-y-z 각도로 나타낸 방향. 단위는 도입니다. 스칼라가 앞에 오는 `(w, x, y, z)` 쿼터니언을 쓰려면 대신 <strong>`quat`</strong>를 전달하며, 이 값이 `euler`보다 우선합니다.
+- **`scale`:** 균일한 배율. `gs.morphs.Mesh`는 축별 `(sx, sy, sz)` 튜플도 받습니다.
+
+좌표계, 회전, 단위의 전체 정의는 Genesis World가 Y축이 위인 메시를 변환하는 방법과 함께 [규약](../../concepts/conventions.mdx)에 있습니다.
+
+## 고정 베이스와 자유 베이스 {/* #fixed-or-free-base */}
+
+MJCF 파일은 로봇의 베이스와 월드 사이의 조인트를 선언하므로, 베이스는 작성된 대로 고정되거나 떠 있습니다. URDF에는 그런 조인트가 없습니다. `fixed=True`를 설정하지 않으면 URDF의 베이스는 자유이며, 월드에 대한 6**자유도(degree of freedom)** 조인트를 가집니다. `gs.morphs.Mesh`도 마찬가지입니다.
+
+```python
+arm = scene.add_entity(gs.morphs.URDF(file="urdf/panda_bullet/panda.urdf", fixed=True))
+```
+
+URDF는 고정 조인트로 붙은 링크를 모두 부모 링크에 병합하기도 합니다. 링크가 적을수록 같은 동역학으로 더 빠르게 시뮬레이션되기 때문입니다. 병합된 링크는 자신의 좌표계를 잃으므로, [역기구학(inverse kinematics)](../robot-control/ik-and-motion-planning.mdx)에 쓰는 엔드 이펙터 좌표계처럼 이름으로 계속 참조하는 링크는 `links_to_keep`에 나열합니다. 모든 링크를 유지하려면 `merge_fixed_links=False`를 설정합니다.
+
+## 파일 경로를 찾는 방법 {/* #how-file-paths-are-resolved */}
+
+상대 경로인 `file`은 먼저 작업 디렉터리를 기준으로 찾고, 그다음 Genesis World에 포함된 에셋 디렉터리(`genesis/assets`)를 기준으로 찾습니다. 그래서 `file="xml/franka_emika_panda/panda.xml"`은 패키지와 함께 제공되는 Franka 모델을 불러옵니다. 두 곳 모두에 없는 경로는 오류를 발생시킵니다.
+
+MJCF와 URDF morph는 메모리에서 만든 기술도 받습니다. 경로 대신 XML 문자열이나 `xml.etree.ElementTree` 요소를 전달합니다. XML로 파싱되는 문자열은 모델 자체로 읽히며, 경로 탐색을 건너뜁니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [Morph](../../api/engine/entity/morph/index.mdx): 모든 morph와 그 옵션.
+- [USD 에셋 가져오기](./usd-import.mdx): USD 스테이지의 관절 구조, 재질, 충돌 형상.
+- [메시 처리](./mesh-processing.mdx): Genesis World가 메시에서 충돌 형상을 만드는 방법, 그리고 메시가 잘못 충돌하거나 느리게 시뮬레이션되거나 느리게 불러와질 때 바꿀 설정.

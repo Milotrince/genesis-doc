@@ -1,0 +1,125 @@
+---
+sidebar_position: 9
+source_hash: a8cb9ed596fe
+---
+
+# 粒子エミッター
+
+エミッターは、シミュレーションの実行中に粒子ソルバーへ粒子を流し込みます。蛇口、ホース、砂の噴流のように、呼び出し続けるかぎり流れ続けます。[変形体と流体](./deformables-and-fluids.mdx)ではビルド時に一度だけ決まった体積を粒子で満たしますが、エミッターは毎ステップ新しい粒子を注入します。次のシーンでは、地面から 3.5 m の高さにあるノズルから平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）の水を流します。[`examples/coupling/water_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/water_wheel.py) は同じ水流を水車に注ぎます。
+
+```python
+import genesis as gs
+
+gs.init()
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=4e-3, substeps=10),
+    sph_options=gs.options.SPHOptions(particle_size=0.02),  # meters
+)
+scene.add_entity(gs.morphs.Plane())
+emitter = scene.add_emitter(
+    material=gs.materials.SPH.Liquid(),
+    max_particles=100000,
+    surface=gs.surfaces.Glass(color=(0.7, 0.85, 1.0, 0.7)),
+)
+scene.build()
+
+for _ in range(500):
+    emitter.emit(
+        pos=(0.5, 1.0, 3.5),  # nozzle position, meters
+        direction=(0.0, 0.0, -1.0),  # straight down
+        speed=5.0,  # m/s
+        droplet_shape="circle",
+        droplet_size=0.22,  # stream diameter, meters
+    )
+    scene.step()
+```
+
+## エミッターの仕組み {/* #how-an-emitter-works */}
+
+エミッター自体は何もシミュレーションしません。[`scene.add_emitter`](api:genesis.engine.scene.Scene.add_emitter) は、すべて非アクティブな `max_particles` 個の粒子を持つ粒子エンティティ（entity）を追加し、それらをまとめてアクティブにする [`Emitter`](api:genesis.engine.entities.emitter.Emitter) を返します。
+
+[`emit`](api:genesis.engine.entities.emitter.Emitter.emit) を呼ぶたびに、液滴の形状を粒子で満たしてノズルに置き、各粒子に放出速度を与えてアクティブにします。呼び出しをやめると流れは止まりますが、放出済みの粒子はシミュレーションされ続けます。放出が最後の粒子を超える場合、エミッターは最初の粒子から使い直します。そのため長い流れは最も古い粒子を再利用し、メモリ使用量は上限内に収まります。
+
+## エミッターの追加 {/* #adding-the-emitter */}
+
+`add_entity` と同じく、`scene.add_emitter()` は `scene.build()` の前に呼びます。各引数のデフォルトはその[リファレンス](api:genesis.engine.scene.Scene.add_emitter)に記載されています。
+
+- `material` はソルバーを選びます。[`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid) や [`gs.materials.MPM.Sand`](api:genesis.engine.materials.MPM.sand.Sand) などの物質点法（material point method、MPM）または SPH のマテリアル、あるいは位置ベース動力学（position-based dynamics、PBD）のマテリアル [`gs.materials.PBD.Liquid`](api:genesis.engine.materials.PBD.liquid.Liquid) と [`gs.materials.PBD.Particle`](api:genesis.engine.materials.PBD.particle.Particle) のいずれかを指定できます。それ以外のマテリアルでは例外が発生します。
+- `max_particles` はエミッターが保持する粒子の数です。放出されたかどうかにかかわらず、すべての粒子が最初からメモリとシミュレーション時間を消費します。
+- `surface` は外観を設定します。
+
+ビューアーで粒子として描画するなど、粒子をさらに細かく設定するには、`material` と `surface` の代わりにエンティティの spec を `spec` として渡します。[`water_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/water_wheel.py) はこの方法で、コマンドラインから SPH と MPM の水を切り替えています。
+
+## ステップごとの放出 {/* #emitting-each-step */}
+
+`pos` はノズルのワールド座標での位置で、単位はメートルです。Genesis World は `direction` を正規化するので、意味を持つのは向きだけです。`speed` は `direction` に沿った各粒子の初速度で、単位は m/s です。
+
+`droplet_length` を指定しない場合、各呼び出しは流れが 1 ステップで進む長さ `speed * dt` の区間を放出します。粒子 1 個に満たない区間では何も放出しません。エミッターはその長さを次の呼び出しに持ち越すので、遅い流れでも粒子は欠けずに生成されます。
+
+| `droplet_shape` | `droplet_size` | 放出されるもの |
+|---|---|---|
+| `"circle"` | 直径 | `direction` に沿った円柱状の区間 |
+| `"square"` | 一辺の長さ | `direction` に沿った断面が正方形の区間 |
+| `"rectangle"` | `(width, height)` | `direction` に沿った断面が長方形の区間 |
+| `"sphere"` | 直径 | 球状の液滴 1 個（`droplet_length` は無視） |
+| `"omni"` | 直径 | 放射状に外向きに動く球殻（`droplet_length`、`direction`、`theta` は無視） |
+
+`theta` は放出軸まわりに液滴を回転させます。単位はラジアンです。`p_size` は液滴を満たす粒子の間隔を設定します。これにより 1 回の呼び出しで放出される粒子の数が変わりますが、ソルバー自身の粒子サイズは変わりません。
+
+`direction` を時間とともに変えると、流れが曲がります。[`examples/coupling/sand_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/sand_wheel.py) は MPM の砂の噴流を左右に振ります。
+
+```python title="examples/coupling/sand_wheel.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+for i in range(horizon):
+    # ...
+    emitter.emit(
+        pos=np.array([0.5, 0.0, 2.3]),
+        direction=np.array([0.0, np.sin(i / 10) * 0.35, -1.0]),
+        speed=8.0,
+        droplet_shape="rectangle",
+        droplet_size=[0.03, 0.05],
+    )
+    scene.step()
+```
+
+`"omni"` の液滴はノズルから出るのではなく、1 点から破裂するように広がります。粒子は半径の 0.4 倍から 1.0 倍までの球殻を満たし、それぞれが中心から `speed` で遠ざかります。
+
+```python
+emitter.emit(
+    pos=(0.5, 0.5, 1.0),  # center of the burst, meters
+    droplet_shape="omni",
+    droplet_size=0.2,  # shell diameter, meters
+    speed=2.0,  # m/s, radially outward
+)
+```
+
+## 複数のエミッター {/* #several-emitters */}
+
+各エミッターは自分の粒子エンティティを持つので、1 つのシーンの中でエミッターごとにマテリアル、位置、サーフェスを変えられます。同じループの中でそれぞれの `emit()` を呼びます。
+
+```python
+emitter_a = scene.add_emitter(material=gs.materials.MPM.Liquid(), surface=gs.surfaces.Rough(color=(0.0, 0.9, 0.4, 1.0)))
+emitter_b = scene.add_emitter(material=gs.materials.MPM.Liquid(), surface=gs.surfaces.Rough(color=(0.0, 0.4, 0.9, 1.0)))
+scene.build()
+
+for _ in range(500):
+    emitter_a.emit(pos=(0.3, 0.5, 0.8), direction=(0, 0, -1), speed=3.0, droplet_shape="circle", droplet_size=0.1)
+    emitter_b.emit(pos=(0.7, 0.5, 0.8), direction=(0, 0, -1), speed=3.0, droplet_shape="circle", droplet_size=0.1)
+    scene.step()
+```
+
+## 制限事項 {/* #limitations */}
+
+:::warning
+
+すべての液滴をそのソルバーの領域内に収めてください。`mpm_options`、`sph_options`、`pbd_options` で設定した境界の外に粒子を置くような `emit()` の呼び出しでは例外が発生します。MPM ソルバーは境界にパディングを加えるため、MPM の領域は境界よりわずかに小さくなります。
+
+:::
+
+`requires_grad=True` のシーンは `add_emitter` を受け付けません。また、シーンファイルはエミッターを記述できないため、[`scene.export`](../using-the-api/checkpoints.mdx) はエミッターを含むシーンを受け付けません。
+
+## 関連項目 {/* #see-also */}
+
+- [変形体と流体](./deformables-and-fluids.mdx): 放出された粒子を受け取る SPH、MPM、PBD のソルバー。
+- [力場](./force-fields.mdx): 飛んでいる粒子を押す加速度。

@@ -1,0 +1,175 @@
+{
+  "width": 600,
+  "height": 316,
+  "alt": {
+    "en": "Stage 1, --stage=rl: a teacher MLP trains with PPO from the privileged state, the gripper and box poses, and its action runs. Stage 2, --stage=bc: a student CNN learns from stereo RGB images, two cameras at 64x64, to imitate the actions of the teacher. In stage 2 the action of the student runs, or the action of the teacher when the two differ too much.",
+    "ja": "段階 1 (--stage=rl): 教師 MLP が特権的な状態 (グリッパーと箱の姿勢) から PPO で学習し、その行動が実行されます。段階 2 (--stage=bc): 生徒 CNN がステレオ RGB 画像 (カメラ 2 台、64x64) から教師の行動を模倣して学習します。段階 2 では生徒の行動が実行され、両者が大きく離れているときは教師の行動が実行されます。",
+    "ko": "1단계 --stage=rl: 교사 MLP가 특권 상태인 그리퍼와 상자의 자세로부터 PPO로 학습하고, 그 행동이 실행됩니다. 2단계 --stage=bc: 학생 CNN이 두 대의 64x64 카메라로 찍은 스테레오 RGB 이미지로부터 교사의 행동을 모방하도록 학습합니다. 2단계에서는 학생의 행동이 실행되고, 둘의 차이가 크면 교사의 행동이 실행됩니다.",
+    "fr": "Étape 1, --stage=rl : un MLP enseignant s'entraîne avec PPO à partir de l'état privilégié, les poses de la pince et de la boîte, et son action est exécutée. Étape 2, --stage=bc : un CNN élève apprend à partir d'images RGB stéréo, deux caméras en 64x64, à imiter les actions de l'enseignant. À l'étape 2, l'action de l'élève est exécutée, ou celle de l'enseignant quand les deux diffèrent trop.",
+    "zh-Hans": "阶段 1（--stage=rl）：教师 MLP 用 PPO 从特权状态（夹爪和方块的位姿）学习，执行它的动作。阶段 2（--stage=bc）：学生 CNN 从立体 RGB 图像（2 个相机，64x64）学习模仿教师的动作。阶段 2 执行学生的动作，两者相差过大时执行教师的动作。"
+  },
+  "groups": [
+    {
+      "label": {
+        "en": "Stage 1, --stage=rl",
+        "ja": "段階 1、--stage=rl",
+        "ko": "1단계, --stage=rl",
+        "fr": "Étape 1, --stage=rl",
+        "zh-Hans": "阶段 1，--stage=rl"
+      },
+      "x": 12,
+      "y": 84,
+      "w": 282,
+      "h": 109
+    },
+    {
+      "label": {
+        "en": "Stage 2, --stage=bc",
+        "ja": "段階 2、--stage=bc",
+        "ko": "2단계, --stage=bc",
+        "fr": "Étape 2, --stage=bc",
+        "zh-Hans": "阶段 2，--stage=bc"
+      },
+      "x": 306,
+      "y": 84,
+      "w": 282,
+      "h": 109
+    }
+  ],
+  "nodes": [
+    {
+      "id": "state",
+      "x": 143,
+      "y": 42,
+      "w": 230,
+      "tone": "quiet",
+      "label": {
+        "en": "Privileged state",
+        "ja": "特権的な状態",
+        "ko": "특권 상태",
+        "fr": "État privilégié",
+        "zh-Hans": "特权状态"
+      },
+      "detail": {
+        "en": "gripper, box poses",
+        "ja": "グリッパーと箱の姿勢",
+        "ko": "그리퍼, 상자 자세",
+        "fr": "poses pince et boîte",
+        "zh-Hans": "夹爪和方块的位姿"
+      }
+    },
+    {
+      "id": "teacher",
+      "x": 143,
+      "y": 148,
+      "w": 180,
+      "label": {
+        "en": "Teacher",
+        "ja": "教師",
+        "ko": "교사",
+        "fr": "Enseignant",
+        "zh-Hans": "教师"
+      },
+      "detail": {
+        "en": "MLP, PPO",
+        "ja": "MLP、PPO",
+        "ko": "MLP, PPO",
+        "fr": "MLP, PPO",
+        "zh-Hans": "MLP，PPO"
+      }
+    },
+    {
+      "id": "images",
+      "x": 457,
+      "y": 42,
+      "w": 230,
+      "tone": "quiet",
+      "label": {
+        "en": "Stereo RGB images",
+        "ja": "ステレオ RGB 画像",
+        "ko": "스테레오 RGB 이미지",
+        "fr": "Images RGB stéréo",
+        "zh-Hans": "立体 RGB 图像"
+      },
+      "detail": {
+        "en": "2 cameras, 64x64",
+        "ja": "カメラ 2 台、64x64",
+        "ko": "카메라 2대, 64x64",
+        "fr": "2 caméras, 64x64",
+        "zh-Hans": "2 个相机，64x64"
+      },
+      "href": "/guides/sensing/camera-sensors/"
+    },
+    {
+      "id": "student",
+      "x": 457,
+      "y": 148,
+      "w": 180,
+      "tone": "accent",
+      "label": {
+        "en": "Student",
+        "ja": "生徒",
+        "ko": "학생",
+        "fr": "Élève",
+        "zh-Hans": "学生"
+      },
+      "detail": {
+        "en": "CNN",
+        "ja": "CNN",
+        "ko": "CNN",
+        "fr": "CNN",
+        "zh-Hans": "CNN"
+      }
+    },
+    {
+      "id": "action",
+      "x": 300,
+      "y": 268,
+      "w": 260,
+      "tone": "quiet",
+      "label": {
+        "en": "Executed action",
+        "ja": "実行される行動",
+        "ko": "실행되는 행동",
+        "fr": "Action exécutée",
+        "zh-Hans": "执行的动作"
+      },
+      "detail": {
+        "en": "stage 2: the student's,\nor the teacher's if far apart",
+        "ja": "段階 2: 生徒の行動、\n大きく離れれば教師の行動",
+        "ko": "2단계: 학생의 행동,\n차이가 크면 교사의 행동",
+        "fr": "étape 2 : celle de l'élève,\nou de l'enseignant si trop loin",
+        "zh-Hans": "阶段 2：学生的动作，\n相差过大时用教师的"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "state",
+      "to": "teacher"
+    },
+    {
+      "from": "images",
+      "to": "student"
+    },
+    {
+      "from": "teacher",
+      "to": "student",
+      "label": {
+        "en": "actions to imitate",
+        "ja": "模倣する行動",
+        "ko": "모방할 행동",
+        "fr": "actions à imiter",
+        "zh-Hans": "模仿的动作"
+      }
+    },
+    {
+      "from": "teacher",
+      "to": "action"
+    },
+    {
+      "from": "student",
+      "to": "action"
+    }
+  ]
+}

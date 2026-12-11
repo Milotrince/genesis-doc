@@ -1,0 +1,1265 @@
+{
+  "home.description": {
+    "message": "フィジカル AI のためのシミュレーションプラットフォーム、Genesis World のドキュメントです。",
+    "description": "source_hash: 3e8b1db07186"
+  },
+  "home.lead": {
+    "message": "フィジカル AI のためのマルチフィジックスシミュレーション。",
+    "description": "source_hash: 7c675c290ef4"
+  },
+  "api.section.properties": {
+    "message": "プロパティと属性",
+    "description": "source_hash: dfe464cc41ba"
+  },
+  "api.kind.property": {
+    "message": "プロパティ",
+    "description": "source_hash: fc9184134ae5"
+  },
+  "api.kind.class": {
+    "message": "クラス",
+    "description": "source_hash: 0889113e04d3"
+  },
+  "api.kind.options": {
+    "message": "オプション",
+    "description": "source_hash: a793ab8fcc2a"
+  },
+  "api.kind.function": {
+    "message": "関数",
+    "description": "source_hash: 78f9ac018e55"
+  },
+  "api.kind.module": {
+    "message": "モジュール",
+    "description": "source_hash: 120970d81283"
+  },
+  "api.section.parameters": {
+    "message": "パラメーター",
+    "description": "source_hash: e68b36b17cbd"
+  },
+  "api.section.otherParameters": {
+    "message": "その他のパラメーター",
+    "description": "source_hash: b2ca5fe4fd32"
+  },
+  "api.section.attributes": {
+    "message": "属性",
+    "description": "source_hash: 4b0ed88f7d99"
+  },
+  "api.section.returns": {
+    "message": "戻り値",
+    "description": "source_hash: 16dcaa923f16"
+  },
+  "api.section.yields": {
+    "message": "生成する値",
+    "description": "source_hash: 63cd0b083ee3"
+  },
+  "api.section.raises": {
+    "message": "送出する例外",
+    "description": "source_hash: e97e76330ffc"
+  },
+  "api.section.warns": {
+    "message": "警告",
+    "description": "source_hash: 6bf2bed8c921"
+  },
+  "api.source": {
+    "message": "ソース",
+    "description": "source_hash: 41cf6794ba42"
+  },
+  "api.default": {
+    "message": "デフォルト",
+    "description": "source_hash: 37a8eec1ce19"
+  },
+  "coupling.legacy.pair": {
+    "message": "legacy coupler は {pair} を解決します。{flag} フラグで切り替えます。",
+    "description": "source_hash: e0c3a0ea8b09"
+  },
+  "coupling.pair": {
+    "message": "この coupler が解決する組み合わせ: {pair}。",
+    "description": "source_hash: 80c42a85bfa1"
+  },
+  "coupling.self": {
+    "message": "この coupler は {solver}-{solver} 間の接触を {solver} ソルバーに任せます。何をモデル化しているかはそのページを参照してください。",
+    "description": "source_hash: 4ce0b4dd3fe9"
+  },
+  "coupling.none": {
+    "message": "この coupler では {pair} 間の接触はありません。",
+    "description": "source_hash: f1c5817d7074"
+  },
+  "coupling.title": {
+    "message": "どの coupler がどのソルバーの組み合わせを解決するか",
+    "description": "source_hash: ae2cfc789038"
+  },
+  "coupling.caption": {
+    "message": "シーン全体で 1 つの coupler を使い、coupler_options の型で選択します。",
+    "description": "source_hash: 0d9aea5ff805"
+  },
+  "coupling.open": {
+    "message": "Coupler のページを開く",
+    "description": "source_hash: 20ea086dcc07"
+  },
+  "coupling.coupler": {
+    "message": "Coupler",
+    "description": "source_hash: 424f9fa4a70c"
+  },
+  "coupling.legacy": {
+    "message": "レガシー (デフォルト)",
+    "description": "source_hash: 4f681a5a1e7b"
+  },
+  "coupling.legend.on": {
+    "message": "カップリングあり",
+    "description": "source_hash: ba0f8ec0e600"
+  },
+  "coupling.legend.self": {
+    "message": "1 つのソルバー内",
+    "description": "source_hash: 0d6d585270c1"
+  },
+  "cone.stick": {
+    "message": "固着します",
+    "description": "source_hash: 90c7cc4cf709"
+  },
+  "cone.slip": {
+    "message": "滑ります。摩擦は上限で飽和します",
+    "description": "source_hash: 34f656cc81a1"
+  },
+  "cone.title": {
+    "message": "ピラミッド型と楕円型の摩擦円錐",
+    "description": "source_hash: a5e90005e7b4"
+  },
+  "cone.caption": {
+    "message": "1 つの接触の接平面で、法線力は 1 です。点をドラッグして、接触が支えるべき接線力を設定してください。",
+    "description": "source_hash: a167f954a503"
+  },
+  "cone.elliptic": {
+    "message": "楕円型: sqrt(ft1² + ft2²) ≤ μ fn",
+    "description": "source_hash: 0e707255fe6e"
+  },
+  "cone.pyramidal": {
+    "message": "ピラミッド型 (デフォルト): |ft1| + |ft2| ≤ μ fn",
+    "description": "source_hash: b3cd33b0d1ce"
+  },
+  "batch.title": {
+    "message": "バッチ化されたテンソルの形状",
+    "description": "source_hash: c2560c17f3e6"
+  },
+  "batch.caption": {
+    "message": "列の見出しをクリックすると dof を、行の見出しをクリックすると環境を選択します。n_envs=0 ではバッチ軸がなく、渡す envs_idx もありません。",
+    "description": "source_hash: cfebada82f71"
+  },
+  "indexing.title": {
+    "message": "ローカルとグローバルの dof インデックス",
+    "description": "source_hash: 7704c7865819"
+  },
+  "indexing.caption": {
+    "message": "剛体ソルバーはすべての剛体 entity の dof を 1 つの配列に格納します。entity のメソッドはローカルインデックスを受け取り、その dof_start を自動で加算します。",
+    "description": "source_hash: 03e4cb76180f"
+  },
+  "indexing.noDofs": {
+    "message": "固定、dof なし",
+    "description": "source_hash: d7e30e01c12d"
+  },
+  "indexing.local": {
+    "message": "ローカルインデックス",
+    "description": "source_hash: 6c3deca43e3e"
+  },
+  "indexing.global": {
+    "message": "グローバルインデックス、総数",
+    "description": "source_hash: f6b1cd687ae9"
+  },
+  "pd.under": {
+    "message": "不足減衰: オーバーシュートして振動します",
+    "description": "source_hash: ec7c76e4ee60"
+  },
+  "pd.over": {
+    "message": "過減衰: オーバーシュートはありませんが、応答が遅くなります",
+    "description": "source_hash: 02834ed1d4ea"
+  },
+  "pd.critical": {
+    "message": "臨界減衰: オーバーシュートのない最速の応答です",
+    "description": "source_hash: 22d604a63cab"
+  },
+  "pd.title": {
+    "message": "1 つのジョイントの PD 位置制御",
+    "description": "source_hash: 84de5a16a0bd"
+  },
+  "pd.caption": {
+    "message": "力は kp (target - q) - kv q' で、力の範囲でクリップされ、ジョイントの慣性に作用し、剛体ソルバーと同じく dt でステップします。減衰比 kv / (2 sqrt(kp I)) が応答の形を決め、タイムステップが積分がそれに追いつけるかを決めます。",
+    "description": "source_hash: d351f844b89f"
+  },
+  "pd.inertia": {
+    "message": "慣性",
+    "description": "source_hash: 4a49c3b2035a"
+  },
+  "pd.limit": {
+    "message": "力の範囲",
+    "description": "source_hash: 09688b3aa96b"
+  },
+  "pd.overshoot": {
+    "message": "オーバーシュート",
+    "description": "source_hash: 7d8c09f415cb"
+  },
+  "pd.notSettled": {
+    "message": "2 秒以内に整定しません",
+    "description": "source_hash: f7b8e8d4e2d4"
+  },
+  "pd.settled": {
+    "message": "2% 以内に整定するまでの時間:",
+    "description": "source_hash: b3b20f1ca515"
+  },
+  "rotation.title": {
+    "message": "オイラー角、クォータニオン、行列",
+    "description": "source_hash: bc55b274dc2a"
+  },
+  "rotation.caption": {
+    "message": "破線の軸はワールド座標系、実線の軸は回転後の座標系です。オイラー角は外因性の x-y-z 順で単位は度、クォータニオンは (w, x, y, z) です。",
+    "description": "source_hash: 39fe2e6de489"
+  },
+  "rotation.matrix": {
+    "message": "回転行列 (各列が回転後の軸)",
+    "description": "source_hash: 97fe51ec48da"
+  },
+  "sensors.measure": {
+    "message": "測定したいもの",
+    "description": "source_hash: 7edf9c672fd0"
+  },
+  "pipeline.rigid.fk": {
+    "message": "順運動学",
+    "description": "source_hash: 506ed0ab744d"
+  },
+  "pipeline.rigid.fk.about": {
+    "message": "各運動学的ツリーをルートからたどり、ジョイント位置からすべてのリンクと geom を配置します。",
+    "description": "source_hash: 08ccbb9a6ca2"
+  },
+  "pipeline.rigid.mass": {
+    "message": "質量行列",
+    "description": "source_hash: 0acc34eeb75d"
+  },
+  "pipeline.rigid.mass.about": {
+    "message": "複合剛体の慣性から M(q) を組み立て、substep ごとに一度分解します。",
+    "description": "source_hash: b42c9c725420"
+  },
+  "pipeline.rigid.forces": {
+    "message": "接触前の力",
+    "description": "source_hash: 93dc60f50ee4"
+  },
+  "pipeline.rigid.forces.about": {
+    "message": "駆動力、ジョイントの減衰と剛性、重力、コリオリ項、外力から、拘束のない加速度を求めます。",
+    "description": "source_hash: 555121e4adde"
+  },
+  "pipeline.rigid.broad": {
+    "message": "ブロードフェーズ",
+    "description": "source_hash: ccabdb05931c"
+  },
+  "pipeline.rigid.broad.about": {
+    "message": "バウンディングボックスが重ならない geom ペアを除外します。",
+    "description": "source_hash: 6bd2eb0eb357"
+  },
+  "pipeline.rigid.narrow": {
+    "message": "ナローフェーズ",
+    "description": "source_hash: bfd2c7eb8a41"
+  },
+  "pipeline.rigid.narrow.about": {
+    "message": "残ったペアの接触点、法線、貫通深さを計算します。",
+    "description": "source_hash: 69143b21c4cc"
+  },
+  "pipeline.rigid.constraints": {
+    "message": "拘束の求解",
+    "description": "source_hash: 35bd5f6e75fa"
+  },
+  "pipeline.rigid.constraints.about": {
+    "message": "接触、ジョイントの可動範囲、等式拘束を力に変換し、加速度を補正します。",
+    "description": "source_hash: 0c85e305663f"
+  },
+  "pipeline.rigid.integrate": {
+    "message": "積分",
+    "description": "source_hash: 9a42d40a3f31"
+  },
+  "pipeline.rigid.integrate.about": {
+    "message": "加速度から速度を更新し、新しい速度から位置を更新します。",
+    "description": "source_hash: f35b339fb648"
+  },
+  "pipeline.step.pre": {
+    "message": "ソルバー",
+    "description": "source_hash: ca748e145d5a"
+  },
+  "pipeline.step.pre.about": {
+    "message": "有効な各ソルバーが、互いに相互作用する時点まで、自身の entity を 1 substep 進めます。",
+    "description": "source_hash: f797bb6bd3ae"
+  },
+  "pipeline.step.couple": {
+    "message": "Coupler",
+    "description": "source_hash: 424f9fa4a70c"
+  },
+  "pipeline.step.couple.about": {
+    "message": "coupler が異なるソルバーの entity 間で接触力をやり取りします。",
+    "description": "source_hash: e2550e8487f1"
+  },
+  "pipeline.step.post": {
+    "message": "カップリング後のソルバー",
+    "description": "source_hash: c061996b54e7"
+  },
+  "pipeline.step.post.about": {
+    "message": "各ソルバーがカップリング力を適用して substep を完了します。",
+    "description": "source_hash: a17608b73a3f"
+  },
+  "pipeline.step.callbacks": {
+    "message": "ステップ前コールバック",
+    "description": "source_hash: 321ec4ea4361"
+  },
+  "pipeline.step.callbacks.about": {
+    "message": "scene.register_pre_step_callback() で登録したコールバックが最初に実行され、どのコールバックもステップをスキップできます。",
+    "description": "source_hash: 5b3a62e72c98"
+  },
+  "pipeline.step.recorders": {
+    "message": "レコーダー",
+    "description": "source_hash: 4b313d1c0223"
+  },
+  "pipeline.step.recorders.about": {
+    "message": "レコーダーは、ステップの開始時の状態と、そのステップが消費するコマンドを読み取ります。",
+    "description": "source_hash: cfecc3f179e6"
+  },
+  "pipeline.step.errors": {
+    "message": "エラーチェック",
+    "description": "source_hash: f5f37457e107"
+  },
+  "pipeline.step.errors.about": {
+    "message": "前のステップ中にソルバーが検出したエラーは、ステップの合間であるここで送出されます。ステップの途中で送出されることはありません。",
+    "description": "source_hash: c42cfc7cc285"
+  },
+  "pipeline.step.sensors": {
+    "message": "センサー",
+    "description": "source_hash: 76140e34f635"
+  },
+  "pipeline.step.sensors.about": {
+    "message": "センサーは読み取り値を一度だけ計算するため、このステップ内のすべての read() は同じ値を返します。",
+    "description": "source_hash: d2f58c68faa1"
+  },
+  "pipeline.step.visualizer": {
+    "message": "ビジュアライザー",
+    "description": "source_hash: dba9b4fe5497"
+  },
+  "pipeline.step.visualizer.about": {
+    "message": "ビューアーと、entity に追従するカメラが新しい状態に更新されます。",
+    "description": "source_hash: 1d07b7684dc3"
+  },
+  "pipeline.title.step": {
+    "message": "scene.step() が実行する処理",
+    "description": "source_hash: 2f2ec614daef"
+  },
+  "pipeline.title.rigid": {
+    "message": "剛体ソルバーの 1 substep",
+    "description": "source_hash: f93731aa761e"
+  },
+  "pipeline.caption.step": {
+    "message": "1 ステップで dt だけ進みます。物理は dt / substeps の刻みで substeps 回実行され、状態はステップの合間にのみ公開されます。",
+    "description": "source_hash: 5104e9b03260"
+  },
+  "pipeline.caption.rigid": {
+    "message": "各段階から、それを説明するページにリンクしています。",
+    "description": "source_hash: 6afdcf3d7000"
+  },
+  "pipeline.view": {
+    "message": "表示",
+    "description": "source_hash: dcc839a4015c"
+  },
+  "pipeline.view.rigid": {
+    "message": "剛体の substep",
+    "description": "source_hash: d2a666a8c595"
+  },
+  "pipeline.pause": {
+    "message": "一時停止",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "pipeline.play": {
+    "message": "再生",
+    "description": "source_hash: 436e61016e26"
+  },
+  "pipeline.readMore": {
+    "message": "詳しく読む",
+    "description": "source_hash: 83b794145c0c"
+  },
+  "search.filter.all": {
+    "message": "すべて",
+    "description": "source_hash: a52ace420f21"
+  },
+  "search.placeholder": {
+    "message": "ドキュメントを検索",
+    "description": "source_hash: 3c1004b71f0f"
+  },
+  "search.unavailable": {
+    "message": "検索はプロダクションビルドで利用できます (npm run build && npm run serve)。",
+    "description": "source_hash: fb8d7b8be98f"
+  },
+  "search.noResults": {
+    "message": "結果がありません。",
+    "description": "source_hash: c9a4ff4843db"
+  },
+  "theme.ErrorPageContent.title": {
+    "message": "エラーが発生しました",
+    "description": "The title of the fallback page when the page crashed"
+  },
+  "theme.BackToTopButton.buttonAriaLabel": {
+    "message": "先頭へ戻る",
+    "description": "The ARIA label for the back to top button"
+  },
+  "theme.blog.archive.title": {
+    "message": "アーカイブ",
+    "description": "The page & hero title of the blog archive page"
+  },
+  "theme.blog.archive.description": {
+    "message": "アーカイブ",
+    "description": "The page & hero description of the blog archive page"
+  },
+  "theme.blog.paginator.navAriaLabel": {
+    "message": "ブログ記事一覧のナビゲーション",
+    "description": "The ARIA label for the blog pagination"
+  },
+  "theme.blog.paginator.newerEntries": {
+    "message": "新しい記事",
+    "description": "The label used to navigate to the newer blog posts page (previous page)"
+  },
+  "theme.blog.paginator.olderEntries": {
+    "message": "過去の記事",
+    "description": "The label used to navigate to the older blog posts page (next page)"
+  },
+  "theme.blog.post.paginator.navAriaLabel": {
+    "message": "ブログ記事のナビゲーション",
+    "description": "The ARIA label for the blog posts pagination"
+  },
+  "theme.blog.post.paginator.newerPost": {
+    "message": "新しい記事",
+    "description": "The blog post button label to navigate to the newer/previous post"
+  },
+  "theme.blog.post.paginator.olderPost": {
+    "message": "過去の記事",
+    "description": "The blog post button label to navigate to the older/next post"
+  },
+  "theme.tags.tagsPageLink": {
+    "message": "全てのタグを見る",
+    "description": "The label of the link targeting the tag list page"
+  },
+  "theme.colorToggle.ariaLabel.mode.system": {
+    "message": "システムモード",
+    "description": "The name for the system color mode"
+  },
+  "theme.colorToggle.ariaLabel.mode.light": {
+    "message": "ライトモード",
+    "description": "The name for the light color mode"
+  },
+  "theme.colorToggle.ariaLabel.mode.dark": {
+    "message": "ダークモード",
+    "description": "The name for the dark color mode"
+  },
+  "theme.colorToggle.ariaLabel": {
+    "message": "ダークモードを切り替える(現在は{mode})",
+    "description": "The ARIA label for the color mode toggle"
+  },
+  "theme.docs.breadcrumbs.navAriaLabel": {
+    "message": "パンくずリストのナビゲーション",
+    "description": "The ARIA label for the breadcrumbs"
+  },
+  "theme.docs.paginator.navAriaLabel": {
+    "message": "ドキュメントページ",
+    "description": "The ARIA label for the docs pagination"
+  },
+  "theme.docs.paginator.previous": {
+    "message": "前へ",
+    "description": "The label used to navigate to the previous doc"
+  },
+  "theme.docs.paginator.next": {
+    "message": "次へ",
+    "description": "The label used to navigate to the next doc"
+  },
+  "theme.docs.tagDocListPageTitle.nDocsTagged": {
+    "message": "{count}記事",
+    "description": "Pluralized label for \"{count} docs tagged\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.docs.tagDocListPageTitle": {
+    "message": "「{tagName}」タグのついた{nDocsTagged}",
+    "description": "The title of the page for a docs tag"
+  },
+  "theme.docs.versionBadge.label": {
+    "message": "バージョン: {versionLabel}"
+  },
+  "theme.docs.versions.unreleasedVersionLabel": {
+    "message": "これはリリース前のバージョン{versionLabel}の{siteTitle}のドキュメントです。",
+    "description": "The label used to tell the user that he's browsing an unreleased doc version"
+  },
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "これはバージョン{versionLabel}の{siteTitle}のドキュメントで現在はメンテナンスされていません",
+    "description": "The label used to tell the user that he's browsing an unmaintained doc version"
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": {
+    "message": "最新のドキュメントは{latestVersionLink} ({versionLabel}) を見てください",
+    "description": "The label used to tell the user to check the latest version"
+  },
+  "theme.docs.versions.latestVersionLinkLabel": {
+    "message": "最新バージョン",
+    "description": "The label used for the latest version suggestion link label"
+  },
+  "theme.common.editThisPage": {
+    "message": "このページを編集",
+    "description": "The link label to edit the current page"
+  },
+  "theme.common.headingLinkTitle": {
+    "message": "{heading} への直接リンク",
+    "description": "Title for link to heading"
+  },
+  "theme.lastUpdated.atDate": {
+    "message": "{date}に",
+    "description": "The words used to describe on which date a page has been last updated"
+  },
+  "theme.lastUpdated.byUser": {
+    "message": "{user}が",
+    "description": "The words used to describe by who the page has been last updated"
+  },
+  "theme.lastUpdated.lastUpdatedAtBy": {
+    "message": "{atDate}{byUser}最終更新",
+    "description": "The sentence used to display when a page has been last updated, and by who"
+  },
+  "theme.NotFound.title": {
+    "message": "ページが見つかりません",
+    "description": "The title of the 404 page"
+  },
+  "theme.navbar.mobileVersionsDropdown.label": {
+    "message": "他のバージョン",
+    "description": "The label for the navbar versions dropdown on mobile view"
+  },
+  "theme.tags.tagsListLabel": {
+    "message": "タグ:",
+    "description": "The label alongside a tag list"
+  },
+  "theme.admonition.caution": {
+    "message": "注意",
+    "description": "The default label used for the Caution admonition (:::caution)"
+  },
+  "theme.admonition.danger": {
+    "message": "危険",
+    "description": "The default label used for the Danger admonition (:::danger)"
+  },
+  "theme.admonition.info": {
+    "message": "備考",
+    "description": "The default label used for the Info admonition (:::info)"
+  },
+  "theme.admonition.note": {
+    "message": "注記",
+    "description": "The default label used for the Note admonition (:::note)"
+  },
+  "theme.admonition.tip": {
+    "message": "ヒント",
+    "description": "The default label used for the Tip admonition (:::tip)"
+  },
+  "theme.admonition.warning": {
+    "message": "警告",
+    "description": "The default label used for the Warning admonition (:::warning)"
+  },
+  "theme.AnnouncementBar.closeButtonAriaLabel": {
+    "message": "閉じる",
+    "description": "The ARIA label for close button of announcement bar"
+  },
+  "theme.blog.sidebar.navAriaLabel": {
+    "message": "最近のブログ記事のナビゲーション",
+    "description": "The ARIA label for recent posts in the blog sidebar"
+  },
+  "theme.DocSidebarItem.expandCategoryAriaLabel": {
+    "message": "'{label}'の目次を開く",
+    "description": "The ARIA label to expand the sidebar category"
+  },
+  "theme.DocSidebarItem.collapseCategoryAriaLabel": {
+    "message": "'{label}'の目次を隠す",
+    "description": "The ARIA label to collapse the sidebar category"
+  },
+  "theme.IconExternalLink.ariaLabel": {
+    "message": "(opens in new tab)",
+    "description": "The ARIA label for the external link icon"
+  },
+  "theme.NavBar.navAriaLabel": {
+    "message": "ナビゲーション",
+    "description": "The ARIA label for the main navigation"
+  },
+  "theme.NotFound.p1": {
+    "message": "お探しのページが見つかりませんでした",
+    "description": "The first paragraph of the 404 page"
+  },
+  "theme.NotFound.p2": {
+    "message": "このページにリンクしているサイトの所有者にリンクが壊れていることを伝えてください",
+    "description": "The 2nd paragraph of the 404 page"
+  },
+  "theme.navbar.mobileLanguageDropdown.label": {
+    "message": "他の言語",
+    "description": "The label for the mobile language switcher dropdown"
+  },
+  "theme.TOCCollapsible.toggleButtonLabel": {
+    "message": "このページの見出し",
+    "description": "The label used by the button on the collapsible TOC component"
+  },
+  "theme.blog.post.readMore": {
+    "message": "もっと見る",
+    "description": "The label used in blog post item excerpts to link to full blog posts"
+  },
+  "theme.blog.post.readMoreLabel": {
+    "message": "{title}についてもっと見る",
+    "description": "The ARIA label for the link to full blog posts from excerpts"
+  },
+  "theme.blog.post.readingTime.plurals": {
+    "message": "約{readingTime}分",
+    "description": "Pluralized label for \"{readingTime} min read\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.CodeBlock.copy": {
+    "message": "コピー",
+    "description": "The copy button label on code blocks"
+  },
+  "theme.CodeBlock.copied": {
+    "message": "コピーしました",
+    "description": "The copied button label on code blocks"
+  },
+  "theme.CodeBlock.copyButtonAriaLabel": {
+    "message": "クリップボードにコードをコピー",
+    "description": "The ARIA label for copy code blocks button"
+  },
+  "theme.CodeBlock.wordWrapToggle": {
+    "message": "折り返し",
+    "description": "The title attribute for toggle word wrapping button of code block lines"
+  },
+  "theme.docs.breadcrumbs.home": {
+    "message": "ホームページ",
+    "description": "The ARIA label for the home page in the breadcrumbs"
+  },
+  "theme.docs.sidebar.collapseButtonTitle": {
+    "message": "サイドバーを隠す",
+    "description": "The title attribute for collapse button of doc sidebar"
+  },
+  "theme.docs.sidebar.collapseButtonAriaLabel": {
+    "message": "サイドバーを隠す",
+    "description": "The title attribute for collapse button of doc sidebar"
+  },
+  "theme.docs.sidebar.navAriaLabel": {
+    "message": "ドキュメントのサイドバー",
+    "description": "The ARIA label for the sidebar navigation"
+  },
+  "theme.docs.sidebar.closeSidebarButtonAriaLabel": {
+    "message": "ナビゲーションバーを閉じる",
+    "description": "The ARIA label for close button of mobile sidebar"
+  },
+  "theme.navbar.mobileSidebarSecondaryMenu.backButtonLabel": {
+    "message": "← メインメニューに戻る",
+    "description": "The label of the back button to return to main menu, inside the mobile navbar sidebar secondary menu (notably used to display the docs sidebar)"
+  },
+  "theme.docs.sidebar.toggleSidebarButtonAriaLabel": {
+    "message": "ナビゲーションバーを開く",
+    "description": "The ARIA label for hamburger menu button of mobile navigation"
+  },
+  "theme.navbar.mobileDropdown.collapseButton.expandAriaLabel": {
+    "message": "Expand the dropdown",
+    "description": "The ARIA label of the button to expand the mobile dropdown navbar item"
+  },
+  "theme.navbar.mobileDropdown.collapseButton.collapseAriaLabel": {
+    "message": "Collapse the dropdown",
+    "description": "The ARIA label of the button to collapse the mobile dropdown navbar item"
+  },
+  "theme.docs.sidebar.expandButtonTitle": {
+    "message": "サイドバーを開く",
+    "description": "The ARIA label and title attribute for expand button of doc sidebar"
+  },
+  "theme.docs.sidebar.expandButtonAriaLabel": {
+    "message": "サイドバーを開く",
+    "description": "The ARIA label and title attribute for expand button of doc sidebar"
+  },
+  "theme.blog.post.plurals": {
+    "message": "{count}件",
+    "description": "Pluralized label for \"{count} posts\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.blog.tagTitle": {
+    "message": "「{tagName}」タグの記事が{nPosts}件あります",
+    "description": "The title of the page for a blog tag"
+  },
+  "theme.blog.author.pageTitle": {
+    "message": "{authorName} - {nPosts}",
+    "description": "The title of the page for a blog author"
+  },
+  "theme.blog.authorsList.pageTitle": {
+    "message": "著者一覧",
+    "description": "The title of the authors page"
+  },
+  "theme.blog.authorsList.viewAll": {
+    "message": "すべての著者を見る",
+    "description": "The label of the link targeting the blog authors page"
+  },
+  "theme.blog.author.noPosts": {
+    "message": "この著者による投稿はまだありません。",
+    "description": "The text for authors with 0 blog post"
+  },
+  "theme.contentVisibility.unlistedBanner.title": {
+    "message": "非公開のページ",
+    "description": "The unlisted content banner title"
+  },
+  "theme.contentVisibility.unlistedBanner.message": {
+    "message": "このページは非公開です。 検索対象外となり、このページのリンクに直接アクセスできるユーザーのみに公開されます。",
+    "description": "The unlisted content banner message"
+  },
+  "theme.contentVisibility.draftBanner.title": {
+    "message": "下書きのページ",
+    "description": "The draft content banner title"
+  },
+  "theme.contentVisibility.draftBanner.message": {
+    "message": "このページは下書きです。開発環境でのみ表示され、本番環境のビルドには含まれません。",
+    "description": "The draft content banner message"
+  },
+  "theme.docs.DocCard.categoryDescription.plurals": {
+    "message": "{count}項目",
+    "description": "The default description for a category card in the generated index about how many items this category includes"
+  },
+  "theme.ErrorPageContent.tryAgain": {
+    "message": "もう一度試してください",
+    "description": "The label of the button to try again rendering when the React error boundary captures an error"
+  },
+  "theme.common.skipToMainContent": {
+    "message": "メインコンテンツまでスキップ",
+    "description": "The skip to content label used for accessibility, allowing to rapidly navigate to main content with keyboard tab/enter navigation"
+  },
+  "theme.tags.tagsPageTitle": {
+    "message": "タグ",
+    "description": "The title of the tag list page"
+  },
+  "damping.stable": {
+    "message": "どちらの更新も減衰します。陽的な更新は厳密な曲線よりわずかに速く、陰的な更新はわずかに遅く減衰します",
+    "description": "source_hash: 7d115a7c2046"
+  },
+  "damping.flips": {
+    "message": "陽的な更新はオーバーシュートし、速度が substep ごとに符号を反転します",
+    "description": "source_hash: 0a5faef08943"
+  },
+  "damping.diverges": {
+    "message": "陽的な更新は発散し、速度が substep ごとに増加します",
+    "description": "source_hash: fe97519c9dcb"
+  },
+  "damping.title": {
+    "message": "1 つの dof の陽的減衰と陰的減衰",
+    "description": "source_hash: 4ecae3b9668f"
+  },
+  "damping.caption": {
+    "message": "慣性 m、減衰 b の dof を、他の力のない状態で 1 m/s で放します。陽的な更新 v - h (b / m) v は h b / m < 2 の間だけ安定です。剛体ソルバーは代わりに (m + h b) v' = m v を解くため、どの substep h でも減衰します。",
+    "description": "source_hash: 337e3daacd6d"
+  },
+  "damping.damping": {
+    "message": "減衰 b",
+    "description": "source_hash: 051cb324d334"
+  },
+  "damping.mass": {
+    "message": "慣性 m",
+    "description": "source_hash: b76dc9195fe0"
+  },
+  "damping.substep": {
+    "message": "Substep h",
+    "description": "source_hash: 8648b01f175d"
+  },
+  "damping.legend.implicit": {
+    "message": "陰的減衰 (Genesis World)",
+    "description": "source_hash: a1318fa42d01"
+  },
+  "damping.legend.explicit": {
+    "message": "陽的な更新",
+    "description": "source_hash: 2cf35a4de6d9"
+  },
+  "damping.legend.exact": {
+    "message": "厳密解",
+    "description": "source_hash: 930dfe2a0199"
+  },
+  "droneMixer.hover": {
+    "message": "ホバリングします",
+    "description": "source_hash: a4335d5fac00"
+  },
+  "droneMixer.climb": {
+    "message": "上昇します",
+    "description": "source_hash: bcff8c912269"
+  },
+  "droneMixer.sink": {
+    "message": "下降します",
+    "description": "source_hash: 16f45146bdd7"
+  },
+  "droneMixer.title": {
+    "message": "Crazyflie 2.X のプロペラミキシング",
+    "description": "source_hash: 4880590c6f68"
+  },
+  "droneMixer.caption": {
+    "message": "上面図で、+x が右、+y が上です。各プロペラは軸方向に KF rpm² の推力を出し、軸まわりに KM rpm² spin のトルクでドローンをひねります。KF、KM、質量、プロペラ位置は同梱の cf2x.urdf の値です。水平姿勢での鉛直加速度には重力 {gravity} m/s² を含みます。",
+    "description": "source_hash: 89f7ece3c818"
+  },
+  "droneMixer.base": {
+    "message": "共通 RPM",
+    "description": "source_hash: 061e25d8a94a"
+  },
+  "droneMixer.roll": {
+    "message": "+y 側",
+    "description": "source_hash: 9fac5af671a1"
+  },
+  "droneMixer.pitch": {
+    "message": "-x 側",
+    "description": "source_hash: 6f78b535e581"
+  },
+  "droneMixer.yaw": {
+    "message": "反時計回りのペア",
+    "description": "source_hash: bcc225b85972"
+  },
+  "droneMixer.thrust": {
+    "message": "総推力",
+    "description": "source_hash: 92f3d23fa196"
+  },
+  "droneMixer.torques": {
+    "message": "x、y、z まわりのトルク",
+    "description": "source_hash: 77f5860a66ec"
+  },
+  "droneMixer.arrow": {
+    "message": "矢印は推力が傾く方向を示します。",
+    "description": "source_hash: 95464f8f7f55"
+  },
+  "droneMixer.summary": {
+    "message": "ホバリング RPM は {hover} です。水平に保つと、ドローンは {acc} m/s² で{vertical}。",
+    "description": "source_hash: 786c40ac69c8"
+  },
+  "recording.title": {
+    "message": "録画カメラがレンダリングするステップ",
+    "description": "source_hash: 753c4927239b"
+  },
+  "recording.caption": {
+    "message": "フレームの間隔はステップの整数倍で、round(realtime_factor / (fps * dt)) (最小 1) です。動画は realtime_factor / (フレームあたりのステップ数 * dt) でエンコードされるため、動画の 1 秒はシミュレーション時間の realtime_factor 秒に相当します。",
+    "description": "source_hash: 5741d0ff225e"
+  },
+  "recording.start": {
+    "message": "start_recording()",
+    "description": "source_hash: 61a58371abad"
+  },
+  "recording.steps": {
+    "message": "ステップ {n}",
+    "description": "source_hash: 2814dd6a06fe"
+  },
+  "recording.legend": {
+    "message": "{n} ステップごとに 1 フレーム",
+    "description": "source_hash: fd32b6a689d4"
+  },
+  "recording.exact": {
+    "message": "要求した {fps} fps はステップの格子に乗っています。{rec} fps でエンコードします。",
+    "description": "source_hash: 2ab0048e742d"
+  },
+  "recording.rounded": {
+    "message": "要求した {fps} fps はステップの格子から外れています。Genesis World は警告を出し、{rec} fps でエンコードします。",
+    "description": "source_hash: cce015400cfb"
+  },
+  "recording.playback": {
+    "message": "動画の 1 秒はシミュレーション時間の {rf} 秒に相当します。",
+    "description": "source_hash: 14c17cab040f"
+  },
+  "sensorReadout.title": {
+    "message": "1 つのセンサーの測定値と真値",
+    "description": "source_hash: 9ad073467dfe"
+  },
+  "sensorReadout.caption": {
+    "message": "各ステップで 1 つのスナップショットを保存します。真値にガウスノイズを加え、分解能に丸めた値です。read() は delay / dt ステップ前のスナップショットを返し、read_ground_truth() は現在のステップの真値を返します。dt = 0.01 s です。",
+    "description": "source_hash: aae823bd66d8"
+  },
+  "sensorReadout.delay": {
+    "message": "遅延",
+    "description": "source_hash: 6e16db102267"
+  },
+  "sensorReadout.noise": {
+    "message": "ノイズ",
+    "description": "source_hash: efe2a5c09e6d"
+  },
+  "sensorReadout.resolution": {
+    "message": "分解能",
+    "description": "source_hash: f7fbd5853d11"
+  },
+  "sensorReadout.steps": {
+    "message": "ステップ",
+    "description": "source_hash: 3e64cc41cf8e"
+  },
+  "sensorReadout.legend": {
+    "message": "グレー: read_ground_truth()   コーラル: read()",
+    "description": "source_hash: 88e4c8dd8cf7"
+  },
+  "sensorReadout.atStep": {
+    "message": "ステップ",
+    "description": "source_hash: cb7b37280010"
+  },
+  "sensorReadout.returns": {
+    "message": "の戻り値は",
+    "description": "source_hash: 153b2a38cb4a"
+  },
+  "sensorReadout.and": {
+    "message": "、",
+    "description": "source_hash: 6201111b83a0"
+  },
+  "api.kind.method": {
+    "message": "メソッド",
+    "description": "source_hash: 5b7e6bf2dc4a"
+  },
+  "pd.diverged": {
+    "message": "このタイムステップでは積分が発散します。dt を小さくするか、既定の積分器に kv を扱わせてください。",
+    "description": "source_hash: a94be098f82a"
+  },
+  "sensors.quantity.motion": {
+    "message": "運動",
+    "description": "source_hash: 305238273bb0"
+  },
+  "sensors.quantity.contact": {
+    "message": "接触と力",
+    "description": "source_hash: 39322040a063"
+  },
+  "sensors.quantity.geometry": {
+    "message": "距離と形状",
+    "description": "source_hash: 687d6be12ee2"
+  },
+  "sensors.quantity.image": {
+    "message": "画像",
+    "description": "source_hash: 21b2eed1e328"
+  },
+  "sensors.quantity.temperature": {
+    "message": "温度",
+    "description": "source_hash: b314ae60cb74"
+  },
+  "home.install.copied": {
+    "message": "コピーしました",
+    "description": "source_hash: 8d525e5f158b"
+  },
+  "home.install.copy": {
+    "message": "コピー",
+    "description": "source_hash: e21f935f11d7"
+  },
+  "home.hero.guide": {
+    "message": "ガイドを読む",
+    "description": "source_hash: 83b3b277abbf"
+  },
+  "mpm.title": {
+    "message": "床に落とした 1 種類の MPM マテリアルのブロック",
+    "description": "source_hash: 2c778bd2b455"
+  },
+  "mpm.caption": {
+    "message": "Genesis World の MPM ソルバーを 2D に縮約したもので、受け渡し、グリッド更新、構成則は同じです。0.3 m × 0.3 m のブロックが重力で剛体の床に落ちます。床はデフォルトの coup_friction 0.1 で連成し、グリッドは 1 メートルあたり 64 セルです。色はブロックの初期位置の正方形を示すため、せん断の様子がわかります。各マテリアルはそのクラスのデフォルト値から始まります。剛性に対して長すぎる substep は、3D ソルバーと同じく速度を発散させます。",
+    "description": "source_hash: 0aedb67b31b3"
+  },
+  "mpm.material": {
+    "message": "マテリアル",
+    "description": "source_hash: 40b30b4e8f0d"
+  },
+  "mpm.substep": {
+    "message": "Substep",
+    "description": "source_hash: 32d9d2160b48"
+  },
+  "mpm.play": {
+    "message": "再生",
+    "description": "source_hash: 436e61016e26"
+  },
+  "mpm.pause": {
+    "message": "一時停止",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "mpm.reset": {
+    "message": "リセット",
+    "description": "source_hash: daee7606b339"
+  },
+  "mpm.diverged": {
+    "message": "速度が発散しました。この剛性に対して substep が長すぎます。substep を短くするか E を下げてから、リセットしてください。",
+    "description": "source_hash: 24ae8a288ce9"
+  },
+  "mpm.speed": {
+    "message": "1 フレームあたり {substeps} substep、実時間の {speed} 倍で再生しています。このグリッド密度では、Genesis World は {suggested} ms 以下の substep を推奨します。",
+    "description": "source_hash: 402557a47e8c"
+  },
+  "fem.title": {
+    "message": "3 つの弾性モデルによる片持ち梁",
+    "description": "source_hash: efd0bdcf6e2e"
+  },
+  "fem.caption": {
+    "message": "FEM ソルバーを 2D に落としたものです。長さ 1 m、厚さ 0.12 m、密度 1000 kg/m³ の梁を、四面体の代わりに三角形でメッシュ化して左端を固定し、重力と、梁の重量の倍数で指定する先端への下向き荷重でたわませます。各モデルは FEM.Elastic の応力の式を使います。三角形は面積が増えたところでコーラル色に、減ったところで青色になります。線形弾性は三角形の回転をひずみとして扱うため、梁は曲がるにつれて伸びます。安定 Neo-Hookean と線形共回転のモデルは面積を保ちます。梁をドラッグすると引っ張れます。",
+    "description": "source_hash: dcb08e97c7fb"
+  },
+  "fem.model": {
+    "message": "モデル",
+    "description": "source_hash: 9372c470eead"
+  },
+  "fem.load": {
+    "message": "先端荷重",
+    "description": "source_hash: 072aeee67c6b"
+  },
+  "fem.pause": {
+    "message": "一時停止",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "fem.play": {
+    "message": "再生",
+    "description": "source_hash: 436e61016e26"
+  },
+  "fem.release": {
+    "message": "まっすぐな状態から落とす",
+    "description": "source_hash: 63909a92af3f"
+  },
+  "fem.label": {
+    "message": "左端を壁に固定した三角形の梁が、自重で曲がっています。形状と三角形の色は、選択した弾性モデル、ヤング率、ポアソン比、先端荷重に従います。",
+    "description": "source_hash: 2749f1b9f032"
+  },
+  "fem.legend.grow": {
+    "message": "面積が増加 (J > 1)",
+    "description": "source_hash: e06fa7ac924b"
+  },
+  "fem.legend.shrink": {
+    "message": "面積が減少 (J < 1)",
+    "description": "source_hash: e06fa0edd410"
+  },
+  "fem.legend.rest": {
+    "message": "静止形状",
+    "description": "source_hash: 10c1bc6a8aad"
+  },
+  "fem.readout": {
+    "message": "先端の沈み込み {drop} m、総面積 {area}。",
+    "description": "source_hash: 185b570cdedb"
+  },
+  "fem.note.linear": {
+    "message": "陽的ソルバーと陰的ソルバーの両方がこのモデルに対応しています。",
+    "description": "source_hash: fc2e3f0285db"
+  },
+  "fem.note.snh": {
+    "message": "このモデルに対応しているのは陽的ソルバーだけです。",
+    "description": "source_hash: dd2a7534675e"
+  },
+  "fem.note.corotated": {
+    "message": "このモデルに対応しているのは陰的ソルバーだけです。",
+    "description": "source_hash: fc6cc7757b84"
+  },
+  "pbd.title": {
+    "message": "2D の位置ベースの布",
+    "description": "source_hash: a1ff2f452926"
+  },
+  "pbd.aria": {
+    "message": "位置ベース動力学でシミュレーションした布です。ポインターで粒子をドラッグすると布を引っ張れます。",
+    "description": "source_hash: 6dcfc573042f"
+  },
+  "pbd.caption": {
+    "message": "Genesis World の PBD モデルを 2D に縮約したものです。予測、伸びと曲げの射影、速度の更新は同じで、PBD.Cloth のデフォルト値を使い、衝突は含みません。静止長より 1% 以上伸びた辺はコーラル色になります。反復回数のスライダーは伸びと曲げの両方の反復回数を設定し、側面ビューはシートを端から見たもので、曲げの拘束はそこで作用します。",
+    "description": "source_hash: bb603ba8de27"
+  },
+  "pbd.view": {
+    "message": "ビュー",
+    "description": "source_hash: 2bcb43cbc8f6"
+  },
+  "pbd.view.sheet": {
+    "message": "シート、正面",
+    "description": "source_hash: 18288aa3e487"
+  },
+  "pbd.view.strand": {
+    "message": "シート、側面",
+    "description": "source_hash: 27f223ca6ccc"
+  },
+  "pbd.iterations": {
+    "message": "反復回数",
+    "description": "source_hash: 2a09eb92d4d3"
+  },
+  "pbd.pause": {
+    "message": "一時停止",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "pbd.play": {
+    "message": "再生",
+    "description": "source_hash: 436e61016e26"
+  },
+  "pbd.reset": {
+    "message": "リセット",
+    "description": "source_hash: daee7606b339"
+  },
+  "pbd.hint": {
+    "message": "粒子をドラッグすると布を引っ張れます。",
+    "description": "source_hash: 65186ca33135"
+  },
+  "pbd.strain": {
+    "message": "最も長い辺の静止長からの伸び",
+    "description": "source_hash: 4dc6f47247e6"
+  },
+  "sph.title": {
+    "message": "SPH による 2D ダムブレイク",
+    "description": "source_hash: ce9ce04fa8e0"
+  },
+  "sph.caption": {
+    "message": "幅 0.48 m、高さ 0.64 m の液柱が閉じた箱の中で崩れます。粒子は 0.02 m のものが 768 個です。これは Genesis World の SPH モデルを 2D にしたもので、同じ 3 次カーネル、密度の和、壁、粘性、表面張力、DFSPH のソルブを使い、2 ms の substep をおよそ半分の速さで再生します。密度ソルブは、平均密度誤差が許容値を下回るまで、少なくとも 1 回反復します。",
+    "description": "source_hash: a3763ae42679"
+  },
+  "sph.mu": {
+    "message": "粘性 mu",
+    "description": "source_hash: e7dfc3a7854e"
+  },
+  "sph.surfaceTension": {
+    "message": "表面張力",
+    "description": "source_hash: 9ffb08584317"
+  },
+  "sph.tolerance": {
+    "message": "最大密度誤差",
+    "description": "source_hash: 7156354f3395"
+  },
+  "sph.colorBy": {
+    "message": "色",
+    "description": "source_hash: 74284d9dcbcc"
+  },
+  "sph.colorBy.speed": {
+    "message": "速さ",
+    "description": "source_hash: bbccb9c002d5"
+  },
+  "sph.colorBy.error": {
+    "message": "密度誤差",
+    "description": "source_hash: fa1f776d5a6f"
+  },
+  "sph.label": {
+    "message": "箱の中で解放された SPH 液体の柱が崩れ、床を流れて反対側の壁に跳ね返ります。",
+    "description": "source_hash: a868478f7cec"
+  },
+  "sph.play": {
+    "message": "再生",
+    "description": "source_hash: 436e61016e26"
+  },
+  "sph.pause": {
+    "message": "一時停止",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "sph.reset": {
+    "message": "リセット",
+    "description": "source_hash: daee7606b339"
+  },
+  "sph.legend.speed": {
+    "message": "強調色: 速さ。3 m/s で最大。",
+    "description": "source_hash: caf68103b362"
+  },
+  "sph.legend.error": {
+    "message": "強調色: 圧縮。密度誤差 1% で最大。",
+    "description": "source_hash: 03efa365b4b3"
+  },
+  "sph.stats": {
+    "message": "t = {t} s。密度ソルブ: {iters} 回反復、平均密度誤差 {err}%。",
+    "description": "source_hash: cbda2690614d"
+  },
+  "sph.viscosityWarning": {
+    "message": "この粘性では dt × mu が 0.01 h² を超えます。これは Genesis World が substep が長すぎると警告する限界で、粘性がエネルギーを取り除く代わりに加えることがあります。",
+    "description": "source_hash: 1d70f1042277"
+  },
+  "home.cta.start": {
+    "message": "はじめる",
+    "description": "source_hash: 61e8d44ad423"
+  },
+  "home.hero.code": {
+    "message": "このシーンのコードを表示",
+    "description": "source_hash: 9ef4b69c4eb7"
+  },
+  "home.examples.run": {
+    "message": "サンプルを実行する",
+    "description": "source_hash: 5b169d84c59b"
+  },
+  "home.gallery.title": {
+    "message": "ギャラリー",
+    "description": "source_hash: 352cfc749e55"
+  },
+  "home.gallery.group.control": {
+    "message": "ロボット制御",
+    "description": "source_hash: f47273ade4f1"
+  },
+  "home.gallery.group.soft": {
+    "message": "軟体と流体",
+    "description": "source_hash: 21915b9d4935"
+  },
+  "home.gallery.group.sensing": {
+    "message": "センサー",
+    "description": "source_hash: 76140e34f635"
+  },
+  "home.gallery.group.learning": {
+    "message": "方策学習",
+    "description": "source_hash: f6d5b59430f5"
+  },
+  "home.gallery.group.visual": {
+    "message": "レンダリングとビューアー",
+    "description": "source_hash: 968474e37e32"
+  },
+  "home.principles.title": {
+    "message": "設計方針",
+    "description": "source_hash: 748e464b2b49"
+  },
+  "home.principles.readable.title": {
+    "message": "読みやすく Python らしい",
+    "description": "source_hash: 0ead2d0cdbcd"
+  },
+  "home.principles.state.title": {
+    "message": "一つのシーン、一つの状態",
+    "description": "source_hash: 7161b93be992"
+  },
+  "home.principles.fast.title": {
+    "message": "精度を保ったまま高速",
+    "description": "source_hash: 2f1f0cfdb6ed"
+  },
+  "home.principles.perception.title": {
+    "message": "知覚機能を内蔵",
+    "description": "source_hash: e8fef9e2b954"
+  },
+  "home.principles.scale.title": {
+    "message": "どの規模でも同じコードパス",
+    "description": "source_hash: cada72e19c5e"
+  },
+  "footer.tagline": {
+    "message": "フィジカル AI のためのマルチフィジックスシミュレーター。",
+    "description": "source_hash: 66f20b9fb63e"
+  },
+  "footer.humans": {
+    "message": "人間が、人間のために作りました。",
+    "description": "source_hash: 0b7ea92c0bec"
+  },
+  "home.hero.scenes": {
+    "message": "シーン",
+    "description": "source_hash: 160c0535e5c3"
+  },
+  "search.trigger": {
+    "message": "検索",
+    "description": "source_hash: 49c266baaaa7"
+  },
+  "home.install.title": {
+    "message": "インストール",
+    "description": "source_hash: 569ca49f4aaf"
+  },
+  "home.install.body": {
+    "message": "Genesis World には Python 3.12〜3.14 と PyTorch が必要です。pip でインストールするか、uv プロジェクトに追加します。",
+    "description": "source_hash: e014b02d367a"
+  },
+  "home.install.guide": {
+    "message": "インストールガイド",
+    "description": "source_hash: d334745b85ac"
+  },
+  "notFound.title": {
+    "message": "ページが見つかりません",
+    "description": "source_hash: a469ab4ca4e5"
+  },
+  "notFound.moved": {
+    "message": "このページは {link} に移動しました。",
+    "description": "source_hash: 342925f6bb3d"
+  },
+  "notFound.lead": {
+    "message": "このアドレスにページはありません。ドキュメントを検索するか、次のセクションから始めてください。",
+    "description": "source_hash: 63fa14321875"
+  },
+  "home.principles.readable.body": {
+    "message": "読みやすさと柔軟性を最優先に書かれているので、すばやく試行を重ねられます。",
+    "description": "source_hash: b80999ab40b4"
+  },
+  "home.principles.fast.body": {
+    "message": "GPU と CPU での大規模な並列化によって高速化されています。",
+    "description": "source_hash: 63d2f0cf8cae"
+  },
+  "home.principles.state.body": {
+    "message": "ソルバーがデータを共有し、カプラーが相互作用を解くので、安定して収束します。",
+    "description": "source_hash: 4779aa27c5f7"
+  },
+  "home.principles.differentiable.title": {
+    "message": "設計から微分可能",
+    "description": "source_hash: a6bdf285484c"
+  },
+  "home.principles.differentiable.body": {
+    "message": "勾配がすべてのソルバーを通るので、シミュレーションを通して最適化できます。",
+    "description": "source_hash: b92c89607e7a"
+  },
+  "home.principles.perception.body": {
+    "message": "カメラ、触覚センサー、接触センサーが、すべての環境で物理と並行して動きます。",
+    "description": "source_hash: 9b4011f897c9"
+  },
+  "home.principles.scale.body": {
+    "message": "同じプログラムが、ノート PC では 1 つの環境を、GPU では数千の環境を実行します。",
+    "description": "source_hash: 5c63268bff66"
+  }
+}

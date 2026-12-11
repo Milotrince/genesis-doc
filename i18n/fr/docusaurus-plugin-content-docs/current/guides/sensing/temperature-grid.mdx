@@ -1,0 +1,101 @@
+---
+sidebar_position: 7
+source_hash: 0052e54bdfec
+---
+
+# Grille de température
+
+[`gs.sensors.TemperatureGrid`](api:genesis.options.sensors.options.TemperatureGrid) divise la boîte englobante d'un segment rigide en une grille de `(nx, ny, nz)` cellules et renvoie la température de chaque cellule, en degrés Celsius. Genesis World fait évoluer les températures des cellules par conduction à travers les contacts, diffusion à l'intérieur du segment, rayonnement, convection et, en option, génération de chaleur. Utilisez-la pour observer comment une surface chauffe ou refroidit quand d'autres segments la touchent.
+
+<Video src="/media/videos/temperaturegrid.mp4" label="Un poussoir rouge et chaud qui glisse sur une plateforme équipée du capteur, dont les cellules passent du bleu au rouge là où il la touche" />
+
+Le script complet est [`examples/sensors/temperature_grid.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/temperature_grid.py), une scène interactive dans laquelle un poussoir chaud et des objets lâchés chauffent une plateforme équipée du capteur.
+
+## Exemple minimal {/* #minimal-example */}
+
+Le capteur s'attache à un segment d'une entité (entity) rigide, et `grid_size` fixe la résolution. Ici, il couvre la plateforme de l'exemple avec une seule couche de 10×10 cellules :
+
+```python
+temperature_sensor = scene.add_sensor(
+    gs.sensors.TemperatureGrid(
+        entity_idx=platform.idx,
+        link_idx_local=0,
+        grid_size=(10, 10, 1),  # (nx, ny, nz) cells over the bounding box of the link
+        properties_dict=properties_dict,
+        ambient_temperature=22.0,  # degC
+        convection_coefficient=0.0,  # W/(m^2*K), 0.0 disables convective cooling
+        draw_debug=True,
+        debug_temperature_range=(0.0, 80.0),  # degC drawn from blue to red
+    )
+)
+
+scene.build()
+scene.step()
+
+temperatures = temperature_sensor.read()  # degC, shape ([n_envs,] nx, ny, nz)
+```
+
+## Évolution de la température {/* #how-the-temperature-evolves */}
+
+À chaque pas, Genesis World met à jour la grille en quatre étapes, dans cet ordre : la diffusion entre les cellules, la génération de chaleur de `heat_generation`, la conduction par les contacts, puis le rayonnement et la convection vers l'air ambiant.
+
+La diffusion répartit la chaleur entre les cellules voisines selon la conductivité du segment, sans flux de chaleur à travers les faces de la grille. La conduction échange de la chaleur avec chaque segment en contact, proportionnellement à l'aire de contact. Le rayonnement et la convection refroidissent ou réchauffent les cellules de surface vers `ambient_temperature`. Chaque étape utilise les [propriétés des matériaux](#material-properties) des segments concernés.
+
+## Propriétés des matériaux {/* #material-properties */}
+
+La chaleur ne circule qu'entre des segments qui ont des propriétés thermiques. Donnez-les par `properties_dict`, qui associe un indice de segment **global** à un [`gs.sensors.TemperatureProperties`](api:genesis.options.sensors.options.TemperatureProperties). La clé `-1` définit la valeur par défaut de chaque segment que le dictionnaire ne liste pas. Sans cette clé, les contacts avec des segments non listés n'échangent pas de chaleur, et vous devez lister le segment du capteur.
+
+```python
+properties_dict = {
+    -1: gs.sensors.TemperatureProperties(  # default for unlisted links
+        base_temperature=-40.0,
+        conductivity=200.0,
+        density=2000.0,
+        specific_heat=1.0,
+        emissivity=0.85,
+    ),
+    platform.base_link_idx: gs.sensors.TemperatureProperties(
+        base_temperature=22.0,
+        conductivity=100.0,
+        density=1000.0,
+        specific_heat=0.2,
+        emissivity=0.4,
+    ),
+    pusher.base_link_idx: gs.sensors.TemperatureProperties(
+        base_temperature=200.0,  # hot
+        conductivity=1000.0,
+        density=2000.0,
+        specific_heat=1.0,
+        emissivity=0.8,
+    ),
+}
+```
+
+| Champ | Signification | Unité |
+|---|---|---|
+| `base_temperature` | Température du segment au départ et après `scene.reset()` | °C |
+| `conductivity` | Conductivité thermique | W/(m·K) |
+| `density` | Masse volumique | kg/m³ |
+| `specific_heat` | Capacité thermique massique | J/(kg·K) |
+| `emissivity` | Émissivité radiative, de 0 à 1 | aucune |
+
+`properties_dict`, `ambient_temperature`, `convection_coefficient` et `simulate_all_link_temperatures` sont communs à tous les capteurs de température de la scène. Genesis World fusionne les dictionnaires, garde la dernière température ambiante et le dernier coefficient de convection définis, et simule tous les segments dès qu'un capteur le demande.
+
+## Options {/* #options */}
+
+- **Grille.** La grille est placée dans le repère du segment et couvre sa boîte englobante, si bien qu'elle se déplace et tourne avec le segment. La cellule `(0, 0, 0)` se trouve au coin inférieur de la boîte.
+- **Air ambiant.** [`ambient_temperature`](api:genesis.options.sensors.options.TemperatureGrid.ambient_temperature) est la température de l'air environnant, en °C. [`convection_coefficient`](api:genesis.options.sensors.options.TemperatureGrid.convection_coefficient) est le coefficient de transfert thermique par convection *h*, en W/(m²·K), et 0,0 désactive le refroidissement par convection.
+- **Autres segments.** Avec [`simulate_all_link_temperatures`](api:genesis.options.sensors.options.TemperatureGrid.simulate_all_link_temperatures) à `False`, chaque segment autre que celui du capteur reste à sa `base_temperature`. Réglez-la sur `True` pour faire évoluer aussi une température par segment pour chaque segment doté de propriétés thermiques, et lisez-les dans l'attribut `link_temperatures`.
+- **Génération de chaleur.** [`heat_generation`](api:genesis.options.sensors.options.TemperatureGrid.heat_generation), un tableau de la forme de `grid_size` en W/m², injecte de la chaleur dans des cellules choisies, par exemple pour modéliser un élément chauffant à l'intérieur du segment.
+- **Temps de réponse.** [`sensor_time_constant`](api:genesis.options.sensors.options.TemperatureGrid.sensor_time_constant), en secondes, filtre `read()` par un retard du premier ordre qui modélise l'inertie thermique de l'élément sensible. `read_ground_truth()` renvoie la température non filtrée. Une constante de temps de 0,0 n'applique aucun retard.
+
+:::tip
+
+`draw_debug=True` colore chaque cellule dans la visionneuse du bleu au rouge sur la plage `debug_temperature_range`, en °C. Les couleurs laissent inchangées les valeurs que renvoie `read()`.
+
+:::
+
+## Voir aussi {/* #see-also */}
+
+- [Enregistrer des données](./recorders.mdx) : enregistrez le champ de température en même temps que la simulation.
+- [Capteurs](./index.mdx) : lectures mesurées et de vérité terrain (ground truth), historique, et lectures en lot avec `scene.read_sensors()`.

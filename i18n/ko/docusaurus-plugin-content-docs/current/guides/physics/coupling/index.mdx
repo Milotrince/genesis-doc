@@ -1,0 +1,74 @@
+---
+source_hash: 6fb1a51f4f1f
+---
+
+# 커플링
+
+각 솔버는 자신의 엔티티(entity)만 진행시키므로, **커플러**가 없으면 강체 그리퍼와 유한 요소법(finite element method, FEM) 블록이 서로를 통과합니다. 커플러는 서로 다른 솔버가 소유한 엔티티 사이의 접촉을 해결하고, 이들을 일관되게 유지하는 운동량을 교환합니다. 씬 전체에 커플러 하나가 쓰이며, `coupler_options`의 타입이 커플러를 선택합니다.
+
+```python
+import genesis as gs
+
+scene = gs.Scene(
+    coupler_options=gs.options.SAPCouplerOptions(),  # omit for the default legacy coupler
+)
+```
+
+## 커플러가 실행되는 위치 {/* #where-the-coupler-runs */}
+
+Genesis World는 모든 `scene.step()`을 서브스텝으로 나누며, 커플러는 서브스텝마다 한 번, 각 솔버 업데이트의 두 절반 사이에서 실행됩니다.
+
+<Diagram id="coupler-substep" />
+
+먼저 각 솔버가 자신의 엔티티를 독자적으로 진행시키고, 다음으로 커플러가 두 솔버의 엔티티가 닿는 곳의 속도를 보정하며, 마지막으로 각 솔버가 보정된 상태에서 서브스텝을 마칩니다. 레거시 커플러는 각 보정을 양쪽에 충격량으로 적용하므로, 유체를 민 강체 링크도 유체가 되미는 힘을 받습니다.
+
+## 커플러 선택 {/* #choosing-a-coupler */}
+
+Genesis World에는 세 가지 커플러가 있으며, 모두 [`BaseCouplerOptions`](api:genesis.options.solvers.BaseCouplerOptions)의 하위 클래스로 설정합니다. [`coupler_options`](api:genesis.engine.scene.Scene) 없이 빌드한 씬은 레거시 커플러를 사용합니다. 레거시 커플러는 가장 많은 솔버 쌍을 다루고 스텝당 비용이 가장 적으므로 기본값입니다.
+
+| 커플러 | 접촉 모델 | 용도 | 요구 사항 |
+|---|---|---|---|
+| **레거시**(기본값) | 각 강체 geom의 부호 있는 거리장에 대한 속도 충격량 | 강체와 물질점법(material point method, MPM), 평활 입자 유체역학(smoothed particle hydrodynamics, SPH), 위치 기반 동역학(position-based dynamics, PBD), FEM의 조합, 그리고 모든 입자 솔버 쌍 | 없음 |
+| **[SAP](./sap-coupler.mdx)** | [Drake](https://drake.mit.edu/)의 볼록 접촉 풀이인 Semi-Analytic Primal(SAP) | 변형체 파지처럼 지속적인 하중을 받는 강체-FEM 접촉 | 암시적 FEM 솔버 |
+| **[IPC](./ipc-coupler.mdx)** | 배리어(barrier) 기반의 증분 퍼텐셜 접촉(incremental potential contact, IPC) | 절대 교차하면 안 되는 천과 대변형 연성체(soft body) | `pyuipc` 패키지 |
+
+<CouplingMatrix />
+
+SAP와 IPC는 솔버 간 접촉 외에도 대체하는 것이 있습니다. SAP는 강체 솔버의 강체-강체 접촉과 등식 구속 조건도 같은 풀이에서 해결합니다. IPC는 커플링된 모든 강체를 아핀 바디(affine body)로 자체 월드에 옮깁니다. SAP와 IPC 모두 MPM, SPH, PBD 엔티티를 커플링하지 않으므로, 입자가 있는 씬은 레거시 커플러를 사용합니다.
+
+## 레거시 커플러 조정 {/* #tuning-the-legacy-coupler */}
+
+레거시 커플러는 각 강체 엔티티의 [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) 재질에서 세 계수를 읽습니다.
+
+- [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness)는 강체 표면이 근처 입자에 얼마나 멀리까지 미치는지를 정하며, 미는 힘은 `exp(-distance / coup_softness)`로 감소합니다. 값을 높이면 표면에서 더 먼 곳부터 밀기 시작하고 미는 힘이 부드러워집니다.
+- [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction)은 표면을 따라 입자가 접선 방향으로 미끄러지는 것을 제한합니다. 입자가 표면에서 미끄러지지 않고 붙잡혀야 하면 값을 높입니다.
+- [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution)은 입자가 표면에서 튀어 오르게 합니다. 튀어 오름이 중요하지 않다면 0으로 둡니다. 다른 값은 커플링을 불안정하게 만들 수 있으며, Genesis World는 이에 대해 경고를 기록합니다.
+
+강체와 SPH 액체 사이의 접촉은 이 세 계수를 하나도 읽지 않습니다. 레거시 커플러는 이 경우 강체 표면을 액체의 경계로 모델링하기 때문입니다.
+
+## 솔버 쌍 활성화와 비활성화 {/* #enabling-and-disabling-solver-pairs */}
+
+레거시 커플러는 두 솔버가 모두 엔티티를 가지고 [`LegacyCouplerOptions`](api:genesis.options.solvers.LegacyCouplerOptions)에서 그 쌍의 플래그가 설정되어 있으면 그 쌍을 활성화합니다. 모든 플래그의 기본값은 `True`이므로, 끌 쌍만 나열합니다.
+
+```python
+scene = gs.Scene(
+    coupler_options=gs.options.LegacyCouplerOptions(
+        rigid_mpm=False,  # MPM particles pass through rigid bodies
+    ),
+)
+```
+
+플래그는 `rigid_mpm`, `rigid_sph`, `rigid_pbd`, `rigid_fem`, `mpm_sph`, `mpm_pbd`, `fem_mpm`, `fem_sph`입니다. 필요 없는 쌍을 끄면 커플러가 매 서브스텝마다 그 쌍의 접촉 계산을 건너뜁니다. 강체 엔티티 하나를 모든 커플링에서 제외하려면 그 재질에 `needs_coup=False`를 전달합니다.
+
+:::note
+
+FEM과 강체, MPM, SPH 엔티티 사이의 커플링은 기울기를 전달하지 않으므로, `requires_grad=True`인 씬에서 이 중 하나가 활성화되어 있으면 빌드할 때 예외가 발생합니다. 미분 가능한 씬에 FEM 엔티티를 두려면 `rigid_fem`, `fem_mpm`, `fem_sph`를 `False`로 설정합니다. SAP와 IPC는 기울기를 전혀 전달하지 않습니다.
+
+:::
+
+## 참고 항목 {/* #see-also */}
+
+- [SAP 커플러](./sap-coupler.mdx)와 [IPC 커플러](./ipc-coupler.mdx): 두 특화 커플러의 설정과 파라미터입니다.
+- [변형체와 유체](../deformables-and-fluids.mdx): 커플러가 연결하는 솔버입니다.
+- [비강체 솔버](../../../concepts/physics/soft-solvers/index.mdx): 그 솔버가 적분하는 모델입니다.
+- [`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling): 솔버 간 조합마다 실행할 수 있는 스크립트입니다.

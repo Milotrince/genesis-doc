@@ -1,0 +1,67 @@
+---
+sidebar_position: 1
+source_hash: bbd5a3385524
+---
+
+# Dynamique directe
+
+La dynamique directe est la première couche d'un sous-pas rigide : elle place les segments, construit la matrice de masse (mass matrix) et résout $M(q)\,\ddot q = \tau$ pour obtenir l'accélération que prendraient les corps sans aucun contact ni aucune contrainte. La [détection de collisions](./collision-detection.mdx) et la [résolution des contraintes](./constraints.mdx) corrigent ensuite cette accélération, et l'intégration à la fin du sous-pas fait avancer l'état avec elle.
+
+<Diagram id="rigid-substep" />
+
+## Cinématique {/* #kinematics */}
+
+L'état d'une entité (entity) rigide est formé de ses positions articulaires `qpos` et de ses vitesses `qvel`, et les poses des segments en découlent. La cinématique directe (forward kinematics) parcourt chaque arbre cinématique de sa racine vers l'extérieur, en composant la pose de chaque segment parent avec la transformation de l'articulation pour placer dans le monde chaque segment, chaque geom et chaque repère attaché. Une seconde passe propage les vitesses de la même façon.
+
+La détection de collisions lit les poses des geoms, le solveur de contraintes lit les jacobiennes construites à partir d'elles, et les capteurs et le rendu lisent les repères des segments. Les deux passes s'exécutent à nouveau à la fin de chaque sous-pas, si bien qu'un getter appelé entre deux pas lit l'état que le pas a produit.
+
+## Matrice de masse {/* #mass-matrix */}
+
+Le solveur assemble $M$ avec l'algorithme des corps rigides composites : il replie les inerties des feuilles vers la racine, pour que chaque segment porte l'inertie spatiale de tout son sous-arbre. Il factorise $M$ une fois par sous-pas, et chaque étape ultérieure qui transforme des forces en accélérations réutilise cette factorisation, y compris chaque itération du solveur de contraintes.
+
+## Forces avant le contact {/* #forces-before-contact */}
+
+$\tau$ rassemble les forces qui ne dépendent pas du contact :
+
+- **L'actionnement**, selon le mode de commande de chaque degré de liberté (degree of freedom, dof) : une cible PD, une cible de vitesse ou une force directe.
+- **Les forces articulaires passives**, issues de l'amortissement et de la raideur de chaque degré de liberté.
+- **La gravité**, mise à l'échelle par entité selon `gravity_compensation`.
+- **Les termes de Coriolis et centrifuges.**
+- **Les forces extérieures** appliquées par l'API depuis le dernier pas.
+
+Résoudre $M\,\ddot q = \tau$ avec $M$ factorisée donne l'accélération non contrainte.
+
+## Intégration {/* #integration */}
+
+Le solveur met d'abord à jour la vitesse, puis la position à partir de la nouvelle vitesse. Cet ordre semi-implicite est plus stable que la mise à jour des deux à partir de l'ancienne vitesse :
+
+$$
+\dot q_{k+1} = \dot q_k + \ddot q_k\,\Delta t
+\qquad\text{then}\qquad
+q_{k+1} = q_k + \dot q_{k+1}\,\Delta t .
+$$
+
+L'amortissement demande plus de soin. Une force d'amortissement calculée à partir de l'ancienne vitesse retire $\Delta t\, b / m$ de cette vitesse en un sous-pas : dès que $\Delta t\, b / m$ dépasse 1, la mise à jour dépasse zéro, et au-delà de 2 elle diverge. Chaque intégrateur du solveur de corps rigides traite donc l'amortissement articulaire de façon implicite : il résout $(M + \Delta t\, D)\,\ddot q' = M\,\ddot q$, où $D$ est la diagonale de l'amortissement articulaire. Cette mise à jour décroît pour tout pas de temps. La figure ci-dessous calcule les deux mises à jour pour un degré de liberté, à partir de ces deux formules :
+
+<DampingStability />
+
+Les intégrateurs diffèrent par ce qu'ils traitent de façon implicite au-delà de l'amortissement. Choisissez-en un avec l'option [`integrator`](api:genesis.options.solvers.RigidOptions.integrator) de [`RigidOptions`](api:gs.options.RigidOptions) :
+
+| `integrator` | Au-delà de l'amortissement implicite | Coût |
+|---|---|---|
+| `gs.integrator.Euler` | Rien. Les corps libres suivent la mise à jour ci-dessus. | Une factorisation par sous-pas. |
+| `gs.integrator.implicitfast` | Le gain de vitesse d'un degré de liberté commandé en position ou en vitesse s'ajoute à l'amortissement, et les corps libres isolés avancent selon la règle du point milieu implicite. | Deux factorisations par sous-pas. |
+| `gs.integrator.approximate_implicitfast` | La même chose, avec l'amortissement intégré dès le départ à la matrice de masse, si bien que les accélérations dues aux contraintes et aux forces extérieures sont aussi amorties. | Une factorisation par sous-pas. La correction est une approximation du premier ordre. |
+
+La valeur par défaut est `approximate_implicitfast`, car elle économise la seconde factorisation. Sa correction est approchée : choisissez donc `implicitfast` quand une scène est assez raide pour que la différence se voie sur la trajectoire. Avec `Euler`, un degré de liberté non amorti suit exactement `qvel += dt * qacc`.
+
+## Pas de temps et sous-pas {/* #timestep-and-substeps */}
+
+L'option [`dt`](api:genesis.options.solvers.SimOptions.dt) de [`SimOptions`](api:gs.options.SimOptions) est la durée dont avance un `scene.step()`, et elle fixe la fréquence de votre boucle de commande. [`substeps`](api:genesis.options.solvers.SimOptions.substeps) découpe chaque pas en autant de passages à travers les trois couches, chacun sur `dt / substeps`. L'état n'est exposé qu'aux frontières des pas, si bien que la physique s'exécute à un intervalle plus fin que le contrôleur. Le coût croît linéairement avec le nombre de sous-pas.
+
+Un sous-pas trop long pour la scène fait sortir l'état de son domaine. Un NaN dans les forces ou les accélérations marque l'environnement, et le pas suivant lève une erreur au lieu de le propager. [Réglage des paramètres de simulation](../../../guides/physics/tuning.mdx) explique comment choisir `dt` et `substeps`.
+
+## Voir aussi {/* #see-also */}
+
+- [Modèle de contraintes](./constraints.mdx) : la résolution qui corrige cette accélération.
+- [RigidSolver](../../../api/engine/solvers/rigid-solver.mdx) : `RigidOptions` et les valeurs de `integrator`.

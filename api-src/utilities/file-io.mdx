@@ -1,0 +1,49 @@
+---
+sidebar_position: 5
+---
+
+# File I/O utilities
+
+Genesis World provides utilities for file operations, path handling, and loading robot and scene descriptions.
+
+## Cache and source directories
+
+Genesis World caches compiled kernels and processed assets. These helpers resolve the cache, source, and asset directories, and clear the in-memory caches.
+
+<ApiObject target="genesis.utils.cache.get_cache_dir" />
+
+<ApiObject target="genesis.utils.cache.get_gsd_cache_dir" />
+
+<ApiObject target="genesis.utils.misc.get_src_dir" />
+
+<ApiObject target="genesis.utils.misc.get_assets_dir" />
+
+<ApiObject target="genesis.utils.cache.clear_caches" />
+
+## Loading models and meshes
+
+Load a robot description or a mesh by passing a file-based morph (`gs.morphs.URDF`, `gs.morphs.MJCF`, `gs.morphs.Mesh`, `gs.morphs.USD`) to `scene.add_entity(...)`. Supported mesh formats:
+
+| Format | Extension | Notes |
+|--------|-----------|-------|
+| OBJ | `.obj` | Wavefront OBJ |
+| STL | `.stl` | Stereolithography |
+| GLB/GLTF | `.glb`, `.gltf` | GL Transmission Format |
+| DAE | `.dae` | COLLADA |
+| USD | `.usd`, `.usda`, `.usdc`, `.usdz` | Universal Scene Description (via `gs.morphs.USD`) |
+
+For usage, see [Loading assets](../../guides/assets/loading-assets.mdx). Each morph and its options are documented under [FileMorph](../engine/entity/morph/file-morph/index.mdx).
+
+## Asset paths
+
+Genesis World resolves a morph's `file` in order:
+
+1. Absolute path (if provided)
+2. Relative to current working directory
+3. Genesis World assets directory
+
+## See also
+
+- [Loading assets](../../guides/assets/loading-assets.mdx): loading robot descriptions and meshes.
+- [FileMorph](../engine/entity/morph/file-morph/index.mdx): file-based morphs.
+- [Entity](../engine/entity/index.mdx): entity loading.

@@ -1,0 +1,112 @@
+{
+  "width": 674,
+  "height": 350,
+  "alt": {
+    "en": "How gs.init resolves its backend. A named backend, gs.cpu, gs.cuda, gs.amdgpu or gs.metal, gives that backend or an error if it fails. None with debug=True gives the CPU. gs.gpu, or None, gives the first backend that initializes among CUDA, AMD ROCm, Metal, then the CPU.",
+    "ja": "gs.init がバックエンドを決める流れ。gs.cpu、gs.cuda、gs.amdgpu、gs.metal を指定するとそのバックエンドになり、失敗すればエラーです。None と debug=True なら CPU です。gs.gpu または None なら、CUDA、AMD ROCm、Metal、最後に CPU の順で最初に初期化できたものです。",
+    "ko": "gs.init이 백엔드를 결정하는 방식입니다. gs.cpu, gs.cuda, gs.amdgpu, gs.metal처럼 이름을 지정한 백엔드는 그 백엔드를 사용하며, 실패하면 오류가 발생합니다. debug=True와 함께 None을 지정하면 CPU를 사용합니다. gs.gpu 또는 None은 CUDA, AMD ROCm, Metal, CPU 순으로 처음 초기화되는 백엔드를 사용합니다.",
+    "fr": "Comment gs.init résout son backend. Un backend nommé, gs.cpu, gs.cuda, gs.amdgpu ou gs.metal, donne ce backend, ou une erreur s'il échoue. None avec debug=True donne le CPU. gs.gpu, ou None, donne le premier backend qui s'initialise parmi CUDA, AMD ROCm, Metal, puis le CPU.",
+    "zh-Hans": "gs.init 选择后端的方式。指定 gs.cpu、gs.cuda、gs.amdgpu 或 gs.metal 时使用该后端，失败时报错。None 且 debug=True 时使用 CPU。gs.gpu 或 None 时，依次尝试 CUDA、AMD ROCm、Metal，最后是 CPU，使用第一个初始化成功的。"
+  },
+  "nodes": [
+    {
+      "id": "init",
+      "x": 110,
+      "y": 44,
+      "w": 200,
+      "label": {
+        "en": "Which backend?",
+        "ja": "どのバックエンドか",
+        "ko": "어떤 백엔드?",
+        "fr": "Quel backend ?",
+        "zh-Hans": "哪个后端？"
+      },
+      "code": "gs.init(backend=...)"
+    },
+    {
+      "id": "named",
+      "x": 540,
+      "y": 120,
+      "w": 240,
+      "tone": "quiet",
+      "label": { "en": "That backend", "ja": "そのバックエンド", "ko": "그 백엔드", "fr": "Ce backend", "zh-Hans": "该后端" },
+      "detail": {
+        "en": "or an error if it fails",
+        "ja": "失敗すればエラー",
+        "ko": "실패하면 오류",
+        "fr": "ou une erreur s'il échoue",
+        "zh-Hans": "失败时报错"
+      }
+    },
+    {
+      "id": "cpu",
+      "x": 540,
+      "y": 206,
+      "w": 240,
+      "tone": "quiet",
+      "label": { "en": "CPU", "ja": "CPU", "ko": "CPU", "fr": "CPU", "zh-Hans": "CPU" }
+    },
+    {
+      "id": "chain",
+      "x": 540,
+      "y": 298,
+      "w": 240,
+      "tone": "accent",
+      "label": {
+        "en": "The first that initializes",
+        "ja": "最初に初期化できたもの",
+        "ko": "처음 초기화되는 백엔드",
+        "fr": "Le premier qui s'initialise",
+        "zh-Hans": "第一个初始化成功的"
+      },
+      "detail": {
+        "en": "CUDA, AMD ROCm, Metal,\nthen CPU",
+        "ja": "CUDA、AMD ROCm、Metal、\n最後に CPU",
+        "ko": "CUDA, AMD ROCm, Metal,\n그다음 CPU",
+        "fr": "CUDA, AMD ROCm, Metal,\npuis CPU",
+        "zh-Hans": "CUDA、AMD ROCm、Metal，\n最后是 CPU"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "init",
+      "to": "named",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "label": {
+        "en": "gs.cpu, gs.cuda, gs.amdgpu or gs.metal",
+        "ja": "gs.cpu、gs.cuda、gs.amdgpu、gs.metal",
+        "ko": "gs.cpu, gs.cuda, gs.amdgpu 또는 gs.metal",
+        "fr": "gs.cpu, gs.cuda, gs.amdgpu ou gs.metal",
+        "zh-Hans": "gs.cpu、gs.cuda、gs.amdgpu 或 gs.metal"
+      }
+    },
+    {
+      "from": "init",
+      "to": "cpu",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "label": {
+        "en": "None with debug=True",
+        "ja": "None と debug=True",
+        "ko": "None, debug=True",
+        "fr": "None avec debug=True",
+        "zh-Hans": "None，且 debug=True"
+      }
+    },
+    {
+      "from": "init",
+      "to": "chain",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "label": {
+        "en": "gs.gpu, or None",
+        "ja": "gs.gpu または None",
+        "ko": "gs.gpu 또는 None",
+        "fr": "gs.gpu, ou None",
+        "zh-Hans": "gs.gpu 或 None"
+      }
+    }
+  ]
+}

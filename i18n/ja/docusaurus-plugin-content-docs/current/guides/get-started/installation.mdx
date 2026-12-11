@@ -1,0 +1,52 @@
+---
+sidebar_position: 1
+source_hash: c490819bb7dc
+---
+
+# インストール
+
+0. 前提条件を確認します。Python 3.12 から 3.14 と、GPU でシミュレーションする場合はその GPU のドライバーが必要です。NVIDIA GPU では、ドライバーが使用する CUDA のバージョンに対応している必要があります。
+1. [公式の手順](https://pytorch.org/get-started/locally/)に従い、プラットフォームと CUDA のバージョンに合わせて PyTorch をインストールします。
+2. pip で Genesis World をインストールします。
+
+   ```bash
+   pip install genesis-world
+   ```
+
+   [uv](https://docs.astral.sh/uv/) のプロジェクトでは、代わりにプロジェクトに追加します。
+
+   ```bash
+   uv add genesis-world
+   ```
+
+<div className="step-done">
+
+インストールを確認するには、[こんにちは、Genesis World](./hello-genesis-world.mdx) を実行します。
+
+</div>
+
+## 対応プラットフォーム {/* #supported-platforms */}
+
+`gs.init()` は、シミュレーションを実行するバックエンドを選択します。`gs.gpu` は、マシンが備える GPU バックエンドに解決されます。NVIDIA なら `gs.cuda`、AMD なら ROCm 経由の `gs.amdgpu`、Apple Silicon なら `gs.metal` です。GPU がない場合は、警告を出して `gs.cpu` にフォールバックします。`gs.cpu` はどの環境でも動作します。
+
+| バックエンド | ハードウェア | OS | PyTorch |
+|---|---|---|---|
+| `gs.cpu` | 任意の CPU | Linux、macOS、Windows | 2.8 以降 |
+| `gs.cuda` | NVIDIA GPU | Linux、Windows | 2.8 以降 |
+| `gs.amdgpu` | AMD GPU | Linux、Windows | 2.11 以降 |
+| `gs.metal` | Apple Silicon GPU | macOS | 2.12 以降 |
+
+ビューアーとオフスクリーンレンダリングは、すべてのプラットフォームで動作します。
+
+## 追加のコンポーネント {/* #optional-components */}
+
+コアの物理エンジンに加わる機能を使うには、次の追加コンポーネントをインストールします。基本のインストールには、剛体ソルバーとソフトボディ（soft body）のソルバー、ビューアー、ラスタライザーがすでに含まれます。
+
+| 機能 | インストール | 参照 |
+|---|---|---|
+| フォトリアルなフレームのための Nyx レンダラー | `pip install gs-nyx` | [Nyx レンダラー](../rendering/nyx-renderer.mdx) |
+| [libuipc](https://github.com/spiriMirror/libuipc) を基盤とする IPC カプラー（[`gs.options.IPCCouplerOptions`](api:gs.options.IPCCouplerOptions)） | `pip install pyuipc`。NVIDIA GPU を搭載した Linux と Windows x86 で利用できます | [IPC カプラー](../physics/coupling/ipc-coupler.mdx) |
+| USD アセット | `pip install "genesis-world[usd]"` | [USD のインポート](../assets/usd-import.mdx#installation) |
+| [LuisaCompute](https://github.com/LuisaGroup/LuisaCompute) を基盤とするレイトレーサー | ソースからビルド | [カメラ](../rendering/cameras.mdx) |
+
+私たちは、非推奨の LuisaCompute のレイトレーサーより Nyx をお勧めします。

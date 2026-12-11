@@ -1,0 +1,118 @@
+---
+sidebar_position: 2
+source_hash: 076a69e6999b
+---
+
+# 고급 IK와 병렬 IK
+
+<Video src="/media/videos/ik_multilink.mp4" label="뷰어에 그려진 두 목표 좌표계를 따라 두 손가락 끝을 원을 따라 움직이는 Franka 팔" />
+
+실행 가능한 소스는 [`examples/tutorials/advanced_IK_multilink.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_IK_multilink.py)와 [`examples/tutorials/batched_IK.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/batched_IK.py)입니다.
+
+## 여러 링크의 IK {/* #ik-for-several-links */}
+
+[`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics)는 [역기구학과 모션 플래닝](./ik-and-motion-planning.mdx)의 역기구학(inverse kinematics, IK) 솔버로 링크 하나를 배치합니다. 그리퍼의 두 손가락 끝이나 양팔 로봇의 두 손처럼 작업이 여러 링크를 구속할 때는 [`inverse_kinematics_multilink()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink)로 모두를 함께 풉니다. 따로 풀면 각 풀이가 공유 조인트를 움직이므로, 나중 풀이가 앞선 풀이를 되돌립니다. 함께 풀면 모든 목표를 만족하는 하나의 형상을 찾습니다.
+
+호출은 목표마다 링크 하나, 위치 하나, 방향 하나를 갖는 나란한 리스트를 받습니다.
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+left_finger = robot.get_link("left_finger")
+right_finger = robot.get_link("right_finger")
+# ...
+q = robot.inverse_kinematics_multilink(
+    links=[left_finger, right_finger],
+    poss=[target_pos_left, target_pos_right],
+    quats=[target_quat, target_quat],
+    rot_mask=[False, False, True],  # only restrict direction of z-axis
+)
+```
+
+목표가 완전한 6 자유도(degree of freedom) 자세일 필요는 없습니다. [`pos_mask`와 `rot_mask`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink)는 길이 3의 불리언 마스크로, 솔버가 맞춰야 할 위치 축과 회전 축을 선택합니다. `rot_mask=[False, False, True]`는 각 손가락 끝의 z축이 `target_quat`의 z축을 향하는 것만 요구하므로, 수평면에서 손가락 끝이 향하는 방향은 자유롭게 둡니다. 구속 조건을 하나 뺄 때마다 솔버의 자유가 늘어나므로 더 자주 수렴합니다.
+
+도구 중심점처럼 링크 원점이 아닌 점을 목표에 두려면, 링크마다 해당 링크 좌표계의 점 하나씩을 `local_points`로 전달합니다(`inverse_kinematics()`에서는 `local_point`). `return_error=True`를 전달하면 각 목표의 남은 자세 오차도 받으므로, 솔버가 수렴했는지 확인할 수 있습니다. 쿼터니언은 스칼라가 먼저 오는 `(w, x, y, z)`이므로, `target_quat = np.array([0, 1, 0, 0])`은 손가락 끝의 z축이 바로 아래를 향하게 합니다.
+
+예제는 동역학 없이 솔버만 보여 줍니다. 시뮬레이션 스텝을 진행하지 않고 각 해를 로봇에 바로 쓰며, 상태를 설정하면 뷰어가 다시 그려집니다. [`gs.tools.Rate`](api:genesis.utils.tools.Rate)는 각 자세를 실제 시간으로 타임스텝 하나만큼 유지하므로, 자세가 시뮬레이션 속도로 재생됩니다.
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+# The poses follow the target along a continuous path, so they are shown at the pace of the simulation
+rate = gs.tools.Rate(1.0 / scene.dt)
+# ...
+# Note that this IK is for visualization purposes, so here we do not call scene.step(), but only set the state,
+# which redraws the viewer. In actual control applications, you should instead use robot.control_dofs_position()
+# and scene.step().
+robot.set_dofs_position(q)
+rate.sleep()
+```
+
+영상의 목표 좌표계는 디버그 마커입니다. [`scene.draw_debug_frame()`](api:gs.Scene.draw_debug_frame)이 마커를 그리고, [`scene.update_debug_objects()`](api:gs.Scene.update_debug_objects)가 반복마다 마커를 움직입니다. 마커는 시뮬레이션에 참여하지 않습니다. 디버그 그리기 함수는 [대화형 디버깅](../viewer/interactive-debugging.mdx)을 참고합니다.
+
+## 병렬 환경의 IK {/* #ik-across-parallel-environments */}
+
+여러 환경으로 빌드한 씬에서는 한 번의 호출로 모든 환경을 풉니다. 이를 이용해 환경에 대한 Python 루프 없이 시연 데이터를 생성하거나 정책 롤아웃을 구동합니다. 예제는 16개 환경을 빌드하고, 각 로봇의 손을 각자의 속도로 원을 따라 돌립니다.
+
+<Video src="/media/videos/batched_IK.mp4" label="격자로 배치된 16대의 Franka 팔이 각기 다른 속도로 손을 원을 따라 움직이는 모습" />
+
+단일 환경과 다른 점은 목표의 배치 차원뿐이며, 그 맨 앞 축이 `n_envs`입니다.
+
+```python title="examples/tutorials/batched_IK.py"
+n_envs = 16
+scene.build(n_envs=n_envs, env_spacing=(1.0, 1.0))
+
+target_quat = np.tile(np.array([0, 1, 0, 0]), [n_envs, 1])  # pointing downwards
+center = np.tile(np.array([0.4, -0.2, 0.25]), [n_envs, 1])
+angular_speed = np.random.uniform(-10, 10, n_envs)
+r = 0.1
+ee_link = robot.get_link("hand")
+```
+
+루프 안에서 `pos`와 `quat`은 배치 차원을 가지며, 솔버는 환경마다 하나의 형상을 반환합니다. 여기서 `target_pos`의 형태는 `(n_envs, 3)`, `target_quat`의 형태는 `(n_envs, 4)`입니다.
+
+```python title="examples/tutorials/batched_IK.py"
+target_pos = np.zeros([n_envs, 3])
+target_pos[:, 0] = center[:, 0] + np.cos(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 1] = center[:, 1] + np.sin(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 2] = center[:, 2]
+# ...
+q = robot.inverse_kinematics(
+    link=ee_link,
+    pos=target_pos,
+    quat=target_quat,
+    rot_mask=[False, False, True],  # for demo purpose: only restrict direction of z-axis
+)
+
+robot.set_qpos(q)
+scene.step()
+```
+
+반환된 `q`의 형태는 `([n_envs,] n_dofs)`입니다. 형태가 `(3,)` 또는 `(4,)`인 목표는 모든 환경에 적용되고, 형태가 `(n_envs, 3)` 또는 `(n_envs, 4)`인 목표는 환경마다 고유한 목표를 줍니다. 마스크는 길이 3이며 모든 환경에 적용됩니다. `inverse_kinematics_multilink()`도 같은 방식으로 배치를 처리하며, `poss`와 `quats`의 각 항목이 맨 앞에 `n_envs` 축을 가집니다. 일부 환경만 풀려면 `envs_idx`를 전달합니다.
+
+:::tip
+
+GPU 백엔드에서 솔버는 모든 환경을 병렬로 처리합니다. 배치 환경이 실행되는 방식은 [병렬 시뮬레이션](../get-started/parallel-simulation.mdx)을, 해를 직접 설정하는 대신 컨트롤러로 구동하는 방법은 [로봇 제어하기](../get-started/control-your-robot.mdx)를 참고합니다.
+
+:::
+
+## 순기구학과 자코비안 {/* #forward-kinematics-and-the-jacobian */}
+
+IK는 솔버가 함께 제공하는 두 가지 하위 연산을 기반으로 합니다. <strong>순기구학(forward kinematics)</strong>은 조인트 형상을 링크의 자세로 매핑합니다. **자코비안**은 조인트 속도를 링크의 공간 속도로 매핑합니다. IK는 매 반복마다 자코비안을 사용하며, 자코비안은 자코비안 전치 제어와 조작성 분석의 기초입니다.
+
+[`get_jacobian()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_jacobian)은 엔티티(entity)의 메서드이며 엔티티의 현재 형상을 사용합니다. [`forward_kinematics_query()`](api:genesis.engine.solvers.kinematic_solver.KinematicSolver.forward_kinematics_query)는 솔버가 가진 형상 대신 사용자가 준 형상을 평가하므로 솔버의 메서드입니다.
+
+```python
+ee_link = robot.get_link("hand")
+
+# Rows 0-2 are linear and rows 3-5 angular, with one column per dof.
+jacobian = robot.get_jacobian(link=ee_link)  # shape ([n_envs,] 6, n_dofs)
+
+qpos = robot.get_qpos()
+links_pos, links_quat = robot.solver.forward_kinematics_query(robot, qpos)
+# links_pos: m, world frame, shape ([n_envs,] n_links, 3)
+# links_quat: (w, x, y, z), world frame, shape ([n_envs,] n_links, 4)
+```
+
+`get_jacobian()`은 선택적으로 `local_point`를 받습니다. 이는 링크 원점 대신 자코비안을 평가할, 링크 좌표계의 점입니다. `forward_kinematics_query()`는 엔티티의 모든 링크의 자세를 반환하며, 일부 환경만 평가하기 위한 `envs_idx`를 받습니다. 반환하기 전에 솔버의 형상을 복원하므로, 이 쿼리는 시뮬레이션을 바꾸지 않습니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [경로 계획](./path-planning.mdx): IK가 반환한 형상까지의 충돌 없는 경로입니다.
+- [로봇 제어하기](../get-started/control-your-robot.mdx): 위치, 속도, 힘 제어를 자세히 다룹니다.

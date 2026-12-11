@@ -1,0 +1,102 @@
+---
+sidebar_position: 8
+---
+
+# Hybrid entities
+
+<Video src="/media/videos/hybrid_robot.mp4" label="A two-link arm with a soft MPM skin sweeps a rigid ball across the ground" />
+
+A hybrid entity is a rigid skeleton inside a soft skin, simulated as one body. The skeleton carries the joints you control, and the skin deforms around it and pushes back on contact. Use it for compliant manipulators, soft grippers, and creatures that move on a jointed frame and touch the world through a deformable surface. [`examples/tutorials/advanced_hybrid_robot.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_hybrid_robot.py) builds the arm in the video.
+
+## How the skin follows the skeleton
+
+A hybrid entity pairs two entities of the same scene: a [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity) for the skeleton, parsed from the morph, and an [`MPMEntity`](api:genesis.engine.entities.mpm_entity.MPMEntity) for the skin. Each skin particle belongs to one link, and after every MPM substep the coupling pulls it toward where that link now holds it:
+
+<Diagram id="hybrid-coupling" />
+
+So you drive the entity through its rigid dofs, and the skin follows. `damping` shrinks the velocity that closes the gap, which softens the coupling in both directions, and `soft_dv_coef` sets the share of it the skin particles take. The skin must be an MPM material. Use [`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle), since the entity binds each particle to its link through the muscle groups of the material.
+
+## Scene setup
+
+A hybrid scene needs an MPM domain around the skin and a rigid contact response soft enough for the small time step. This is the scene of the example:
+
+```python title="examples/tutorials/advanced_hybrid_robot.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=3e-3,
+        substeps=10,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        gravity=(0, 0, -9.8),
+        # ...
+        # Prevent the rigid contact solver from being too stiff otherwise this would cause large impulse, especially
+        # because the simulation timestep must be very small to ensure numerical stability of rigid body dynamics.
+        constraint_timeconst=0.02,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        gravity=(0, 0, 0),  # mimic gravity compensation
+        enable_CPIC=True,
+        lower_bound=(0.0, 0.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    # ...
+)
+```
+
+`enable_CPIC=True` keeps the particles from passing through the thin links of the skeleton. A skin particle that reaches the edge of the MPM domain stops there, which looks like the skin catching on an invisible wall while the skeleton moves on. Size `lower_bound` and `upper_bound` to contain the full range of motion of the entity.
+
+## Adding the entity
+
+Pass a [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) for the skeleton and a [`gs.materials.Hybrid`](api:genesis.engine.materials.hybrid.Hybrid) that holds one rigid and one soft material:
+
+```python
+robot = scene.add_entity(
+    morph=gs.morphs.URDF(
+        file="urdf/simple/two_link_arm.urdf",
+        pos=(0.5, 0.5, 0.3),
+        scale=0.2,
+        fixed=True,
+    ),
+    material=gs.materials.Hybrid(
+        material_rigid=gs.materials.Rigid(
+            gravity_compensation=1.0,  # cancels gravity on the skeleton
+        ),
+        material_soft=gs.materials.MPM.Muscle(
+            E=1e4,  # Young's modulus in Pa
+            nu=0.45,  # Poisson ratio
+            rho=1000.0,  # kg/m^3
+            model="neohooken",
+        ),
+        thickness=0.05,  # meters of skin grown outward from each link
+        damping=1000.0,
+    ),
+)
+```
+
+Genesis World grows the skin: for each link with a collision geom, it offsets the surface of that geom outward by `thickness` and fills the result with MPM particles bound to the link. With gravity off on the MPM solver and `gravity_compensation=1.0` on the skeleton, the arm holds its pose instead of sagging.
+
+A [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) works too, the other way around: Genesis World fills the mesh with particles, extracts a skeleton from it, and builds the rigid links from that skeleton. The callbacks `func_instantiate_soft_from_rigid`, `func_instantiate_rigid_from_soft`, and `func_instantiate_rigid_soft_association` of the material replace each of these steps. With `use_default_coupling=True`, the coupler of the scene couples the two parts as it couples any rigid and MPM entities, in place of the per-particle coupling above.
+
+## Control
+
+A hybrid entity takes the control methods of a rigid entity and forwards them to its skeleton, with one value per dof of the skeleton:
+
+```python
+for i in range(1000):
+    dofs_ctrl = [1.0 * np.sin(2 * np.pi * i * 0.001)] * robot.n_dofs
+    robot.control_dofs_velocity(dofs_ctrl)
+    scene.step()
+```
+
+`control_dofs_position`, `control_dofs_force`, and the getters `get_dofs_position`, `get_dofs_velocity`, and `get_dofs_force` act on the skeleton too. The skin has no controls of its own, and it moves because its links move. To read or draw the two parts separately, use [`part_rigid`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_rigid) and [`part_soft`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_soft).
+
+:::tip
+
+Hybrid dynamics are stiff. If the simulation is unstable, lower `dt`, raise `damping`, or soften the rigid contact with a larger `constraint_timeconst` before you change the stiffness `E` of the skin.
+
+:::
+
+## See also
+
+- [Muscle actuation](./muscle-actuation.mdx): actuating standalone MPM and FEM bodies.
+- [Deformables and fluids](./deformables-and-fluids.mdx): choosing between the MPM, FEM, PBD, and SPH solvers.

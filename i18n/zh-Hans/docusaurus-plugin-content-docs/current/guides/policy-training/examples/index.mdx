@@ -1,0 +1,15 @@
+---
+source_hash: fa0d85acc76a
+---
+
+# 示例
+
+Genesis World 自带的每个强化学习（reinforcement learning，RL）示例都是针对一个任务的完整流程：一个带有观测、动作和奖励的 gym 风格环境，一个训练脚本，以及一个在查看器中回放策略的评估脚本。
+
+| 示例 | 机器人 | 动作 | 训练 |
+|---|---|---|---|
+| [足式运动](./locomotion.mdx) | Unitree Go2 四足机器人 | 关节位置目标 | PPO，4096 个环境 |
+| [无人机悬停](./drone-hover.mdx) | Crazyflie 四旋翼 | 旋翼转速 | PPO，8192 个环境 |
+| [操作](./manipulation.mdx) | Franka 机械臂 | 末端执行器运动 | PPO 教师策略，再通过行为克隆训练视觉学生策略 |
+
+如果你刚接触 Genesis World 中的策略训练，从三者中最小的足式运动示例开始。

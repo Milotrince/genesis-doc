@@ -1,0 +1,118 @@
+---
+sidebar_position: 2
+source_hash: 076a69e6999b
+---
+
+# 高级与并行 IK
+
+<Video src="/media/videos/ik_multilink.mp4" label="Franka 机械臂让两个指尖沿圆周运动，跟随查看器中绘制的两个目标坐标系" />
+
+可运行的源码是 [`examples/tutorials/advanced_IK_multilink.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_IK_multilink.py) 和 [`examples/tutorials/batched_IK.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/batched_IK.py)。
+
+## 多个连杆的 IK {/* #ik-for-several-links */}
+
+[`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics) 用[逆运动学（inverse kinematics，IK）与运动规划（motion planning）](./ik-and-motion-planning.mdx)中的 IK 求解器放置一个连杆。当任务约束多个连杆时，例如夹爪的两个指尖或双臂机器人的两只手，请用 [`inverse_kinematics_multilink()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink) 一起求解它们。分开求解时，每次求解都会移动共用的关节，后一次求解会抵消前一次的结果。联合求解则找到一个满足所有目标的构型。
+
+该调用接受若干并列的列表，每个目标对应一个连杆、一个位置和一个朝向：
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+left_finger = robot.get_link("left_finger")
+right_finger = robot.get_link("right_finger")
+# ...
+q = robot.inverse_kinematics_multilink(
+    links=[left_finger, right_finger],
+    poss=[target_pos_left, target_pos_right],
+    quats=[target_quat, target_quat],
+    rot_mask=[False, False, True],  # only restrict direction of z-axis
+)
+```
+
+目标不必是完整的 6 自由度（dof）位姿。[`pos_mask` 和 `rot_mask`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink) 是长度为 3 的布尔掩码，用于选择求解器必须匹配的位置轴和旋转轴。`rot_mask=[False, False, True]` 只要求每个指尖的 z 轴指向 `target_quat` 的 z 轴方向，而指尖在水平面内的指向不受限制。每去掉一个约束，求解器的余地就更大，因此更常收敛。
+
+要把连杆原点以外的某个点（例如工具中心点）放到目标上，请传入 `local_points`，每个连杆一个点，以该连杆的坐标系表示（`inverse_kinematics()` 对应的参数为 `local_point`）。传入 `return_error=True` 还会得到每个目标的剩余位姿误差，用于检查求解器是否收敛。四元数采用标量在前的 `(w, x, y, z)` 形式，因此 `target_quat = np.array([0, 1, 0, 0])` 使指尖的 z 轴竖直朝下。
+
+该示例只演示求解器本身，不涉及动力学。它把每个解直接写入机器人，而不是步进仿真，设置状态会重绘查看器。[`gs.tools.Rate`](api:genesis.utils.tools.Rate) 让每个位姿保持一个时间步长的真实时间，使这些位姿以仿真的节奏播放：
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+# The poses follow the target along a continuous path, so they are shown at the pace of the simulation
+rate = gs.tools.Rate(1.0 / scene.dt)
+# ...
+# Note that this IK is for visualization purposes, so here we do not call scene.step(), but only set the state,
+# which redraws the viewer. In actual control applications, you should instead use robot.control_dofs_position()
+# and scene.step().
+robot.set_dofs_position(q)
+rate.sleep()
+```
+
+视频中的目标坐标系是调试标记：[`scene.draw_debug_frame()`](api:gs.Scene.draw_debug_frame) 绘制它们，[`scene.update_debug_objects()`](api:gs.Scene.update_debug_objects) 在每次迭代中移动它们。它们不参与仿真。调试绘图函数请参阅[交互式调试](../viewer/interactive-debugging.mdx)。
+
+## 跨并行环境的 IK {/* #ik-across-parallel-environments */}
+
+在构建了多个环境的场景中，一次调用即可为所有环境求解。用它生成示教数据或驱动策略推演，无需对环境写 Python 循环。示例构建了 16 个环境，让每个机器人的手部以各自的速度绕圆周运动。
+
+<Video src="/media/videos/batched_IK.mp4" label="网格排列的十六台 Franka 机械臂，每台以不同的速度让手部绕圆周运动" />
+
+与单个环境相比，唯一的变化是目标的批次维度，其首轴为 `n_envs`：
+
+```python title="examples/tutorials/batched_IK.py"
+n_envs = 16
+scene.build(n_envs=n_envs, env_spacing=(1.0, 1.0))
+
+target_quat = np.tile(np.array([0, 1, 0, 0]), [n_envs, 1])  # pointing downwards
+center = np.tile(np.array([0.4, -0.2, 0.25]), [n_envs, 1])
+angular_speed = np.random.uniform(-10, 10, n_envs)
+r = 0.1
+ee_link = robot.get_link("hand")
+```
+
+在循环中，`pos` 和 `quat` 带有批次维度，求解器为每个环境返回一个构型。这里 `target_pos` 的形状为 `(n_envs, 3)`，`target_quat` 的形状为 `(n_envs, 4)`：
+
+```python title="examples/tutorials/batched_IK.py"
+target_pos = np.zeros([n_envs, 3])
+target_pos[:, 0] = center[:, 0] + np.cos(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 1] = center[:, 1] + np.sin(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 2] = center[:, 2]
+# ...
+q = robot.inverse_kinematics(
+    link=ee_link,
+    pos=target_pos,
+    quat=target_quat,
+    rot_mask=[False, False, True],  # for demo purpose: only restrict direction of z-axis
+)
+
+robot.set_qpos(q)
+scene.step()
+```
+
+返回的 `q` 形状为 `([n_envs,] n_dofs)`。形状为 `(3,)` 或 `(4,)` 的目标作用于所有环境，形状为 `(n_envs, 3)` 或 `(n_envs, 4)` 的目标则为每个环境分别指定。掩码长度为 3，作用于所有环境。`inverse_kinematics_multilink()` 以同样的方式批量处理，`poss` 和 `quats` 的每个条目都带有首轴 `n_envs`。传入 `envs_idx` 可以只为部分环境求解。
+
+:::tip
+
+在 GPU 后端上，求解器并行处理所有环境。批量环境的运行方式请参阅[并行仿真](../get-started/parallel-simulation.mdx)。若要通过控制器驱动解，而不是直接设置它，请参阅[控制你的机器人](../get-started/control-your-robot.mdx)。
+
+:::
+
+## 正运动学（forward kinematics）与雅可比矩阵 {/* #forward-kinematics-and-the-jacobian */}
+
+IK 建立在求解器同样提供的两个更底层的运算之上。**正运动学**把关节构型映射为各连杆的位姿。**雅可比矩阵**把关节速度映射为连杆的空间速度：IK 在每次迭代中都会用到它，它也是雅可比转置控制和可操作度分析的基础。
+
+[`get_jacobian()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_jacobian) 是实体（entity）的方法，使用实体的当前构型。[`forward_kinematics_query()`](api:genesis.engine.solvers.kinematic_solver.KinematicSolver.forward_kinematics_query) 是求解器的方法，因为它计算的是你给出的构型，而不是求解器当前持有的构型：
+
+```python
+ee_link = robot.get_link("hand")
+
+# Rows 0-2 are linear and rows 3-5 angular, with one column per dof.
+jacobian = robot.get_jacobian(link=ee_link)  # shape ([n_envs,] 6, n_dofs)
+
+qpos = robot.get_qpos()
+links_pos, links_quat = robot.solver.forward_kinematics_query(robot, qpos)
+# links_pos: m, world frame, shape ([n_envs,] n_links, 3)
+# links_quat: (w, x, y, z), world frame, shape ([n_envs,] n_links, 4)
+```
+
+`get_jacobian()` 接受可选参数 `local_point`，它是连杆坐标系中的一个点，雅可比矩阵在该点而不是连杆原点处计算。`forward_kinematics_query()` 返回该实体所有连杆的位姿，并接受 `envs_idx` 以只计算部分环境。它在返回前会恢复求解器的构型，因此该查询不会改变仿真。
+
+## 另请参阅 {/* #see-also */}
+
+- [路径规划](./path-planning.mdx)：通往 IK 所返回构型的无碰撞路径。
+- [控制你的机器人](../get-started/control-your-robot.mdx)：深入介绍位置、速度和力控制。

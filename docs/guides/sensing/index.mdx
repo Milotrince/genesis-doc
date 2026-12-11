@@ -1,0 +1,89 @@
+# Sensors
+
+A sensor reads a quantity from the scene the way an onboard device would, without changing the physics: you attach it to a link, step the simulation, and read back a tensor. Pick one by what you need to measure:
+
+<SensorPicker />
+
+## Minimal example
+
+Create a sensor with [`scene.add_sensor()`](api:gs.Scene.add_sensor), passing an options object from `gs.sensors`. The call returns the sensor, which you keep and read after each step. Most sensors attach to one link of a rigid entity, named by the entity's `idx` and the link's `idx_local`:
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/go2/urdf/go2.urdf", links_to_keep=("FL_foot",)))
+
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+        draw_debug=True,
+    )
+)
+
+scene.build(n_envs=16)
+for _ in range(1000):
+    scene.step()
+    measured = contact.read()  # shape (16, 4, 1)
+    ground_truth = contact.read_ground_truth()  # same shape, without imperfections
+```
+
+A returned tensor has a leading batch axis, written `([n_envs,] ...)`: it is present when the scene is built with parallel environments and absent otherwise. Here the shape `(16, 4, 1)` is 16 environments, 4 history steps, and 1 contact flag.
+
+## Measured and ground-truth reads
+
+Every sensor has two reads with the same shape. `read()` returns the **measured** value, with the sensor's imperfections applied: the `noise`, `bias`, `random_walk`, and `resolution` of the readout, and the readout `delay` and `jitter` in seconds. `read_ground_truth()` returns the same quantity without them, for rewards, logging, and validation. A sensor is ideal until you set those options, and the [IMU](./imu.mdx) and [tactile sensors](./tactile.mdx) add imperfections of their own.
+
+<SensorReadout />
+
+The figure follows the order the code applies the imperfections in. Genesis World computes each reading once per `scene.step()`, adds the noise and rounds to the resolution, and stores the result as that step's snapshot. `read()` then returns the snapshot of `delay` seconds earlier, so a delayed read carries the noise sampled when it was captured. Because nothing is recomputed between steps, two reads in the same step return the same value, whoever calls them. Set `delay` to a multiple of the timestep, since Genesis World rounds it to whole steps and warns when it does.
+
+## History
+
+Set `history_length=N` on the options to read the last `N` snapshots at once. The snapshots stack along a new axis after the batch axis, with index 0 the current step, which is how the example above gets its shape `(16, 4, 1)`. Camera sensors render on demand and reject `history_length`, `delay`, and `jitter`.
+
+## Reading every sensor at once
+
+For training and logging, read every sensor of one kind in a single call with [`scene.read_sensors()`](api:gs.Scene.read_sensors), or with `entity.read_sensors()` for the sensors attached to one entity. Each returns a `dict` that maps a sensor-type tag, `gs.sensors.types.<Name>`, to one batched tensor. The tag follows the name of the options class, so a `Lidar` is keyed by `gs.sensors.types.Raycaster`.
+
+```python
+data = scene.read_sensors()
+
+# 4 IMUs, no history: shape ([n_envs,] 36), since an IMU packs lin_acc, ang_vel and mag into 9 values.
+imu_batch = data[gs.sensors.types.IMU]
+
+# Contact sensors with history_length=4: shape ([n_envs,] 4, n_contact_sensors).
+contact_batch = data[gs.sensors.types.Contact]
+```
+
+The last axis concatenates every sensor of that kind, each flattened, and a sensor returning a `NamedTuple` packs its fields in field order. The history axis is present when any sensor of the kind has `history_length > 0`. The tensors are fresh copies, so you can modify them. `read_sensors()` does not render cameras, so read camera sensors one at a time.
+
+## What each sensor returns
+
+The [sensor reference](../../api/engine/sensors/index.mdx) documents every option.
+
+| Options class (`gs.sensors.*`) | `read()` returns | Shape |
+|---|---|---|
+| [`IMU`](api:genesis.options.sensors.options.IMU) | `lin_acc`, `ang_vel`, `mag` | each `([n_envs,] 3)` |
+| [`Contact`](api:genesis.options.sensors.options.Contact) | contact flag | `([n_envs,] 1)` |
+| [`ContactForce`](api:genesis.options.sensors.options.ContactForce) | net contact force, N | `([n_envs,] 3)` |
+| [`JointTorque`](api:genesis.options.sensors.options.JointTorque) | joint effort, N·m or N | `([n_envs,] n_dofs)` |
+| [`ContactProbe`](api:genesis.options.sensors.tactile.ContactProbe), [`ContactDepthProbe`](api:genesis.options.sensors.tactile.ContactDepthProbe) | contact flag, or depth in m, per probe | `([n_envs,] n_probes)` |
+| [`KinematicTaxel`](api:genesis.options.sensors.tactile.KinematicTaxel), [`ProximityTaxel`](api:genesis.options.sensors.tactile.ProximityTaxel) | `force`, `torque` per probe | each `([n_envs,] n_probes, 3)` |
+| [`ElastomerTaxel`](api:genesis.options.sensors.tactile.ElastomerTaxel) | marker displacement per probe, m | `([n_envs,] n_probes, 3)` |
+| [`Raycaster`](api:genesis.options.sensors.options.Raycaster) (alias `Lidar`), [`DepthCamera`](api:genesis.options.sensors.options.DepthCamera) | `points`, `distances` | `([n_envs,] *pattern, 3)`, `([n_envs,] *pattern)` |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions), [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions), [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | `rgb` image, `uint8` | `([n_envs,] H, W, 3)` |
+| [`SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe) | distance to the nearest tracked surface, m | `([n_envs,] n_probes)` |
+| [`TemperatureGrid`](api:genesis.options.sensors.options.TemperatureGrid) | temperature per cell, °C | `([n_envs,] nx, ny, nz)` |
+
+Runnable examples for every sensor are in [`examples/sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors).
+
+## See also
+
+- [Recording data](./recorders.mdx): stream sensor readings to a file or a live plot as the simulation runs.
+- [Custom sensors](./custom-sensors/index.mdx): the per-step pipeline every sensor runs through, and how to add your own sensor type.

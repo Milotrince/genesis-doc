@@ -1,0 +1,159 @@
+---
+sidebar_position: 3
+---
+
+# PBD
+
+Position-Based Dynamics (PBD) simulates cloth, soft solids, and particle liquids as particles that it moves directly to satisfy constraints, then gives each particle the velocity that matches how far it moved.
+
+PBD computes no stress. Where [MPM and FEM](./index.mdx#deformation-and-stress) derive forces from a strain energy, PBD states each property of the material as a constraint $C(\mathbf x) = 0$ on the particle positions and corrects the positions until the constraints hold. Stiffness enters as its inverse, a **compliance**, so a compliance of `0.0` asks for a constraint that never gives. This makes PBD fast and stable at large substeps, at the cost of physical accuracy: how stiff a material behaves depends on the number of iterations and on the substep as well as on its compliance.
+
+## One substep
+
+The substep starts from the positions $\mathbf x_0$ and velocities of the particles, and advances them over $\Delta t$, which is `dt / substeps` of [`SimOptions`](api:gs.options.SimOptions) unless [`PBDOptions`](api:gs.options.PBDOptions) sets its own [`dt`](api:genesis.options.solvers.PBDOptions.dt).
+
+1. **Predict.** Each free particle takes gravity, the force fields of the scene, and, for cloth, a quadratic air drag $-c_\text{air}\lVert\mathbf v\rVert\mathbf v / m$, where `air_resistance` sets $c_\text{air}$. Every particle then moves by $\Delta t\,\mathbf v$.
+2. **Project the constraints of the topology.** The stretch, bending, and volume constraints move the particles toward their rest lengths, flat angles, and rest volumes. They link fixed sets of particles, so they need no neighbor search.
+3. **Project the constraints of the neighborhood.** The solver sorts the particles into a spatial hash grid, then projects the density and viscosity of the liquids and the collisions between particles.
+4. **Update the velocity.** Each particle takes $\mathbf v = (\mathbf x - \mathbf x_0)/\Delta t$, so a correction of the position becomes a change of velocity in the next substep. This step replaces the force integration of the other solvers.
+
+The coupler then resolves contact with the other solvers. A box between [`lower_bound`](api:genesis.options.solvers.PBDOptions.lower_bound) and [`upper_bound`](api:genesis.options.solvers.PBDOptions.upper_bound) of `PBDOptions` clamps every particle inside and stops the velocity of a particle that presses against a wall.
+
+A particle that you fix with [`fix_particles`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.fix_particles) takes an inverse mass of zero: the projections never move it, and the other particles of each constraint take the whole correction. [`fix_particles_to_link`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.fix_particles_to_link) fixes it to a rigid link that carries it along, and [`release_particles`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.release_particles) frees it again.
+
+## Constraint projection
+
+Every constraint of the topology takes the same projection. For a constraint $C$ on the particles $j$, each particle $i$ of it moves by
+
+$$
+\Delta\mathbf x_i = -\,s\,\frac{C}{\sum_j w_j \lVert\nabla_j C\rVert^2 + \alpha}\,w_i\,\nabla_i C,
+\qquad
+\alpha = \frac{\text{compliance}}{\Delta t^2},
+$$
+
+with $w_i = 1/m_i$ the inverse mass, zero for a fixed particle, and $s$ the **relaxation** of the constraint. The time-scaled compliance $\alpha$ is the one of extended position-based dynamics (XPBD): with $\alpha = 0$ and a relaxation of 1, the correction cancels the linearized violation of one constraint, and a larger $\alpha$ cancels a smaller part of it.
+
+Genesis World solves the constraints of one type together, as a Jacobi iteration: it adds up the corrections of every constraint, then applies the sum, once per iteration. A particle shared by several constraints receives several corrections that each assume the others are absent, so their sum overshoots, and a relaxation below 1 scales it down to keep the iteration stable. Each iteration computes its corrections from the current violation alone, without a multiplier carried over from the previous iteration, so more iterations make every constraint stiffer, compliant or not.
+
+The figure below runs this projection on a cloth reduced to 2D. Drag a particle to pull the cloth. In the face-on view, set `stretch_compliance` to its minimum, `0`, and the longest edge still stretches by about 1.3% at 4 iterations and 10 substeps, and by about 6% at 1 iteration, because the Jacobi iteration has not converged. More iterations or more substeps bring that stretch toward zero, and a compliance above about `1e-4` lets the edges stretch further. In the side-on view, the sheet seen edge-on clamped at one end, `bending_compliance` and the substeps set how far it droops.
+
+<PbdCloth />
+
+## Constraint types
+
+### Stretch
+
+A stretch constraint holds each edge at its rest length $L$:
+
+$$
+C = \lVert\mathbf x_1 - \mathbf x_2\rVert - L,
+$$
+
+and moves both particles along the edge. Cloth puts one on each edge of its triangle mesh, and an elastic solid on each edge of its tetrahedra. `stretch_compliance`, in m/N, and `stretch_relaxation` set it per material, and [`max_stretch_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_stretch_solver_iterations) sets how many times the solver projects it per substep.
+
+### Bending
+
+A bending constraint acts on two triangles that share an edge, the four particles of an **inner edge**: the two ends of the shared edge, and the two vertices facing it. It holds the dihedral angle $\theta$ between the two faces at $\pi$, the angle of a flat sheet:
+
+$$
+C = \theta - \pi, \qquad \theta = \arccos(\mathbf n_1 \cdot \mathbf n_2),
+$$
+
+with $\mathbf n_1$ and $\mathbf n_2$ the normals of the two faces. The rest angle is flat whatever the shape of the mesh at rest, so a cloth built from a curved mesh tends to flatten. The projection follows the bending constraint of Müller et al., with $\alpha$ added to its denominator: $\alpha$ competes with the sum $\sum_j w_j \lVert\nabla_j(\mathbf n_1\cdot\mathbf n_2)\rVert^2$, which vanishes as the sheet flattens, so a compliant sheet resists small bends weakly and large bends more. `bending_compliance`, in rad/N, and `bending_relaxation` set it, and [`max_bending_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_bending_solver_iterations) sets its iterations.
+
+### Volume
+
+A volume constraint holds each tetrahedron of an elastic solid at its rest volume $V_0$:
+
+$$
+C = V(\mathbf x_1, \mathbf x_2, \mathbf x_3, \mathbf x_4) - V_0,
+$$
+
+moving each corner along the gradient of the volume, which is normal to the opposite face. It keeps a solid from collapsing or inflating where the edges alone would let it shear into a flat shape. `volume_compliance`, in m³/N, and `volume_relaxation` set it, and [`max_volume_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_volume_solver_iterations) sets its iterations.
+
+### Density and viscosity
+
+A liquid has no topology, so its constraints act on the neighbors of each particle within a kernel radius of 1.25 [`particle_size`](api:genesis.options.solvers.PBDOptions.particle_size). The density constraint follows position-based fluids: it estimates the density $\rho_i$ of each particle with the poly6 kernel and holds it at the rest density,
+
+$$
+C_i = \frac{\rho_i}{\rho_0} - 1,
+$$
+
+with a regularization in the denominator of its projection in place of a compliance, and an artificial pressure term that keeps the particles from clustering at the free surface. `density_relaxation` scales its correction. The viscosity pass then pulls the displacement of each particle over the substep toward the displacements of its neighbors, weighted by the poly6 kernel and scaled by `viscosity_relaxation`. [`max_density_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_density_solver_iterations) and [`max_viscosity_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_viscosity_solver_iterations) set their iterations.
+
+### Collisions between particles
+
+Two particles closer than `particle_size` push apart until they touch, the lighter one taking the larger share of the correction. The solver skips a pair whose particles are closer than `particle_size` at rest, which excludes most neighbors along the mesh of an entity, so cloth and soft solids collide with themselves and with each other. Two liquid particles never collide, since the density constraint already spaces them. Friction follows the displacements of the two particles over the substep: a tangential slip shorter than the static friction coefficient times the penetration depth is canceled, and a longer one is reduced by the kinetic friction coefficient times that depth. The pair takes the larger of the coefficients of its two materials.
+
+## Materials
+
+The material of an entity selects which constraints act on its particles:
+
+| Material | Entity | Particles | Constraints |
+|---|---|---|---|
+| [`PBD.Cloth`](api:genesis.engine.materials.PBD.cloth.Cloth) | `PBD2DEntity` | Vertices of the surface mesh | Stretch, bending, collisions |
+| [`PBD.Elastic`](api:genesis.engine.materials.PBD.elastic.Elastic) | `PBD3DEntity` | Vertices of the tetrahedralized volume | Stretch, volume, collisions |
+| [`PBD.Liquid`](api:genesis.engine.materials.PBD.liquid.Liquid) | `PBDParticleEntity` | Sampled inside the morph | Density, viscosity, collisions with non-liquid particles |
+| [`PBD.Particle`](api:genesis.engine.materials.PBD.particle.Particle) | `PBDFreeParticleEntity` | Sampled inside the morph | None |
+
+**Cloth.** Genesis World remeshes the surface of the morph so that its edges are `particle_size` long, and places one particle on each vertex. Its [`rho`](api:genesis.engine.materials.PBD.cloth.Cloth.rho) is a surface density in kg/m², so the mass of the entity is `rho` times the area of the mesh, shared equally by its particles. [`air_resistance`](api:genesis.engine.materials.PBD.cloth.Cloth.air_resistance) sets the quadratic drag of the prediction step.
+
+**Elastic.** Genesis World remeshes the surface at `particle_size`, fills it with tetrahedra, and places one particle on each vertex. Its [`rho`](api:genesis.engine.materials.PBD.elastic.Elastic.rho) is a volume density in kg/m³. An elastic entity has stretch and volume constraints and no bending constraints, so its [`bending_compliance`](api:genesis.engine.materials.PBD.elastic.Elastic.bending_compliance) and [`bending_relaxation`](api:genesis.engine.materials.PBD.elastic.Elastic.bending_relaxation) leave the simulation unchanged. With every compliance at its default of zero, the solid is as stiff as the iterations and substeps allow, and a compliance above zero softens it.
+
+**Liquid.** Genesis World samples particles inside the morph with the method that [`sampler`](api:genesis.engine.materials.PBD.liquid.Liquid.sampler) selects, and holds them at the rest density [`rho`](api:genesis.engine.materials.PBD.liquid.Liquid.rho) with the density constraint, with no pressure solve. A larger `density_relaxation` makes the liquid less compressible per iteration, and a larger `viscosity_relaxation` makes it thicker.
+
+**Particle.** The particles take gravity and the force fields and no correction from any constraint, so nothing pushes them, while the particles of the other PBD materials still collide against them. Use them for particle-based animations.
+
+## Solver options
+
+[`gs.options.PBDOptions`](api:gs.options.PBDOptions), passed to `gs.Scene` as `pbd_options`, holds the settings that every PBD entity of the scene shares:
+
+```python
+# ... gs.init() as in examples/tutorials/pbd_cloth.py ...
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=4e-3,
+        substeps=10,
+    ),
+    pbd_options=gs.options.PBDOptions(
+        particle_size=1e-2,  # meters
+        max_stretch_solver_iterations=8,
+    ),
+)
+cloth = scene.add_entity(
+    material=gs.materials.PBD.Cloth(
+        stretch_compliance=1e-7,  # m/N
+        bending_compliance=1e-5,  # rad/N
+    ),
+    morph=gs.morphs.Mesh(file="meshes/cloth.obj"),
+)
+```
+
+- **Iterations:** `max_stretch_solver_iterations` defaults to 4, and the bending, volume, density, and viscosity iterations to 1. The kernels unroll the iterations when they compile, so a change of count recompiles them.
+- **`particle_size`:** the diameter of a particle, in meters. It sets the edge length of the remeshed cloth and elastic meshes, and so the number of particles, as well as the contact distance between particles and the kernel radius of the liquids. Halving it multiplies the particles of a cloth by about four and those of a solid or a liquid by about eight.
+- **Hash grid:** [`hash_grid_cell_size`](api:genesis.options.solvers.PBDOptions.hash_grid_cell_size) must be at least 1.25 `particle_size`, which is its default, so that the neighbor search finds every particle within the kernel radius. [`hash_grid_res`](api:genesis.options.solvers.PBDOptions.hash_grid_res) defaults to the domain divided by the cell size, capped at 150 cells per axis.
+- **Domain:** `lower_bound` and `upper_bound` bound the box that clamps the particles.
+
+To make a cloth or a solid stiffer, raise the substeps first, since this stiffens every constraint: the stretch that the iteration leaves unconverged shrinks with the square of the substep, as the figure shows. Raise the iterations of one constraint type when only that type is too soft, and lower a compliance only once the iterations have converged, since a compliance far below the unconverged stretch changes nothing. The cost of a substep grows linearly with the iterations of each type.
+
+## References
+
+- Müller, M., Heidelberger, B., Hennix, M., Ratcliff, J. "Position Based Dynamics." Journal of Visual Communication and Image Representation, 2007.
+- Macklin, M., Müller, M., Chentanez, N. "XPBD: Position-Based Simulation of Compliant Constrained Dynamics." Motion in Games (MIG), 2016.
+- Macklin, M., Müller, M. "Position Based Fluids." ACM Transactions on Graphics (SIGGRAPH), 2013.
+- Macklin, M., Müller, M., Chentanez, N., Kim, T.-Y. "Unified Particle Physics for Real-Time Applications." ACM Transactions on Graphics (SIGGRAPH), 2014.
+
+## Further reading
+
+The free book [Physics-Based Simulation](https://phys-sim-book.github.io/) covers position-based methods in four chapters:
+
+- [Position Based Dynamics](https://phys-sim-book.github.io/position-based-simulations/position-based-dynamics-pbd/position_based_dynamics.html), the projection loop, and its section on [stiffness and damping](https://phys-sim-book.github.io/position-based-simulations/position-based-dynamics-pbd/stiffness_damping.html).
+- [Case study: cloth simulation](https://phys-sim-book.github.io/position-based-simulations/case-study-cloth-simulation/cloth_pbd.html), with its [bending constraints](https://phys-sim-book.github.io/position-based-simulations/case-study-cloth-simulation/bending_constraints.html).
+- [Case study: mesh simulation](https://phys-sim-book.github.io/position-based-simulations/case-study-mesh-simulation/mesh_pbd.html), on the volume and edge constraints of a solid.
+- [Case study: position based fluids](https://phys-sim-book.github.io/position-based-simulations/case-study-position-based-fluids/fluids_pbd.html), on the density constraint.
+
+## See also
+
+- [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx#pbd-cloth-and-topology-preserving-deformables): building a PBD cloth scene and pinning its corners.
+- [Coupling](../../../guides/physics/coupling/index.mdx): how PBD entities touch rigid and MPM entities.
+- [PBDSolver](../../../api/engine/solvers/pbd-solver.mdx): `PBDOptions` and the solver API.

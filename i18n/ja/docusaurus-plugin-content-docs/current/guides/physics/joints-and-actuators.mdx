@@ -1,0 +1,71 @@
+---
+sidebar_position: 2
+source_hash: 969bff6e97ba
+---
+
+# ジョイントとアクチュエーター
+
+剛体エンティティ（entity）の各**自由度**（degree of freedom、**dof**）は、2 組のパラメーターを持ちます。受動的なパラメーターは、ジョイントに指令を与えるかどうかにかかわらず働きます。剛性、減衰、armature、摩擦損失、可動範囲がこれにあたります。もう 1 組は、その自由度を駆動する PD コントローラーのゲインと力の範囲です。Genesis World はこれらを URDF または MJCF ファイルから読み込み、`scene.build()` の後はエンティティの `set_dofs_*` メソッドでどれでも上書きできます。次の図は、1 rad の目標に向かう PD 位置制御のもとで、剛体ソルバーと同じ方法で 1 つのジョイントのステップを進めます。タイムステップと積分器を選び、ロボットに値を設定する前に各値の働きを確認できます。
+
+<PDTuner />
+
+応答は減衰比 `kv / (2 sqrt(kp I))` に従います。ここで `I` はジョイントが動かす慣性です。減衰比が 1 未満ではオーバーシュートして振動し、1 を超えると整定に時間がかかり、1 のときにオーバーシュートなしで最も速く整定します。armature は `I` に加算されるので、ジョイントの固有振動数 `sqrt(kp / I)` が下がり、軽いリンクに硬い `kp` を与えても大きな `dt` で安定します。デフォルトの [`integrator`](api:genesis.options.solvers.RigidOptions.integrator) である `approximate_implicitfast` は速度ゲイン `kv` を陰的に扱うので、大きな `kv` もどの `dt` でも安定します。`Euler` では `kv` を陽的に扱い、`dt * kv / I` がおよそ 2 を超えるとステップが発散します。
+
+## パラメーターの設定 {/* #setting-a-parameter */}
+
+`set_dofs_*` メソッドはどれも自由度ごとに 1 つの値を受け取り、エンティティ内でのローカルな自由度のインデックスである `dofs_idx_local` と対にして使います。対応する `get_dofs_*` メソッドで値を読み戻せます。
+
+```python
+franka.set_dofs_damping(np.full(7, 2.0), dofs_idx_local=np.arange(7))
+print(franka.get_dofs_damping())  # shape (n_dofs,), or ([n_envs,] n_dofs) with batch_dofs_info=True
+```
+
+パラメーターはビルドが確保する配列に格納されるため、どちらのメソッドも `scene.build()` の前に呼ぶと例外を送出します。完全なシグネチャは [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity) に載っています。
+
+## 受動的なパラメーター {/* #passive-parameters */}
+
+| パラメーター | セッター | 効果 | 読み込み元 |
+|---|---|---|---|
+| 剛性 | [`set_dofs_stiffness`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_stiffness) | 自由度を位置 0 へ引き戻すばね。単位は N·m/rad または N/m。 | MJCF のジョイントの `stiffness`。URDF では 0。 |
+| 減衰 | [`set_dofs_damping`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_damping) | 自由度の速度に逆らう力。単位は N·m·s/rad または N·s/m。 | URDF の `<dynamics damping>`、MJCF のジョイントの `damping`。 |
+| armature | [`set_dofs_armature`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_armature) | ギアボックスを介して反映されるモーターのローターなど、自由度そのものに加わる慣性。単位は kg·m² または kg。 | MJCF のジョイントの `armature`。なければ morph の `default_armature`。 |
+| 摩擦損失 | [`set_dofs_frictionloss`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_frictionloss) | ジョイント内の乾燥摩擦。加わる力がこの値を超えるまで、自由度は静止したまま。 | URDF の `<dynamics friction>`、MJCF のジョイントの `frictionloss`。 |
+| 可動範囲 | [`set_dofs_limit`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_limit) | 自由度の位置の範囲。[`RigidOptions.enable_joint_limit`](api:genesis.options.solvers.RigidOptions.enable_joint_limit) が有効な間、拘束として課される。 | URDF の `<limit>`、MJCF のジョイントの `range`。 |
+
+減衰と速度ゲイン `kv` はどちらも振動を抑えますが、モデル化しているものが異なります。減衰は、何も指令していなくても働くジョイントの物理的な抵抗に合わせて調整し、`kv` はコントローラーに求める応答に合わせて調整します。
+
+armature はジョイント座標での慣性をモデル化します。ギア付きアクチュエーターのローター慣性には、リンクに質量を加えずに armature を使います。質量を加えると、リンクの重さや接触時に及ぼす力まで変わります。armature が最も効くのは、指やアームの先端側のジョイントのような小さく速いリンクです。armature がないと、シミュレートしたジョイントは実機より速く応答し、高ゲインのコントローラーを大きな `dt` で積分しにくくなります。このため、[`gs.morphs.URDF`](api:genesis.options.morphs.URDF) と [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) の morph は、ファイルに armature の記述がない回転ジョイントと直動ジョイントのすべてに、0 でない armature として [`default_armature`](api:genesis.options.morphs.URDF.default_armature) を与えます。剛体ソルバーで MuJoCo 互換を有効にした場合、morph はこれを行いません。armature を 0 のままにするには、`default_armature=None` を渡します。
+
+## アクチュエーターのパラメーター {/* #actuator-parameters */}
+
+[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) と [`control_dofs_velocity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_velocity) は PD コントローラーで自由度を駆動します。位置モードでの力は `kp * (target_pos - pos) - kv * vel` で、力の範囲にクリップされます。このコントローラーのパラメーターも自由度のパラメーターです。
+
+| パラメーター | セッター | 効果 | 読み込み元 |
+|---|---|---|---|
+| 位置ゲイン | [`set_dofs_kp`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kp) | 位置誤差 1 単位あたりの力。 | URDF の `<safety_controller k_position>`、なければ 100。MJCF のアクチュエーター、なければ 0。 |
+| 速度ゲイン | [`set_dofs_kv`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kv) | 速度誤差 1 単位あたりの力。 | URDF の `<safety_controller k_velocity>`、なければ 10。MJCF のアクチュエーター、なければ 0。 |
+| 力の範囲 | [`set_dofs_force_range`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_force_range) | アクチュエーターの力の下限と上限。単位は N·m または N。 | URDF の `<limit effort>`、MJCF のアクチュエーターの `forcerange` とジョイントの `actuatorfrcrange`。なければ制限なし。 |
+
+URDF のデフォルト値 100 と 10 は特定のロボットに合わせたものではなく、アクチュエーターのない MJCF のジョイントにはゲインがまったくありません。制御するすべてのロボットにゲインを設定してください。[`control_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_force) は PD コントローラーを介さずに力を直接加え、その力も力の範囲にクリップされます。[ロボットの制御](../get-started/control-your-robot.mdx)では 3 つのモードを並べて示します。
+
+PD コントローラーで表せないアクチュエーターは、アフィン型のアクチュエーターです。[`set_dofs_act_gain`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_gain) と [`set_dofs_act_bias`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_bias) は、ゲインと指令の積にバイアスを加えた値を力として設定します。バイアスは定数項、位置項、速度項の和です。MJCF の `<general>` アクチュエーターはこの形をとります。`set_dofs_kp` と `set_dofs_kv` は同じゲインとバイアスに書き込むので、`set_dofs_act_gain` の後に `set_dofs_kp` を呼ぶと、アクチュエーターは PD コントローラーに戻ります。
+
+## 環境ごとに異なる値 {/* #different-values-per-environment */}
+
+[`batch_dofs_info`](api:genesis.options.solvers.RigidOptions.batch_dofs_info) を設定しない限り、バッチのすべての環境が自由度ごとに 1 つの値を共有し、環境ごとの配列を渡すとセッターは例外を送出します。学習環境の間で減衰やゲインをランダム化する場合など、各環境に独自の値を持たせるには、ビルドの前に `batch_dofs_info=True` を設定し、環境ごとに 1 行を渡します。
+
+```python
+scene = gs.Scene(rigid_options=gs.options.RigidOptions(batch_dofs_info=True))
+...
+scene.build(n_envs=1024)
+damping = torch.rand(1024, 7, device=gs.device) * 5.0  # shape (n_envs, n_dofs)
+franka.set_dofs_damping(damping, dofs_idx_local=np.arange(7))
+```
+
+バッチ化したパラメーターは環境ごとに 1 つのコピーを保持するため、メモリの使用量が増え、ステップが読み込むデータも増えます。異種シーンでは自動的に有効になります。このワークフローは[ドメインランダム化（domain randomization）](../policy-training/domain-randomization.mdx)で扱います。
+
+## 関連項目 {/* #see-also */}
+
+- [シミュレーションパラメーターの調整](./tuning.mdx): 症状に応じて、これらのうちどれを変えるか。
+- [剛体](./rigid-bodies.mdx): リンクの質量、密度、接触の摩擦。
+- [等式拘束](./equality-constraints.mdx): weld や screw でリンク同士を結ぶ方法。

@@ -1,0 +1,26 @@
+{
+  "title": {
+    "message": "Genesis World",
+    "description": "The title in the navbar"
+  },
+  "logo.alt": {
+    "message": "Genesis World",
+    "description": "The alt text of navbar logo"
+  },
+  "item.label.Guides": {
+    "message": "가이드",
+    "description": "Navbar item with label Guides"
+  },
+  "item.label.Concepts": {
+    "message": "개념",
+    "description": "Navbar item with label Concepts"
+  },
+  "item.label.API": {
+    "message": "API",
+    "description": "Navbar item with label API"
+  },
+  "item.label.v1.5.0": {
+    "message": "v1.5.0",
+    "description": "Navbar item with label v1.5.0"
+  }
+}

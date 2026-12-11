@@ -1,0 +1,137 @@
+---
+sidebar_position: 2
+---
+
+# FEM
+
+The Finite Element Method (FEM) solver meshes each entity into tetrahedra and computes the deformation of every tetrahedron from the positions of its four vertices. The constitutive model of the material turns that deformation into forces on the vertices. Each substep then advances the vertices, either by an explicit update or by an implicit solve.
+
+<Diagram id="fem-substep" />
+
+The material of an entity, [`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic), [`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle), or [`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth), selects the FEM solver, and [`gs.options.FEMOptions`](api:genesis.options.solvers.FEMOptions) configures it. This cantilever is clamped at one end and sags under gravity:
+
+```python
+import genesis as gs
+
+gs.init()
+scene = gs.Scene(fem_options=gs.options.FEMOptions(use_implicit_solver=True))
+
+beam_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.5, 0.06, 0.06)),
+    material=gs.materials.FEM.Elastic(E=1e6, nu=0.2, model="linear_corotated"),
+)
+# The box spans -0.25 to 0.25 m along x in the frame of its morph, so this clamps its left end
+beam_spec.select(gs.indices.Vertex.in_box((-0.25, -0.03, -0.03), (-0.249, 0.03, 0.03))).set_is_fixed(True)
+beam = scene.add_entity(spec=beam_spec)
+
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## Tetrahedral elements
+
+When you add an entity, Genesis World tetrahedralizes the surface of its morph with TetGen and caches the result on disk. The morph sets the quality of the mesh: [`maxvolume`](api:genesis.options.morphs.Box.maxvolume) caps the volume of a tetrahedron, so a smaller value gives more elements, a finer resolution of the deformation, and a higher cost per substep.
+
+Each tetrahedron is one **element**. At build, the solver stores two quantities per element from the rest positions of its vertices $\mathbf x_0, \dots, \mathbf x_3$: the inverse $\mathbf B$ of the rest edge matrix $[\,\mathbf x_0 - \mathbf x_3,\ \mathbf x_1 - \mathbf x_3,\ \mathbf x_2 - \mathbf x_3\,]$, and the rest volume $V$. An element whose vertices are ordered the wrong way round raises an error at build. The mass is lumped on the vertices: each element gives $\rho V / 4$ to each of its four vertices.
+
+During the simulation, the [deformation gradient](./index.mdx#deformation-and-stress) of an element is the deformed edge matrix $\mathbf D$, built the same way from the current positions, times $\mathbf B$:
+
+$$\mathbf F = \mathbf D\,\mathbf B, \qquad J = \det \mathbf F .$$
+
+$\mathbf F$ is constant over the element, because the displacement inside a tetrahedron is linear in its four vertices. The model of the material gives the first Piola-Kirchhoff stress $\mathbf P = \partial\psi/\partial\mathbf F$, and the element applies $-V\,\mathbf P\,\mathbf B^\top$ to its first three vertices, one column each, and minus their sum to the fourth, so its forces sum to zero and conserve momentum.
+
+## Elastic models
+
+[`model`](api:genesis.engine.materials.FEM.elastic.Elastic.model) selects the strain energy density $\psi(\mathbf F)$ from the Lamé coefficients $\mu$ and $\lambda$, which Genesis World derives from [`E`](api:genesis.engine.materials.FEM.elastic.Elastic.E) and [`nu`](api:genesis.engine.materials.FEM.elastic.Elastic.nu). We default to `"linear"`.
+
+- **`"linear"`:** $\psi = \mu\lVert\boldsymbol\varepsilon\rVert_F^2 + \tfrac{\lambda}{2}(\operatorname{tr}\boldsymbol\varepsilon)^2$ with the small strain $\boldsymbol\varepsilon = \tfrac12(\mathbf F + \mathbf F^\top) - \mathbf I$. Its stress is linear in $\mathbf F$ and its Hessian is constant. $\boldsymbol\varepsilon$ is zero for the identity alone, so a rotated element reads as strained: under a large rotation the model produces a spurious stress, and the element grows.
+- **`"stable_neohookean"`:** $\psi = \tfrac12\left[\mu(\lVert\mathbf F\rVert_F^2 - 3) + \lambda'(J - \alpha)^2\right]$, with $\lambda' = \lambda + \mu$ and $\alpha = 1 + \mu/\lambda'$. The shift of $\lambda$ gives it the stiffness of the linear model under small strains, and $\alpha$ leaves the rest shape free of stress. The energy has no logarithm of $J$, so it stays finite for a degenerate or inverted element, which suits large deformation and heavy contact.
+- **`"linear_corotated"`:** the linear energy, measured in the frame of the element. The solver extracts the rotation $\mathbf R$ of the polar decomposition of $\mathbf F$ at the start of each substep, and evaluates $\boldsymbol\varepsilon = \tfrac12(\mathbf R^\top\mathbf F + \mathbf F^\top\mathbf R) - \mathbf I$. Rotations then cost no energy, and the response to stretch stays linear.
+
+The figure below runs the three models on a beam of triangles under gravity, with each stress formula reduced from tetrahedra to triangles. At the same `E` and `nu`, the linear beam drops lower and stretches as it bends, while the stable Neo-Hookean and corotated beams keep their area:
+
+<FemBeam />
+
+The explicit solver evaluates the stress of a model, and the implicit solver also its Hessian. Each is implemented for two of the three models:
+
+| `model` | Explicit solver | Implicit solver |
+|---|---|---|
+| `"linear"` | Yes | Yes |
+| `"stable_neohookean"` | Yes | No: the kernel raises when it compiles |
+| `"linear_corotated"` | No: the kernel raises when it compiles | Yes |
+
+## Explicit integration
+
+The explicit solver is the default (`use_implicit_solver=False`). Each substep of length $\Delta t$ updates the velocity of every vertex from the elastic forces, then the position from the new velocity:
+
+$$\mathbf v \leftarrow e^{-\Delta t\,c}\left(\mathbf v + \Delta t\,\mathbf f / m\right) + \Delta t\,\mathbf g, \qquad \mathbf x \leftarrow \mathbf x + \Delta t\,\mathbf v,$$
+
+where $c$ is [`damping`](api:genesis.options.solvers.FEMOptions.damping), a decay rate of the velocity in 1/s that leaves gravity out. A substep costs one pass over the elements and one over the vertices, with no linear solve.
+
+The update is stable only while the substep is shorter than the time an elastic wave takes to cross the smallest element. That time shrinks as `E` grows, as `nu` approaches 0.5, and as the elements get smaller, so a stiff or finely meshed body needs many short substeps. When the positions turn to NaN, Genesis World reports an error and suggests a shorter time step. Set the interval of the solver with [`dt`](api:genesis.options.solvers.FEMOptions.dt) on `FEMOptions`, or with [`substeps`](api:genesis.options.solvers.SimOptions.substeps) on `SimOptions`.
+
+## Implicit integration
+
+With [`use_implicit_solver=True`](api:genesis.options.solvers.FEMOptions.use_implicit_solver), each substep takes a backward Euler step. The solver finds the end positions $\mathbf x$ that minimize the incremental energy
+
+$$E(\mathbf x) = \sum_i \frac{m_i}{2\Delta t^2}\lVert\mathbf x_i - \tilde{\mathbf x}_i\rVert^2 + \sum_e V_e\,\psi(\mathbf F_e) + E_\text{damping}(\mathbf x),$$
+
+where $\tilde{\mathbf x}_i = \mathbf x_i^n + \Delta t\,\mathbf v_i^n + \Delta t^2\,\mathbf g$ is the position each vertex would reach with no elastic force. The new velocity is the displacement over $\Delta t$. The step stays stable for a substep far longer than the explicit limit, so a stiff body runs with few substeps, at the cost of a linear solve per substep.
+
+The solver minimizes $E$ by Newton's method. Each Newton iteration solves the linear system of the Hessian with a preconditioned conjugate gradient (PCG). The preconditioner combines the 3-by-3 diagonal blocks of the Hessian with a coarse correction over the rigid motions of clusters of vertices of each entity. These options of `FEMOptions` drive the solve:
+
+| Option | Default | Effect |
+|---|---|---|
+| [`n_newton_iterations`](api:genesis.options.solvers.FEMOptions.n_newton_iterations) | `1` | Newton iterations per substep. |
+| [`newton_dx_threshold`](api:genesis.options.solvers.FEMOptions.newton_dx_threshold) | `1e-6` m | An environment stops iterating once its vertices move by less than this over one iteration, in root mean square. |
+| [`n_pcg_iterations`](api:genesis.options.solvers.FEMOptions.n_pcg_iterations) | `500` | PCG iterations per Newton iteration. |
+| [`pcg_threshold`](api:genesis.options.solvers.FEMOptions.pcg_threshold) | `1e-6` in single precision, `1e-9` in double | The reduction of the squared residual at which PCG stops. The position error scales with its square root. |
+| [`n_linesearch_iterations`](api:genesis.options.solvers.FEMOptions.n_linesearch_iterations) | `0` | Backtracking steps after each Newton step. At `0`, every Newton step is taken in full. |
+
+Both models of the implicit solver have an energy quadratic in the end positions: the linear model always, and the corotated one because it fixes $\mathbf R$ at the start of the substep. The Hessian is then constant within a substep, and one Newton iteration solved to `pcg_threshold` reaches the minimum, which is why we default to one iteration and no line search. A muscle keeps the energy quadratic too (see [Muscles](#muscles)).
+
+The implicit solver damps with the Rayleigh model, $E_\text{damping}$ adding a mass term and a stiffness term:
+
+$$E_\text{damping} = \sum_i \frac{\alpha\,m_i}{2\Delta t}\lVert\mathbf x_i - \mathbf x_i^n\rVert^2 + \sum_e \frac{\beta\,V_e}{2\Delta t}\,\delta\mathbf F_e : \frac{\partial^2\psi}{\partial\mathbf F^2} : \delta\mathbf F_e ,$$
+
+where $\delta\mathbf F_e$ is the change of $\mathbf F_e$ over the substep. [`damping_alpha`](api:genesis.options.solvers.FEMOptions.damping_alpha) ($\alpha$, default `0.5`) slows every motion in proportion to the mass, and [`damping_beta`](api:genesis.options.solvers.FEMOptions.damping_beta) ($\beta$, default `5e-4`) damps the deformation in proportion to the stiffness, so it removes the fast vibrations of a stiff mesh first. `damping` applies to the explicit solver alone.
+
+Choose the implicit solver for stiff bodies, for long time steps, and for contact through the SAP coupler, which requires it. Choose the explicit solver for the stable Neo-Hookean model, or for soft bodies at the short substeps a scene runs anyway.
+
+## Muscles
+
+`FEM.Muscle` is `FEM.Elastic` with fibers. Each element holds a rest fiber direction $\mathbf m$, `(0, 0, 1)` by default, and a muscle group, out of [`n_groups`](api:genesis.engine.materials.FEM.muscle.Muscle.n_groups). The actuation $a$ of its group adds an active stress along the fiber, with the stiffness $k$ equal to `E`:
+
+$$\mathbf P_\text{active} = k\,a\,\mathbf d\,\mathbf m^\top, \qquad \mathbf d = \frac{\mathbf F\mathbf m}{\lVert\mathbf F\mathbf m\rVert},$$
+
+so a positive $a$ contracts the element along $\mathbf d$, the deformed direction of the fiber. The explicit solver takes $\mathbf d$ from the current $\mathbf F$. The implicit solver takes it from the start of the substep, which keeps the energy quadratic in the end positions. Set the groups and directions with [`set_muscle`](api:genesis.engine.entities.fem_entity.FEMEntity.set_muscle), and the actuation before each step with [`set_actuation`](api:genesis.engine.entities.fem_entity.FEMEntity.set_actuation). [Muscle actuation](../../../guides/physics/muscle-actuation.mdx) covers the control loop.
+
+## Constrained vertices
+
+[`set_vertex_constraints`](api:genesis.engine.entities.fem_entity.FEMEntity.set_vertex_constraints) holds vertices at target positions, or makes them follow a rigid link. Under the explicit solver, a hard constraint sets the position of a vertex to its target and its velocity to zero after each substep. A soft constraint pulls the vertex with a critically damped spring of stiffness $k$, integrated by backward Euler so that it stays stable for any $k$. The implicit solver holds the vertices of both kinds at their targets throughout its solve. [`max_vertex_constraints`](api:genesis.options.solvers.FEMOptions.max_vertex_constraints) caps the constrained vertices per environment, beyond those the entity spec fixes.
+
+## Cloth and the IPC coupler
+
+`FEM.Cloth` simulates a thin shell, and works with the [IPC coupler](../../../guides/physics/coupling/ipc-coupler.mdx) alone. The entity keeps the triangles of the welded surface mesh as its elements, without tetrahedralization. The IPC coupler simulates it as a strain-limiting Baraff-Witkin shell set by [`thickness`](api:genesis.engine.materials.FEM.cloth.Cloth.thickness), in meters, with a bending term when [`bending_stiffness`](api:genesis.engine.materials.FEM.cloth.Cloth.bending_stiffness) is set.
+
+Under the IPC coupler, the FEM solver skips its own forces and solve, and the coupler simulates every FEM entity itself: a volumetric one with its own stable Neo-Hookean model from `E` and `nu`, whatever `model` is. The integration, the damping and the solve options on this page then have no effect. Use the IPC coupler when FEM entities must stay free of interpenetration with each other, with cloth, or with rigid bodies.
+
+## Further reading
+
+The free book [Physics-Based Simulation](https://phys-sim-book.github.io/) derives the methods on this page:
+
+- [Strain energy](https://phys-sim-book.github.io/hyperelasticity/strain-energy/strain_energy.html): energy densities, rotation invariance, and the polar decomposition.
+- [Linear finite elements](https://phys-sim-book.github.io/finite-element-method/linear-finite-elements/linear_FEM.html): the deformation gradient of a linear element, the mass matrix, and the elastic forces.
+- [3D elastodynamics](https://phys-sim-book.github.io/finite-element-method/3d-elastodynamics/3d_elastodynamics.html): the same discretization on tetrahedra.
+- [Implicit time integration](https://phys-sim-book.github.io/simulation-with-optimization/discrete-space-and-time/implicit_time_integration.html): backward Euler, which the implicit solver solves as a minimization.
+
+## References
+
+- Smith, B., Goldade, T., Kim, T. "Stable Neo-Hookean Flesh Simulation." ACM TOG 2018.
+
+## See also
+
+- [Soft solvers](./index.mdx): the deformation gradient and the Lamé coefficients that every soft solver shares.
+- [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx): building and running an FEM entity in a scene.
+- [SAP coupler](../../../guides/physics/coupling/sap-coupler.mdx): rigid-FEM contact with the implicit solver.

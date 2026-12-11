@@ -1,0 +1,93 @@
+---
+source_hash: ff3f16007e51
+---
+
+# センサー
+
+センサーは、実機に搭載されたデバイスと同じようにシーンから物理量を読み取ります。物理には影響しません。センサーをリンクに取り付け、シミュレーションのステップを進め、テンソルを読み返します。測りたいものに応じてセンサーを選びます。
+
+<SensorPicker />
+
+## 最小例 {/* #minimal-example */}
+
+[`scene.add_sensor()`](api:gs.Scene.add_sensor) に `gs.sensors` のオプションオブジェクトを渡してセンサーを作成します。この呼び出しはセンサーを返すので、それを保持しておき、各ステップの後に読み取ります。ほとんどのセンサーは剛体エンティティ（entity）の 1 つのリンクに取り付け、そのリンクはエンティティの `idx` とリンクの `idx_local` で指定します。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/go2/urdf/go2.urdf", links_to_keep=("FL_foot",)))
+
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+        draw_debug=True,
+    )
+)
+
+scene.build(n_envs=16)
+for _ in range(1000):
+    scene.step()
+    measured = contact.read()  # shape (16, 4, 1)
+    ground_truth = contact.read_ground_truth()  # same shape, without imperfections
+```
+
+返されるテンソルは先頭にバッチ軸を持ち、`([n_envs,] ...)` と表記します。この軸はシーンを並列環境でビルドした場合にだけ存在します。この例の形状 `(16, 4, 1)` は、16 個の環境、4 ステップ分の履歴、1 個の接触フラグを表します。
+
+## 測定値と真値（ground truth）の読み取り {/* #measured-and-ground-truth-reads */}
+
+すべてのセンサーには、同じ形状を返す 2 種類の読み取りがあります。`read()` はセンサーの誤差要因を適用した**測定値**を返します。誤差要因とは、読み取り値の `noise`、`bias`、`random_walk`、`resolution`、および秒単位の読み取りの `delay` と `jitter` です。`read_ground_truth()` は報酬、ログ、検証のために、同じ量をこれらなしで返します。センサーはこれらのオプションを設定するまで理想的に動作します。[IMU](./imu.mdx) と[触覚センサー](./tactile.mdx)には、それぞれ固有の誤差要因もあります。
+
+<SensorReadout />
+
+この図は、コードが誤差要因を適用する順序に従っています。Genesis World は `scene.step()` ごとに読み取り値を 1 回計算し、ノイズを加えて分解能に丸め、その結果をそのステップのスナップショットとして保存します。`read()` は `delay` 秒前のスナップショットを返すので、遅延した読み取りには、取得した時点でサンプリングしたノイズが含まれます。ステップ間では何も再計算しないため、同じステップ内の 2 回の読み取りは、呼び出し元が誰であっても同じ値を返します。`delay` はタイムステップの倍数に設定します。Genesis World は `delay` を整数ステップに丸め、丸めたときに警告を出すからです。
+
+## 履歴 {/* #history */}
+
+オプションに `history_length=N` を設定すると、直近 `N` 個のスナップショットを一度に読み取れます。スナップショットはバッチ軸の後ろの新しい軸に積まれ、インデックス 0 が現在のステップです。上の例の形状 `(16, 4, 1)` はこれによるものです。カメラセンサーは要求時にレンダリングするため、`history_length`、`delay`、`jitter` を受け付けません。
+
+## すべてのセンサーを一度に読み取る {/* #reading-every-sensor-at-once */}
+
+学習やログには、[`scene.read_sensors()`](api:gs.Scene.read_sensors) で同じ種類のすべてのセンサーを 1 回の呼び出しで読み取ります。1 つのエンティティに取り付けたセンサーだけなら `entity.read_sensors()` を使います。どちらも、センサー種別のタグ `gs.sensors.types.<Name>` を 1 つのバッチ化されたテンソルに対応付ける `dict` を返します。タグはオプションクラスの名前に従うので、`Lidar` のキーは `gs.sensors.types.Raycaster` です。
+
+```python
+data = scene.read_sensors()
+
+# 4 IMUs, no history: shape ([n_envs,] 36), since an IMU packs lin_acc, ang_vel and mag into 9 values.
+imu_batch = data[gs.sensors.types.IMU]
+
+# Contact sensors with history_length=4: shape ([n_envs,] 4, n_contact_sensors).
+contact_batch = data[gs.sensors.types.Contact]
+```
+
+最後の軸は、その種類のすべてのセンサーをそれぞれ平坦化して連結したものです。`NamedTuple` を返すセンサーは、フィールドをフィールド順に詰めます。履歴軸は、その種類のいずれかのセンサーが `history_length > 0` を持つときに存在します。テンソルは新しいコピーなので、変更しても構いません。`read_sensors()` はカメラをレンダリングしないため、カメラセンサーは 1 つずつ読み取ります。
+
+## 各センサーが返すもの {/* #what-each-sensor-returns */}
+
+すべてのオプションは[センサーリファレンス](../../api/engine/sensors/index.mdx)に記載しています。
+
+| オプションクラス（`gs.sensors.*`） | `read()` が返すもの | 形状 |
+|---|---|---|
+| [`IMU`](api:genesis.options.sensors.options.IMU) | `lin_acc`、`ang_vel`、`mag` | それぞれ `([n_envs,] 3)` |
+| [`Contact`](api:genesis.options.sensors.options.Contact) | 接触フラグ | `([n_envs,] 1)` |
+| [`ContactForce`](api:genesis.options.sensors.options.ContactForce) | 正味の接触力、N | `([n_envs,] 3)` |
+| [`JointTorque`](api:genesis.options.sensors.options.JointTorque) | ジョイントの駆動力、N·m または N | `([n_envs,] n_dofs)` |
+| [`ContactProbe`](api:genesis.options.sensors.tactile.ContactProbe)、[`ContactDepthProbe`](api:genesis.options.sensors.tactile.ContactDepthProbe) | プローブごとの接触フラグ、または深さ（m） | `([n_envs,] n_probes)` |
+| [`KinematicTaxel`](api:genesis.options.sensors.tactile.KinematicTaxel)、[`ProximityTaxel`](api:genesis.options.sensors.tactile.ProximityTaxel) | プローブごとの `force`、`torque` | それぞれ `([n_envs,] n_probes, 3)` |
+| [`ElastomerTaxel`](api:genesis.options.sensors.tactile.ElastomerTaxel) | プローブごとのマーカー変位、m | `([n_envs,] n_probes, 3)` |
+| [`Raycaster`](api:genesis.options.sensors.options.Raycaster)（別名 `Lidar`）、[`DepthCamera`](api:genesis.options.sensors.options.DepthCamera) | `points`、`distances` | `([n_envs,] *pattern, 3)`、`([n_envs,] *pattern)` |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions)、[`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions)、[`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | `rgb` 画像、`uint8` | `([n_envs,] H, W, 3)` |
+| [`SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe) | 追跡対象の最も近い表面までの距離、m | `([n_envs,] n_probes)` |
+| [`TemperatureGrid`](api:genesis.options.sensors.options.TemperatureGrid) | セルごとの温度、°C | `([n_envs,] nx, ny, nz)` |
+
+すべてのセンサーの実行可能な例は [`examples/sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors) にあります。
+
+## 関連項目 {/* #see-also */}
+
+- [データの記録](./recorders.mdx): シミュレーションの実行中に、センサーの読み取り値をファイルやライブプロットに流す方法。
+- [カスタムセンサー](./custom-sensors/index.mdx): すべてのセンサーが通るステップごとのパイプラインと、独自のセンサー種別を追加する方法。

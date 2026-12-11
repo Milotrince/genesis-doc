@@ -1,0 +1,160 @@
+---
+sidebar_position: 3
+source_hash: a1c50d4dfbad
+---
+
+# PBD
+
+位置ベース動力学（position-based dynamics、PBD）は、布、軟らかい固体、粒子の液体を粒子としてシミュレートします。拘束を満たすように粒子を直接動かしてから、移動量に見合う速度を各粒子に与えます。
+
+PBD は応力を計算しません。[物質点法（material point method、MPM）と有限要素法（finite element method、FEM）](./index.mdx#deformation-and-stress)はひずみエネルギーから力を導きますが、PBD はマテリアルの各性質を粒子位置に対する拘束 $C(\mathbf x) = 0$ として表し、拘束が成り立つまで位置を補正します。剛性はその逆数である**コンプライアンス**として入り、コンプライアンス `0.0` はまったく譲らない拘束を意味します。このため PBD は高速で、大きなサブステップでも安定ですが、物理的な精度と引き換えです。マテリアルがどれだけ硬く振る舞うかは、コンプライアンスだけでなく、反復回数とサブステップにも依存します。
+
+## 1 回のサブステップ {/* #one-substep */}
+
+サブステップは粒子の位置 $\mathbf x_0$ と速度から始まり、それらを $\Delta t$ だけ進めます。$\Delta t$ は、[`PBDOptions`](api:gs.options.PBDOptions) が独自の [`dt`](api:genesis.options.solvers.PBDOptions.dt) を設定しない限り、[`SimOptions`](api:gs.options.SimOptions) の `dt / substeps` です。
+
+1. **予測。** 自由な粒子はそれぞれ重力、シーンの力場、そして布の場合は 2 次の空気抵抗 $-c_\text{air}\lVert\mathbf v\rVert\mathbf v / m$ を受けます。$c_\text{air}$ は `air_resistance` で設定します。その後、すべての粒子が $\Delta t\,\mathbf v$ だけ移動します。
+2. **トポロジーの拘束を射影する。** 伸び、曲げ、体積の拘束が、粒子を静止長、平らな角度、静止体積へ近づけます。これらは決まった粒子の組を結ぶため、近傍探索を必要としません。
+3. **近傍の拘束を射影する。** ソルバーは粒子を空間ハッシュグリッドに振り分け、液体の密度と粘性、および粒子間の衝突を射影します。
+4. **速度を更新する。** 各粒子は $\mathbf v = (\mathbf x - \mathbf x_0)/\Delta t$ をとるため、位置の補正は次のサブステップで速度の変化になります。このステップが、他のソルバーにおける力の積分に代わります。
+
+続いてカプラーが他のソルバーとの接触を解決します。`PBDOptions` の [`lower_bound`](api:genesis.options.solvers.PBDOptions.lower_bound) と [`upper_bound`](api:genesis.options.solvers.PBDOptions.upper_bound) の間の箱は、すべての粒子をその内側に収め、壁に押し付けられた粒子の速度を止めます。
+
+[`fix_particles`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.fix_particles) で固定した粒子は逆質量がゼロになります。射影はその粒子を決して動かさず、各拘束の他の粒子が補正の全量を受けます。[`fix_particles_to_link`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.fix_particles_to_link) は粒子を剛体のリンクに固定してともに運ばせ、[`release_particles`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.release_particles) は再び自由にします。
+
+## 拘束の射影 {/* #constraint-projection */}
+
+トポロジーの拘束はすべて同じ射影をとります。粒子 $j$ に対する拘束 $C$ について、その各粒子 $i$ は次のだけ移動します。
+
+$$
+\Delta\mathbf x_i = -\,s\,\frac{C}{\sum_j w_j \lVert\nabla_j C\rVert^2 + \alpha}\,w_i\,\nabla_i C,
+\qquad
+\alpha = \frac{\text{compliance}}{\Delta t^2},
+$$
+
+ここで $w_i = 1/m_i$ は逆質量で、固定された粒子ではゼロです。$s$ は拘束の**緩和係数**です。時間でスケールしたコンプライアンス $\alpha$ は拡張位置ベース動力学（extended position-based dynamics、XPBD）のものです。$\alpha = 0$ かつ緩和係数 1 のとき、補正は 1 つの拘束の線形化した違反を打ち消し、$\alpha$ が大きいほど打ち消す割合は小さくなります。
+
+Genesis World は同じ種類の拘束をまとめてヤコビ反復として解きます。すべての拘束の補正を足し合わせ、その和を反復ごとに 1 回適用します。複数の拘束が共有する粒子は、互いに他の拘束がないものとして計算された補正を複数受けるため、その和は行き過ぎます。1 未満の緩和係数がそれを縮小し、反復を安定に保ちます。各反復は現在の違反だけから補正を計算し、前の反復から乗数を引き継がないため、反復を増やすとコンプライアンスの有無にかかわらず、すべての拘束が硬くなります。
+
+下の図は、2D に縮約した布でこの射影を実行します。粒子をドラッグすると布を引っ張れます。正面ビューで `stretch_compliance` を最小値の `0` にしても、最も長い辺は 4 回の反復と 10 サブステップで約 1.3%、1 回の反復で約 6% 伸びます。ヤコビ反復が収束していないためです。反復やサブステップを増やすとこの伸びはゼロに近づき、コンプライアンスを約 `1e-4` より大きくすると辺はさらに伸びます。側面ビューでは、一端を固定したシートを端から見たもので、`bending_compliance` とサブステップが垂れ下がる量を決めます。
+
+<PbdCloth />
+
+## 拘束の種類 {/* #constraint-types */}
+
+### 伸び {/* #stretch */}
+
+伸びの拘束は、各辺を静止長 $L$ に保ちます。
+
+$$
+C = \lVert\mathbf x_1 - \mathbf x_2\rVert - L,
+$$
+
+そして両方の粒子を辺に沿って動かします。布は三角形メッシュの各辺に、弾性固体は四面体の各辺に 1 つずつ置きます。`stretch_compliance`（m/N）と `stretch_relaxation` でマテリアルごとに設定し、[`max_stretch_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_stretch_solver_iterations) でサブステップあたりの射影回数を設定します。
+
+### 曲げ {/* #bending */}
+
+曲げの拘束は、辺を共有する 2 つの三角形、すなわち**内部辺**の 4 つの粒子に作用します。共有辺の両端と、それに向かい合う 2 つの頂点です。2 つの面の間の二面角 $\theta$ を、平らなシートの角度である $\pi$ に保ちます。
+
+$$
+C = \theta - \pi, \qquad \theta = \arccos(\mathbf n_1 \cdot \mathbf n_2),
+$$
+
+$\mathbf n_1$ と $\mathbf n_2$ は 2 つの面の法線です。静止角はメッシュの静止形状によらず平らなので、曲面のメッシュから作った布は平らになろうとします。射影は Müller らの曲げ拘束に従い、その分母に $\alpha$ を加えたものです。$\alpha$ は和 $\sum_j w_j \lVert\nabla_j(\mathbf n_1\cdot\mathbf n_2)\rVert^2$ と競合し、この和はシートが平らになるにつれて消えるため、コンプライアンスのあるシートは小さな曲げには弱く、大きな曲げにはより強く抵抗します。`bending_compliance`（rad/N）と `bending_relaxation` で設定し、[`max_bending_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_bending_solver_iterations) で反復回数を設定します。
+
+### 体積 {/* #volume */}
+
+体積の拘束は、弾性固体の各四面体を静止体積 $V_0$ に保ちます。
+
+$$
+C = V(\mathbf x_1, \mathbf x_2, \mathbf x_3, \mathbf x_4) - V_0,
+$$
+
+各頂点を体積の勾配、すなわち向かいの面の法線方向に動かします。辺だけではせん断で平らな形につぶれてしまうところを、この拘束が固体のつぶれや膨張を防ぎます。`volume_compliance`（m³/N）と `volume_relaxation` で設定し、[`max_volume_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_volume_solver_iterations) で反復回数を設定します。
+
+### 密度と粘性 {/* #density-and-viscosity */}
+
+液体にはトポロジーがないため、その拘束は各粒子から [`particle_size`](api:genesis.options.solvers.PBDOptions.particle_size) の 1.25 倍のカーネル半径内にある近傍粒子に作用します。密度の拘束は位置ベース流体（position-based fluids）の手法に従います。poly6 カーネルで各粒子の密度 $\rho_i$ を推定し、静止密度に保ちます。
+
+$$
+C_i = \frac{\rho_i}{\rho_0} - 1,
+$$
+
+射影の分母にはコンプライアンスの代わりに正則化項が入り、人工圧力の項が自由表面で粒子が固まるのを防ぎます。`density_relaxation` がその補正をスケールします。続く粘性のパスは、各粒子のサブステップ中の変位を近傍粒子の変位に近づけます。重みは poly6 カーネルで、`viscosity_relaxation` でスケールされます。[`max_density_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_density_solver_iterations) と [`max_viscosity_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_viscosity_solver_iterations) で反復回数を設定します。
+
+### 粒子間の衝突 {/* #collisions-between-particles */}
+
+`particle_size` より近い 2 つの粒子は、接するまで押し離されます。軽い粒子ほど補正の大きな割合を受けます。ソルバーは静止時に `particle_size` より近い粒子の組を飛ばし、これでエンティティ（entity）のメッシュに沿った近傍の大半が除外されるため、布と軟らかい固体は自分自身とも互いとも衝突します。液体の粒子同士は衝突しません。密度の拘束がすでに間隔を保っているためです。摩擦はサブステップ中の 2 つの粒子の変位に従います。接線方向の滑りが静止摩擦係数と侵入深さの積より短ければ打ち消され、長ければ動摩擦係数と侵入深さの積だけ減らされます。組には 2 つのマテリアルの係数のうち大きい方が使われます。
+
+## マテリアル {/* #materials */}
+
+エンティティのマテリアルが、その粒子に作用する拘束を選びます。
+
+| マテリアル | エンティティ | 粒子 | 拘束 |
+|---|---|---|---|
+| [`PBD.Cloth`](api:genesis.engine.materials.PBD.cloth.Cloth) | `PBD2DEntity` | 表面メッシュの頂点 | 伸び、曲げ、衝突 |
+| [`PBD.Elastic`](api:genesis.engine.materials.PBD.elastic.Elastic) | `PBD3DEntity` | 四面体分割した体積の頂点 | 伸び、体積、衝突 |
+| [`PBD.Liquid`](api:genesis.engine.materials.PBD.liquid.Liquid) | `PBDParticleEntity` | morph の内部にサンプリング | 密度、粘性、液体以外の粒子との衝突 |
+| [`PBD.Particle`](api:genesis.engine.materials.PBD.particle.Particle) | `PBDFreeParticleEntity` | morph の内部にサンプリング | なし |
+
+**布。** Genesis World は morph の表面を辺の長さが `particle_size` になるようにリメッシュし、各頂点に粒子を 1 つ置きます。[`rho`](api:genesis.engine.materials.PBD.cloth.Cloth.rho) は kg/m² 単位の面密度なので、エンティティの質量は `rho` とメッシュ面積の積で、粒子が等分します。[`air_resistance`](api:genesis.engine.materials.PBD.cloth.Cloth.air_resistance) は予測ステップの 2 次の空気抵抗を設定します。
+
+**弾性体。** Genesis World は表面を `particle_size` でリメッシュし、四面体で満たして、各頂点に粒子を 1 つ置きます。[`rho`](api:genesis.engine.materials.PBD.elastic.Elastic.rho) は kg/m³ 単位の体積密度です。弾性エンティティは伸びと体積の拘束を持ち、曲げの拘束を持たないため、[`bending_compliance`](api:genesis.engine.materials.PBD.elastic.Elastic.bending_compliance) と [`bending_relaxation`](api:genesis.engine.materials.PBD.elastic.Elastic.bending_relaxation) はシミュレーションを変えません。すべてのコンプライアンスがデフォルトのゼロのとき、固体は反復とサブステップが許す限り硬くなり、ゼロより大きなコンプライアンスで軟らかくなります。
+
+**液体。** Genesis World は [`sampler`](api:genesis.engine.materials.PBD.liquid.Liquid.sampler) が選ぶ方法で morph の内部に粒子をサンプリングし、圧力の求解なしに、密度の拘束で静止密度 [`rho`](api:genesis.engine.materials.PBD.liquid.Liquid.rho) に保ちます。`density_relaxation` を大きくすると反復あたりの圧縮性が下がり、`viscosity_relaxation` を大きくすると液体が粘くなります。
+
+**粒子。** 粒子は重力と力場を受け、どの拘束からも補正を受けないため、何にも押されません。一方、他の PBD マテリアルの粒子はこれらの粒子に対して衝突します。粒子ベースのアニメーションに使います。
+
+## ソルバーのオプション {/* #solver-options */}
+
+`gs.Scene` に `pbd_options` として渡す [`gs.options.PBDOptions`](api:gs.options.PBDOptions) は、シーン内のすべての PBD エンティティが共有する設定を保持します。
+
+```python
+# ... gs.init() as in examples/tutorials/pbd_cloth.py ...
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=4e-3,
+        substeps=10,
+    ),
+    pbd_options=gs.options.PBDOptions(
+        particle_size=1e-2,  # meters
+        max_stretch_solver_iterations=8,
+    ),
+)
+cloth = scene.add_entity(
+    material=gs.materials.PBD.Cloth(
+        stretch_compliance=1e-7,  # m/N
+        bending_compliance=1e-5,  # rad/N
+    ),
+    morph=gs.morphs.Mesh(file="meshes/cloth.obj"),
+)
+```
+
+- **反復回数:** `max_stretch_solver_iterations` のデフォルトは 4 で、曲げ、体積、密度、粘性の反復回数のデフォルトは 1 です。カーネルはコンパイル時に反復を展開するため、回数を変えると再コンパイルされます。
+- **`particle_size`:** 粒子の直径（m）です。リメッシュした布と弾性体のメッシュの辺の長さ、したがって粒子数を決めるほか、粒子間の接触距離と液体のカーネル半径も決めます。半分にすると、布の粒子数は約 4 倍、固体や液体の粒子数は約 8 倍になります。
+- **ハッシュグリッド:** [`hash_grid_cell_size`](api:genesis.options.solvers.PBDOptions.hash_grid_cell_size) は `particle_size` の 1.25 倍（デフォルト値）以上である必要があります。これにより、近傍探索がカーネル半径内のすべての粒子を見つけます。[`hash_grid_res`](api:genesis.options.solvers.PBDOptions.hash_grid_res) のデフォルトは領域をセルサイズで割った値で、各軸 150 セルが上限です。
+- **領域:** `lower_bound` と `upper_bound` は、粒子を収める箱の範囲を決めます。
+
+布や固体を硬くするには、まずサブステップを増やします。サブステップを増やすとすべての拘束が硬くなるためです。図が示すとおり、反復が収束せずに残す伸びはサブステップの 2 乗に比例して縮みます。ある種類の拘束だけが軟らかすぎる場合は、その種類の反復回数を増やします。コンプライアンスを下げるのは、反復が収束してからにします。収束していない伸びよりはるかに小さなコンプライアンスは何も変えないためです。サブステップのコストは、各種類の反復回数に比例して増えます。
+
+## 参考文献 {/* #references */}
+
+- Müller, M., Heidelberger, B., Hennix, M., Ratcliff, J. "Position Based Dynamics." Journal of Visual Communication and Image Representation, 2007.
+- Macklin, M., Müller, M., Chentanez, N. "XPBD: Position-Based Simulation of Compliant Constrained Dynamics." Motion in Games (MIG), 2016.
+- Macklin, M., Müller, M. "Position Based Fluids." ACM Transactions on Graphics (SIGGRAPH), 2013.
+- Macklin, M., Müller, M., Chentanez, N., Kim, T.-Y. "Unified Particle Physics for Real-Time Applications." ACM Transactions on Graphics (SIGGRAPH), 2014.
+
+## 参考資料 {/* #further-reading */}
+
+無料の書籍 [Physics-Based Simulation](https://phys-sim-book.github.io/) は、位置ベースの手法を 4 つの章で扱っています。
+
+- [Position Based Dynamics](https://phys-sim-book.github.io/position-based-simulations/position-based-dynamics-pbd/position_based_dynamics.html): 射影のループと、[剛性と減衰](https://phys-sim-book.github.io/position-based-simulations/position-based-dynamics-pbd/stiffness_damping.html)の節。
+- [Case study: cloth simulation](https://phys-sim-book.github.io/position-based-simulations/case-study-cloth-simulation/cloth_pbd.html): [曲げの拘束](https://phys-sim-book.github.io/position-based-simulations/case-study-cloth-simulation/bending_constraints.html)を含む章。
+- [Case study: mesh simulation](https://phys-sim-book.github.io/position-based-simulations/case-study-mesh-simulation/mesh_pbd.html): 固体の体積と辺の拘束。
+- [Case study: position based fluids](https://phys-sim-book.github.io/position-based-simulations/case-study-position-based-fluids/fluids_pbd.html): 密度の拘束。
+
+## 関連項目 {/* #see-also */}
+
+- [変形体と流体](../../../guides/physics/deformables-and-fluids.mdx#pbd-cloth-and-topology-preserving-deformables): PBD の布のシーンを作成し、その角を固定する方法。
+- [カップリング](../../../guides/physics/coupling/index.mdx): PBD エンティティが剛体および MPM のエンティティとどう接するか。
+- [PBDSolver](../../../api/engine/solvers/pbd-solver.mdx): `PBDOptions` とソルバーの API。

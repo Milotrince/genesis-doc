@@ -1,0 +1,143 @@
+---
+sidebar_position: 3
+source_hash: 43e43c1e43cb
+---
+
+# マルチ GPU でのシミュレーションと学習
+
+Genesis World は 2 つの軸でスケールします。1 つの GPU 上では、1 つのシーンが同じ世界の多数のコピーを、バッチ化された[並列環境](../get-started/parallel-simulation.mdx)として同時に実行します。複数の GPU にまたがる場合は、デバイスごとに 1 つのプロセスが独自のシーンを実行し、環境変数でそのデバイスに固定されます。
+
+<Diagram id="multi-gpu-processes" />
+
+2 つ目の GPU を追加する前に、1 つ目の GPU を使い切ります。1 つの GPU で数千の環境を実行でき、バッチを大きくするほうが、プロセスを分けるより単純で高速です。1 つの GPU に収まるより多くの環境が必要なとき、またはデータ並列の学習がデバイスごとに 1 つのワーカーを実行するときに、スケールアウトします。2 つの例がそのパターンを示しています。
+
+- [`examples/rigid/multi_gpu.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/multi_gpu.py) は、`multiprocessing` を使って GPU ごとに独立したシミュレーションを 1 つずつ実行します。
+- [`examples/rigid/ddp_multi_gpu.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/ddp_multi_gpu.py) は、PyTorch DDP と `torchrun` を使って 1 つのモデルを複数の GPU で学習します。
+
+## プロセスを 1 つの GPU に固定する {/* #pinning-a-process-to-one-gpu */}
+
+Genesis World はシーンをちょうど 1 つのデバイス上で実行します。各プロセスは独自のランタイムを初期化し、独自のシーンをビルドし、3 つの環境変数が選択するデバイスに結び付けられます。
+
+| 変数 | 選択するもの |
+|---|---|
+| `CUDA_VISIBLE_DEVICES` | CUDA と PyTorch から見える GPU。インデックスを 1 つ指定すると、プロセスからはその GPU が `cuda:0` に見えます |
+| `QD_VISIBLE_DEVICE` | Genesis World のカーネルを実行するコンパイラーである Quadrants の GPU |
+| `EGL_DEVICE_ID` | オフスクリーン EGL レンダリングの GPU。画像をレンダリングするプロセスでのみ意味を持ちます |
+
+:::warning
+
+変数は `gs.init()` の前に設定してください。Genesis World は初期化時に一度だけ読み取るため、後から変更しても実行中のプロセスには影響しません。
+
+:::
+
+シミュレーションと PyTorch のテンソルが同じデバイスを共有するよう、`CUDA_VISIBLE_DEVICES` と `QD_VISIBLE_DEVICE` には同じインデックスを設定します。
+
+## GPU ごとに 1 つのシミュレーション {/* #one-simulation-per-gpu */}
+
+`multi_gpu.py` は GPU ごとに 1 つのプロセスを起動します。各ワーカーは担当する GPU の変数を設定し、その後は通常の単一 GPU のプログラムを実行します。
+
+```python title="examples/rigid/multi_gpu.py"
+def run(gpu_id, func):
+    # Set environment args
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+    os.environ["QD_VISIBLE_DEVICE"] = str(gpu_id)
+    os.environ["EGL_DEVICE_ID"] = str(gpu_id)
+    # main script
+    func()
+
+
+if __name__ == "__main__":
+    # One simulation per GPU, a single one when there is no GPU
+    num_gpus = max(torch.cuda.device_count(), 1)
+
+    processes = []
+    for i in range(num_gpus):
+        p = multiprocessing.Process(target=run, args=(i, main))
+        processes.append(p)
+        p.start()
+```
+
+`main()` は `gs.init(backend=gs.gpu)` を呼び出し、シーンをビルドしてステップを進めますが、GPU のインデックスはどこにも現れません。固定はすべて環境変数が行います。ロールアウト、パラメータースイープ、データ生成など、勾配をやり取りしない独立した処理には、このパターンを使います。
+
+## DDP によるデータ並列学習 {/* #data-parallel-training-with-ddp */}
+
+`ddp_multi_gpu.py` は PyTorch の [DistributedDataParallel](https://docs.pytorch.org/docs/stable/notes/ddp.html)（DDP）で方策を学習します。各ランクは独自の環境バッチを持つ完全なシーンを所有し、DDP は各ランクにモデルのコピーを置いて、逆伝播のたびにランク間で勾配を平均します。実効バッチは各ランクの `n_envs` にランク数を掛けたものなので、GPU を追加するとシーンを一切変えずに勾配のノイズが下がります。
+
+`torchrun` で起動します。`torchrun` は GPU ごとに 1 つのプロセスを起動し、DDP が読み取る変数を設定します。
+
+```bash
+torchrun --standalone --nnodes=1 --nproc_per_node=2 examples/rigid/ddp_multi_gpu.py
+```
+
+`torchrun` を使わない場合、スクリプトは単一ランクとして学習します。各ワーカーは自分のランクを読み取り、対応する GPU に自身を固定し、異なるランクの環境が互いに異なるよう、ランクを Genesis World のシードにします。
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+local_rank = int(os.environ.get("LOCAL_RANK", 0))
+os.environ["CUDA_VISIBLE_DEVICES"] = str(local_rank)
+os.environ["QD_VISIBLE_DEVICE"] = str(local_rank)
+# FIXME: Forcing rendering device is not working reliably on all machines
+# os.environ["EGL_DEVICE_ID"] = str(local_rank)
+
+# Each rank simulates its own batch of environments on its GPU, on CPU when there is none.
+gs.init(backend=gs.gpu, seed=local_rank)
+```
+
+この例では `EGL_DEVICE_ID` を設定していません。レンダリング用 GPU の固定は、すべてのマシンで確実に機能するわけではないためです。ヘッドレスのシミュレーションと学習にはレンダリングは不要です。各ランクが画像をレンダリングし、使用するハードウェアで機能することを確認した場合にのみ設定します。
+
+`scene.build()` の後、ワーカーはプロセスグループに参加します。`CUDA_VISIBLE_DEVICES` によって見える GPU は 1 つだけで、それが `cuda:0` です。CUDA がない場合、ワーカーは CPU 上の `gloo` バックエンドにフォールバックします。DDP は NCCL では CUDA テンソルのみを、Gloo では CPU テンソルのみを同期するためです。
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+scene.build(n_envs=args.num_envs)
+
+# model, trained on the CUDA GPU of the rank, otherwise on CPU since gradients are only synchronized across CUDA
+# (NCCL) or CPU (Gloo) tensors, whatever device the scene runs on
+if torch.cuda.is_available():
+    gpu_id = 0
+    torch.cuda.set_device(gpu_id)
+    backend, device = "nccl", torch.device("cuda", gpu_id)
+else:
+    backend, device = "gloo", torch.device("cpu")
+if "WORLD_SIZE" in os.environ:
+    dist.init_process_group(backend=backend, init_method="env://")
+else:
+    # Launched without torchrun, the script trains as a single rank whose group needs no network rendezvous
+    dist.init_process_group(backend=backend, store=dist.HashStore(), rank=0, world_size=1)
+
+# ...
+model = TinyMLP(obs_dim, act_dim).to(device)
+model = DDP(model, device_ids=[device.index] if device.type == "cuda" else None)
+```
+
+学習ループはシーンのステップを進め、Franka の一般化座標（形状 `(n_envs, n_qs)`）を観測として読み取り、ランク間の勾配の平均は DDP に任せます。GPU バックエンドでは状態がすでにデバイス上にあるため、データはホストを経由しません。
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+for step in range(args.steps):
+    scene.step()
+    qpos = franka.get_qpos().to(device)
+
+    obs = qpos + torch.randn_like(qpos)
+
+    logits = model(obs)
+    target = qpos.sum(dim=1, keepdim=True)
+    loss = torch.nn.functional.mse_loss(logits, target)
+
+    optim.zero_grad(set_to_none=True)
+    loss.backward()  # DDP handles all-reduce, gradients are averaged
+    optim.step()
+    # ...
+```
+
+最後に、順番どおりに終了処理を行います。バリアは、プロセスグループを閉じる前にすべてのランクを同じ地点に到達させます。これにより、1 つのランクが先に終わったときのハングを防げます。
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+dist.barrier()  # sync all ranks before shutting down the process group
+dist.destroy_process_group()
+gs.destroy()
+```
+
+`gs.device` は、`gs.init()` の後に Genesis World の PyTorch デバイスを返します。自前のテンソルを同じ GPU に置くのに使えます。
+
+## 関連項目 {/* #see-also */}
+
+- [並列シミュレーション](../get-started/parallel-simulation.mdx): 1 つの GPU での環境のバッチ化と、`([n_envs,] ...)` の形状の規約。
+- [効率的な RL 環境の書き方](./efficient-environments.mdx): 各ランクを働かせ続ける方法。

@@ -1,0 +1,103 @@
+---
+sidebar_position: 8
+source_hash: 7814f4badb6f
+---
+
+# Entités hybrides
+
+<Video src="/media/videos/hybrid_robot.mp4" label="Un bras à deux segments doté d'une peau MPM molle pousse une balle rigide sur le sol" />
+
+Une entité (entity) hybride est un squelette rigide dans une peau molle, simulé comme un seul corps. Le squelette porte les articulations que vous commandez, et la peau se déforme autour de lui et repousse au contact. Utilisez-la pour des manipulateurs compliants, des pinces souples et des créatures qui se déplacent sur une ossature articulée et touchent le monde par une surface déformable. [`examples/tutorials/advanced_hybrid_robot.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_hybrid_robot.py) construit le bras de la vidéo.
+
+## Comment la peau suit le squelette {/* #how-the-skin-follows-the-skeleton */}
+
+Une entité hybride associe deux entités de la même scène : une [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity) pour le squelette, issue du morph, et une [`MPMEntity`](api:genesis.engine.entities.mpm_entity.MPMEntity) pour la peau. Chaque particule de la peau appartient à un segment, et après chaque sous-pas MPM, le couplage la tire vers la position où ce segment la maintient désormais :
+
+<Diagram id="hybrid-coupling" />
+
+Vous pilotez donc l'entité par ses degrés de liberté (degrees of freedom, dofs) rigides, et la peau suit. `damping` réduit la vitesse qui comble l'écart, ce qui assouplit le couplage dans les deux sens, et `soft_dv_coef` fixe la part de cette vitesse que prennent les particules de la peau. La peau doit être un matériau MPM. Utilisez [`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle), car l'entité lie chaque particule à son segment par les groupes musculaires du matériau.
+
+## Configuration de la scène {/* #scene-setup */}
+
+Une scène hybride a besoin d'un domaine MPM autour de la peau et d'une réponse de contact rigide assez souple pour le petit pas de temps. Voici la scène de l'exemple :
+
+```python title="examples/tutorials/advanced_hybrid_robot.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=3e-3,
+        substeps=10,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        gravity=(0, 0, -9.8),
+        # ...
+        # Prevent the rigid contact solver from being too stiff otherwise this would cause large impulse, especially
+        # because the simulation timestep must be very small to ensure numerical stability of rigid body dynamics.
+        constraint_timeconst=0.02,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        gravity=(0, 0, 0),  # mimic gravity compensation
+        enable_CPIC=True,
+        lower_bound=(0.0, 0.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    # ...
+)
+```
+
+`enable_CPIC=True` empêche les particules de traverser les segments fins du squelette. Une particule de la peau qui atteint le bord du domaine MPM s'y arrête, si bien que la peau semble accrochée à un mur invisible pendant que le squelette poursuit son mouvement. Dimensionnez `lower_bound` et `upper_bound` pour contenir toute l'amplitude de mouvement de l'entité.
+
+## Ajouter l'entité {/* #adding-the-entity */}
+
+Passez un [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) pour le squelette et un [`gs.materials.Hybrid`](api:genesis.engine.materials.hybrid.Hybrid) qui contient un matériau rigide et un matériau mou :
+
+```python
+robot = scene.add_entity(
+    morph=gs.morphs.URDF(
+        file="urdf/simple/two_link_arm.urdf",
+        pos=(0.5, 0.5, 0.3),
+        scale=0.2,
+        fixed=True,
+    ),
+    material=gs.materials.Hybrid(
+        material_rigid=gs.materials.Rigid(
+            gravity_compensation=1.0,  # cancels gravity on the skeleton
+        ),
+        material_soft=gs.materials.MPM.Muscle(
+            E=1e4,  # Young's modulus in Pa
+            nu=0.45,  # Poisson ratio
+            rho=1000.0,  # kg/m^3
+            model="neohooken",
+        ),
+        thickness=0.05,  # meters of skin grown outward from each link
+        damping=1000.0,
+    ),
+)
+```
+
+Genesis World fait croître la peau : pour chaque segment doté d'une geom de collision, il décale la surface de cette geom vers l'extérieur de `thickness` et remplit le résultat de particules MPM liées au segment. Avec la gravité désactivée sur le solveur MPM et `gravity_compensation=1.0` sur le squelette, le bras garde sa pose au lieu de s'affaisser.
+
+Un [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) fonctionne aussi, dans l'autre sens : Genesis World remplit le maillage de particules, en extrait un squelette et construit les segments rigides à partir de ce squelette. Les callbacks `func_instantiate_soft_from_rigid`, `func_instantiate_rigid_from_soft` et `func_instantiate_rigid_soft_association` du matériau remplacent chacune de ces étapes. Avec `use_default_coupling=True`, le coupleur (coupler) de la scène couple les deux parties comme il couple n'importe quelles entités rigides et MPM, à la place du couplage par particule décrit plus haut.
+
+## Commande {/* #control */}
+
+Une entité hybride accepte les méthodes de commande d'une entité rigide et les transmet à son squelette, avec une valeur par degré de liberté du squelette :
+
+```python
+for i in range(1000):
+    dofs_ctrl = [1.0 * np.sin(2 * np.pi * i * 0.001)] * robot.n_dofs
+    robot.control_dofs_velocity(dofs_ctrl)
+    scene.step()
+```
+
+`control_dofs_position`, `control_dofs_force` et les getters `get_dofs_position`, `get_dofs_velocity` et `get_dofs_force` agissent aussi sur le squelette. La peau n'a aucune commande propre, et elle bouge parce que ses segments bougent. Pour lire ou dessiner les deux parties séparément, utilisez [`part_rigid`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_rigid) et [`part_soft`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_soft).
+
+:::tip
+
+La dynamique hybride est raide. Si la simulation est instable, réduisez `dt`, augmentez `damping` ou assouplissez le contact rigide avec un `constraint_timeconst` plus grand avant de changer la raideur `E` de la peau.
+
+:::
+
+## Voir aussi {/* #see-also */}
+
+- [Actionnement musculaire](./muscle-actuation.mdx) : actionner des corps MPM et FEM autonomes.
+- [Déformables et fluides](./deformables-and-fluids.mdx) : choisir entre les solveurs MPM, FEM, PBD et SPH.

@@ -1,0 +1,175 @@
+[
+  {
+    "page": "/guides/sensing/imu/",
+    "title": {
+      "en": "IMU",
+      "zh-Hans": "IMU",
+      "ja": "IMU",
+      "ko": "IMU",
+      "fr": "IMU"
+    },
+    "classes": [
+      "IMU"
+    ],
+    "measures": {
+      "en": "linear acceleration, angular velocity, magnetic field",
+      "zh-Hans": "线加速度、角速度、磁场",
+      "ja": "線加速度、角速度、磁場",
+      "ko": "선가속도, 각속도, 자기장",
+      "fr": "accélération linéaire, vitesse angulaire, champ magnétique"
+    },
+    "quantities": [
+      "motion"
+    ]
+  },
+  {
+    "page": "/guides/sensing/contact/",
+    "title": {
+      "en": "Contact and force",
+      "zh-Hans": "接触与力",
+      "ja": "接触と力",
+      "ko": "접촉과 힘",
+      "fr": "Contact et force"
+    },
+    "classes": [
+      "Contact",
+      "ContactForce",
+      "JointTorque"
+    ],
+    "measures": {
+      "en": "contact state, net contact force, joint effort",
+      "zh-Hans": "接触状态、接触合力、关节力矩",
+      "ja": "接触状態、正味の接触力、ジョイントトルク",
+      "ko": "접촉 상태, 순 접촉력, 조인트 토크",
+      "fr": "état de contact, force de contact nette, effort articulaire"
+    },
+    "quantities": [
+      "contact"
+    ]
+  },
+  {
+    "page": "/guides/sensing/tactile/",
+    "title": {
+      "en": "Tactile",
+      "zh-Hans": "触觉",
+      "ja": "触覚",
+      "ko": "촉각",
+      "fr": "Tactile"
+    },
+    "classes": [
+      "ContactProbe",
+      "ContactDepthProbe",
+      "KinematicTaxel",
+      "ElastomerTaxel",
+      "ProximityTaxel"
+    ],
+    "measures": {
+      "en": "per-probe contact and depth, per-taxel force, torque and displacement",
+      "zh-Hans": "每个探针的接触与深度，每个触觉点的力、力矩与位移",
+      "ja": "プローブごとの接触と深さ、触覚点ごとの力、トルク、変位",
+      "ko": "프로브별 접촉과 깊이, taxel별 힘, 토크, 변위",
+      "fr": "contact et profondeur par sonde, force, couple et déplacement par taxel"
+    },
+    "quantities": [
+      "contact",
+      "geometry"
+    ]
+  },
+  {
+    "page": "/guides/sensing/raycaster/",
+    "title": {
+      "en": "Raycaster",
+      "zh-Hans": "射线投射",
+      "ja": "レイキャスター",
+      "ko": "레이캐스터",
+      "fr": "Raycaster"
+    },
+    "classes": [
+      "Lidar",
+      "Raycaster",
+      "DepthCamera"
+    ],
+    "measures": {
+      "en": "ray hit points and distances",
+      "zh-Hans": "射线命中点与距离",
+      "ja": "レイの衝突点と距離",
+      "ko": "광선 충돌점과 거리",
+      "fr": "points d'impact et distances des rayons"
+    },
+    "quantities": [
+      "geometry",
+      "image"
+    ]
+  },
+  {
+    "page": "/guides/sensing/camera-sensors/",
+    "title": {
+      "en": "Camera",
+      "zh-Hans": "相机",
+      "ja": "カメラ",
+      "ko": "카메라",
+      "fr": "Caméra"
+    },
+    "classes": [
+      "RasterizerCameraOptions",
+      "RaytracerCameraOptions",
+      "BatchRendererCameraOptions"
+    ],
+    "measures": {
+      "en": "rendered RGB images",
+      "zh-Hans": "渲染的 RGB 图像",
+      "ja": "レンダリングされた RGB 画像",
+      "ko": "렌더링된 RGB 이미지",
+      "fr": "images RGB rendues"
+    },
+    "quantities": [
+      "image"
+    ]
+  },
+  {
+    "page": "/guides/sensing/surface-distance/",
+    "title": {
+      "en": "Surface distance",
+      "zh-Hans": "表面距离",
+      "ja": "表面距離",
+      "ko": "표면 거리",
+      "fr": "Distance de surface"
+    },
+    "classes": [
+      "SurfaceDistanceProbe"
+    ],
+    "measures": {
+      "en": "distance from probes to the nearest tracked surface",
+      "zh-Hans": "探针到最近被跟踪表面的距离",
+      "ja": "プローブから最も近い追跡対象表面までの距離",
+      "ko": "프로브에서 가장 가까운 추적 표면까지의 거리",
+      "fr": "distance des sondes à la surface suivie la plus proche"
+    },
+    "quantities": [
+      "geometry"
+    ]
+  },
+  {
+    "page": "/guides/sensing/temperature-grid/",
+    "title": {
+      "en": "Temperature grid",
+      "zh-Hans": "温度网格",
+      "ja": "温度グリッド",
+      "ko": "온도 그리드",
+      "fr": "Grille de température"
+    },
+    "classes": [
+      "TemperatureGrid"
+    ],
+    "measures": {
+      "en": "temperature of each cell of a voxel grid",
+      "zh-Hans": "体素网格中每个单元的温度",
+      "ja": "ボクセルグリッドの各セルの温度",
+      "ko": "복셀 그리드 각 셀의 온도",
+      "fr": "température de chaque cellule d'une grille de voxels"
+    },
+    "quantities": [
+      "temperature"
+    ]
+  }
+]

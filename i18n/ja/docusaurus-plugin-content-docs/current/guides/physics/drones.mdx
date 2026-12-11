@@ -1,0 +1,135 @@
+---
+sidebar_position: 5
+source_hash: 507f82db8ecb
+---
+
+# ドローン
+
+[`DroneEntity`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity) は、4 つのプロペラの回転速度で駆動されるクアッドローターです。各プロペラの回転速度を毎分回転数（**RPM**）で設定すると、Genesis World はそれぞれの回転速度を、そのプロペラにかかる推力とヨートルクに変換します。下の図は、Genesis World に同梱されている Crazyflie 2.X でこのモデルを動かしたものです。
+
+<DroneMixer />
+
+## プロペラの RPM が運動になる仕組み {/* #how-propeller-rpm-becomes-motion */}
+
+各ステップで、Genesis World は各プロペラのリンクに、その重心で、ローカルの +Z 軸に沿って 2 つの荷重を加えます。
+
+- **推力**: 力 `F = KF * rpm²` です。
+- **反トルク**: ヨーモーメント `tau = KM * rpm² * spin` です。`spin` は反時計回りのプロペラで `+1`、時計回りのプロペラで `-1` です。
+
+推力係数 `KF` とモーメント係数 `KM` はドローンの URDF の `<properties>` タグから読み込まれ、エンティティ（entity）はそれらを [`KF`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KF) と [`KM`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KM) として公開します。同梱の `cf2x.urdf` では、`KF` は `3.16e-10` N/RPM²、`KM` は `7.94e-12` N·m/RPM² です。推力は RPM の 2 乗に比例するので、すべてのプロペラの回転速度を 2 倍にすると揚力は 4 倍になります。
+
+プロペラは機体の四隅にあるので、2 つの側の推力の差は機体を傾け、時計回りの組と反時計回りの組の回転速度の差は正味のヨートルクを残します。図は 3 つの場合を示しています。
+
+- **共通の RPM が高度を決めます。** 回転速度が等しければ純粋に鉛直な推力が生じ、`4 * KF * rpm²` が機体の重さと釣り合う RPM、つまり `sqrt(m * g / (4 * KF))` でホバリングします。9.81 m/s² のもとで 27 g の Crazyflie では約 14476 RPM です。
+- **2 つの側の差が姿勢を決めます。** +y 側の 2 つのプロペラを速くするとその側が持ち上がるので、推力は -y 側に傾き、ドローンはその方向に加速します。
+- **回転方向の組の差が機首方位を決めます。** 反時計回りの組（プロペラ 1 と 3）を速くし、時計回りの組を遅くすると、ドローンはその場で旋回します。
+
+:::note
+
+ドローンは、他と変わらない剛体エンティティです。重力に引かれ、プロペラに押され、衝突ジオメトリ（同梱の `cf2x.urdf` では機体を囲む円柱）によって地面に着地し、他のエンティティとも衝突します。
+
+:::
+
+## ホバリング {/* #hovering */}
+
+ドローンを浮かせ続ける最小のプログラムは、各ステップですべてのプロペラをホバリング RPM に設定します。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01))
+scene.add_entity(gs.morphs.Plane())
+drone = scene.add_entity(gs.morphs.Drone(file="urdf/drones/cf2x.urdf", pos=(0.0, 0.0, 0.5)))
+scene.build()
+
+hover_rpm = 14475.8  # sqrt(m * g / (4 * KF)) for the CF2X under the default 9.81 m/s2 gravity
+for _ in range(1000):
+    drone.set_propellers_rpm([hover_rpm] * 4)
+    scene.step()
+```
+
+ホバリング RPM はモデルと重力によって変わります。[`examples/drone/fly.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly.py) と `fly_route.py` は、9.8 m/s² でのホバリング速度である 14468.43 RPM を使っています。これはデフォルトの [`gravity`](api:genesis.options.solvers.SimOptions.gravity) である 9.81 m/s² のもとでは、推力が重さより約 0.1% 小さくなります。
+
+## ドローンの morph {/* #drone-morph */}
+
+[`gs.morphs.Drone`](api:genesis.options.morphs.Drone) は `file` で指定した URDF を読み込み、その他のオプションのデフォルトは Crazyflie 2.X を表します。次の呼び出しは、ドローンを表すオプションをデフォルト値に設定します。
+
+```python
+drone = scene.add_entity(
+    gs.morphs.Drone(
+        file="urdf/drones/cf2x.urdf",
+        model="CF2X",  # "CF2X", "CF2P", or "RACE"
+        pos=(0.0, 0.0, 0.5),  # meters
+        euler=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        propellers_link_name=("prop0_link", "prop1_link", "prop2_link", "prop3_link"),
+        propellers_spin=(-1, 1, -1, 1),  # -1 clockwise, +1 counter-clockwise
+    ),
+)
+```
+
+`propellers_link_name` はプロペラの順序を決めるので、`set_propellers_rpm` は値を位置の順にこれらのリンクに対応させます。各リンクは力を受けるので、Genesis World は URDF の固定リンクを統合する際にもこれらのリンクを残します。`propellers_spin` は各反トルクの符号を決め、`RACE` モデルでは 4 つすべてが反転します。
+
+| `model` | `file` | 説明 |
+|---|---|---|
+| `CF2X` | `urdf/drones/cf2x.urdf` | Crazyflie 2.X、プロペラが対角線上に配置 |
+| `CF2P` | `urdf/drones/cf2p.urdf` | Crazyflie 2.X、プロペラが x 軸と y 軸上に配置 |
+| `RACE` | `urdf/drones/racer.urdf` | レース用クアッドローター |
+
+## プロペラ RPM の設定 {/* #setting-propeller-rpm */}
+
+[`set_propellers_rpm`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.set_propellers_rpm) が唯一の駆動用の呼び出しです。プロペラごとに 1 つの RPM を形状 `([n_envs,] n_propellers)` で受け取り、非負の値を前提としますが、値の検査はしません。
+
+:::warning
+
+`set_propellers_rpm` は、各ステップで `scene.step()` の前に 1 回だけ呼んでください。各呼び出しはビューアーが各プロペラを描画する角度も進めるため、同じステップで 2 回目を呼ぶと例外が発生します。
+
+:::
+
+[`examples/drone/interactive_drone.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/interactive_drone.py) は、共通の推力に、`[-1, 1]` に切り詰めたプロペラごとのオフセットを加えて、キーボードでドローンを操縦します。
+
+```python title="examples/drone/interactive_drone.py"
+clipped_dir = np.clip(self.cur_dir, -1.0, 1.0)
+rpms = self.thrust + clipped_dir * self.rotation_delta
+return np.clip(rpms, 0, 25000)
+```
+
+上矢印キーは `(1, 1, -1, -1)` を加えます。これは -y 側のプロペラ 0 と 1 を速くするので、ドローンは +y 側に傾き、カメラから遠ざかるように飛びます。左右の矢印キーは `(-1, 1, -1, 1)` とその逆を加え、回転方向の組の回転速度を変えて、ドローンをその場で旋回させます。
+
+## 閉ループ制御 {/* #closed-loop-control */}
+
+開ループの RPM スケジュールはドリフトします。目標地点へ飛ぶには、`DroneEntity` が剛体エンティティから継承したゲッターで得られる状態を使って、ループを閉じてください。
+
+```python
+pos = drone.get_pos()  # shape ([n_envs,] 3), meters
+vel = drone.get_vel()  # shape ([n_envs,] 3), m/s
+quat = drone.get_quat()  # shape ([n_envs,] 4), (w, x, y, z)
+```
+
+[`examples/drone/quadcopter_controller.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/quadcopter_controller.py) は、位置から速度、姿勢へと PID コントローラーを多段に連ね、最終段で図と同じように補正量を 4 つの RPM に配分します。
+
+```python title="examples/drone/quadcopter_controller.py"
+M1 = self.__base_rpm + (thrust - roll - pitch - yaw - x_vel + y_vel)
+M2 = self.__base_rpm + (thrust - roll + pitch + yaw + x_vel + y_vel)
+M3 = self.__base_rpm + (thrust + roll + pitch - yaw + x_vel - y_vel)
+M4 = self.__base_rpm + (thrust + roll - pitch + yaw - x_vel - y_vel)
+```
+
+[`examples/drone/fly_route.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly_route.py) は、このコントローラーで一連の経由点をたどり、各 RPM をホバリング RPM の 0.9 倍から 1.5 倍の範囲にクランプしてから適用します。
+
+## 複数の環境 {/* #multiple-environments */}
+
+RPM 制御は[並列環境](../get-started/parallel-simulation.mdx)にわたってバッチ化されます。`n_envs` を指定してビルドし、環境ごとに 1 行の RPM を渡します。
+
+```python
+scene.build(n_envs=32)
+
+rpms = np.tile([hover_rpm] * drone.n_propellers, (32, 1))  # shape (n_envs, n_propellers)
+drone.set_propellers_rpm(rpms)
+```
+
+## 関連項目 {/* #see-also */}
+
+- [ドローンのホバリング](../policy-training/examples/drone-hover.mdx): このエンティティの上に構築した強化学習（reinforcement learning）の環境です。
+- [DroneEntity リファレンス](../../api/engine/entity/drone-entity.mdx): クラスの API 全体です。

@@ -1,0 +1,16 @@
+---
+source_hash: d477822e913e
+---
+
+# Rendu
+
+Choisissez l'interface selon l'usage que vous ferez des pixels, puis le moteur de rendu qui se trouve derrière.
+
+| Tâche | Interface | Guide |
+|---|---|---|
+| Regarder une scène en cours d'exécution et interagir avec elle | `gs.Scene(show_viewer=True)` | [Visualisation](../viewer/visualization.mdx) |
+| Effectuer à la demande le rendu RVB, de profondeur, de segmentation ou des normales, ou enregistrer une vidéo | `scene.add_camera(...)`, puis `render()` ou `start_recording()` | [Caméras](./cameras.mdx) |
+| Lire des images RVB par le pipeline des capteurs, par exemple depuis une caméra montée sur un robot | `scene.add_sensor(...)`, puis `read()` | [Capteurs caméra](../sensing/camera-sensors.mdx) |
+| Effectuer le rendu d'images photoréalistes | `scene.add_sensor(NyxCameraOptions(...))`, puis `read()` | [Moteur de rendu Nyx](./nyx-renderer.mdx) |
+
+[Caméras](./cameras.mdx) couvre aussi les moteurs de rendu qui s'appliquent à toute la scène : le rastériseur, le moteur de rendu par lot et le lanceur de rayons Luisa.

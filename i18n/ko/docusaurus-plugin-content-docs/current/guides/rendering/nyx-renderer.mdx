@@ -1,0 +1,104 @@
+---
+sidebar_position: 3
+source_hash: cf805f9f923c
+---
+
+# Nyx 렌더러
+
+<Video src="/media/videos/nyx_rendering.mp4" label="Genesis World 시뮬레이션의 포토리얼리스틱 프레임을 만드는 Nyx 렌더러" />
+
+**Nyx**는 저희가 Genesis World를 위해 만든 GPU 경로 추적기입니다. 로보틱스 데이터셋, 데모, 합성 인지 데이터를 위해 물리 기반의 포토리얼리스틱 프레임을 렌더링하며, 물리 기반 렌더링(physically based rendering, PBR) 재질, 하이 다이내믹 레인지 이미지(high-dynamic-range image, HDRI) 환경 맵, 해석적 조명, 3D 가우시안 스플랫, 여러 카메라와 환경, 픽셀별 객체 선택을 지원합니다.
+
+Nyx는 [카메라](./cameras.mdx#rendering-backends)의 씬 전체 렌더러가 아니라, `scene.add_sensor(NyxCameraOptions(...))`를 통해 **카메라 센서**로 씬에 부착됩니다. 따라서 한 씬에서 제어 루프용 빠른 래스터화 카메라와, 보관할 프레임용 Nyx 카메라를 함께 쓸 수 있습니다. Nyx는 `scene.step()` 동안 렌더링하며, 각 프레임은 `cam.read().rgb`에서 읽어 옵니다. Nyx는 포토리얼리스틱 렌더링에서 지원 중단된 Luisa 레이 트레이서를 대체합니다.
+
+## 설치 {/* #installation */}
+
+Nyx는 별도의 `gs-nyx` 패키지로 제공됩니다.
+
+```bash
+pip install gs-nyx
+```
+
+Genesis World와 함께 플러그인을 임포트하여 설치를 확인합니다.
+
+```python
+import genesis as gs
+import gs_nyx.nyx_py_renderer as npr
+import gs_nyx.nyx_py_sdk as nps
+from gs_nyx_plugin.nyx_camera_options import NyxCameraOptions
+```
+
+`NyxCameraOptions`, 에셋(`nps.EnvironmentMapAsset`, `nps.LightFieldAsset`), 렌더 모드(`npr.ERenderMode`)는 모두 `gs-nyx`에서 옵니다. Genesis World는 이들이 연결되는 센서 인터페이스 `scene.add_sensor()`를 제공합니다.
+
+## 최소 예제 {/* #minimal-example */}
+
+<Figure src="/media/images/nyx_hello.png" alt="HDRI 환경 맵 아래에서 Nyx로 렌더링한, 평면 위의 금색 PBR 공" width="80%" />
+
+이 씬은 HDRI 환경 맵으로만 비춘 평면 위의 금색 PBR 공을 렌더링합니다. Nyx 저장소의 [`examples/01_hello_nyx.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/01_hello_nyx.py)가 전체 스크립트이며, 에셋을 불러오고 프레임을 PNG 파일로 저장하는 부분도 포함합니다.
+
+```python
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01), show_viewer=False)
+scene.add_entity(morph=gs.morphs.Plane(plane_size=(10.0, 10.0)))
+scene.add_entity(
+    morph=gs.morphs.Mesh(file=PBR_BALL, pos=(0.0, 0.0, 0.0)),
+    surface=gs.surfaces.Gold(),
+)
+
+# How the environment map is encoded.
+env_map = nps.EnvironmentMapAsset()
+env_map.texture = ENV_MAP  # path to an .hdr file
+env_map.layout = nps.EEnvMapLayout.LongLat
+env_map.multiplier = 8
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(-1.0, 1.0, 1.2),
+        lookat=(0.0, 0.0, 0.1),
+        fov=20.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=(env_map,),
+    )
+)
+
+scene.build(n_envs=1)
+scene.step()  # Nyx renders during the step
+
+rgb = cam.read().rgb[0].cpu().numpy()  # frame of environment 0, shape (H, W, 3)
+```
+
+`cam.read().rgb`는 환경마다 이미지 하나를 담은 torch 텐서입니다. `spp`(픽셀당 샘플 수)와 `render_mode`는 품질과 속도를 맞바꿉니다. 반복 작업 중에는 `FastPathTracer`를 권장합니다.
+
+## 가우시안 스플랫 렌더링 {/* #rendering-a-gaussian-splat */}
+
+<Figure src="/media/images/nyx_gaussian_splat.png" alt="Genesis World 평면 위에 서 있는, 캡처한 식물의 가우시안 스플랫. Nyx로 렌더링했습니다" />
+
+Nyx는 캡처한 **3D 가우시안 스플랫**을 시뮬레이션된 지오메트리와 같은 경로 추적 프레임에서 렌더링합니다. 스플랫은 Genesis World 엔티티(entity)가 아니라 Nyx 카메라에 선언하는 `LightFieldAsset`입니다. Nyx는 `scene.build()` 시점에 모든 Nyx 센서의 `light_fields`를 모아 매 스텝 렌더링합니다. 스플랫은 시점에 따라 달라지는 자체 색상을 가지므로, 환경 맵은 그 옆의 시뮬레이션된 지오메트리만 비춥니다.
+
+이 카메라는 캡처한 식물을 평면 위에 배치합니다. Nyx 저장소의 [`examples/05_gaussian_splat.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/05_gaussian_splat.py)가 전체 스크립트입니다.
+
+```python
+plant = nps.LightFieldAsset()
+plant.type = nps.ELightFieldType.GaussianField
+plant.uri = PLANT_PLY  # path to the captured .ply splat
+# Rotate the capture upright in the Z-up world of Genesis World.
+plant.rotation = nps.quaternion(0.0, 0.0, -0.70710678, 0.70710678)
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(1.0, 1.5, 0.8),
+        lookat=(0.0, 0.0, 0.1),
+        fov=30.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=[env_map],
+        light_fields=[plant],
+    )
+)
+```
+
+## 참고 항목 {/* #see-also */}
+
+[Nyx 예제](https://github.com/Genesis-Embodied-AI/genesis-nyx/tree/main/examples)는 부착 카메라, 재질, 조명 종류, 객체 선택, 다중 카메라 및 다중 환경 렌더링을 다룹니다. [Nyx 문서](https://genesis-embodied-ai.github.io/genesis-nyx/)는 모든 옵션의 레퍼런스입니다.

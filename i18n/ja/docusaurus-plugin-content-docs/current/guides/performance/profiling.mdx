@@ -1,0 +1,139 @@
+---
+sidebar_position: 2
+source_hash: bd81550f6ddd
+---
+
+# シミュレーション性能のプロファイリング
+
+まず、組み込みの FPS カウンターとステップの内訳を確認します。ステップのどの部分を調べるかがわかったら、プロファイラーを使います。
+
+## 使い捨てのキャッシュによるベンチマーク {/* #benchmarking-against-a-disposable-cache */}
+
+Genesis World はコンパイル済みのカーネルをキャッシュするため、ベンチマークの初回の実行はコンパイルの時間を含み、2 回目以降は含みません。キャッシュを消去せずにゼロからのビルドを測るには、キャッシュを使い捨てのディレクトリに向けます。
+
+```bash
+XDG_CACHE_HOME="$(mktemp -d)" GS_CACHE_FILE_PATH="$XDG_CACHE_HOME/genesis" QD_OFFLINE_CACHE_FILE_PATH="$XDG_CACHE_HOME/quadrants" CUDA_CACHE_PATH="$XDG_CACHE_HOME/cuda" python your_script.py
+```
+
+| 変数 | 設定するもの |
+|---|---|
+| `GS_CACHE_FILE_PATH` | Genesis World のキャッシュディレクトリ |
+| `QD_OFFLINE_CACHE_FILE_PATH` | Quadrants コンパイラーのキャッシュディレクトリ |
+| `CUDA_CACHE_PATH` | CUDA ドライバーのキャッシュディレクトリ |
+| `XDG_CACHE_HOME` | キャッシュの基底ディレクトリ（Linux のみ） |
+
+## FPS カウンターの読み方 {/* #reading-the-fps-counter */}
+
+シミュレーションの実行中、Genesis World は達成したレートをログに出力します。
+
+```text
+Running at 43,000,000.00 FPS (1,433.33 FPS per env, 30000 envs).
+```
+
+最初の数値はすべての環境について合計した 1 秒あたりのステップ数で、ベンチマークと比較するのはこの数値です。2 番目は環境あたりのレートです。このレートはループ全体を数えるので、2 回の `scene.step()` 呼び出しの間にある自分のコードも含まれます。
+
+[`ProfilingOptions`](api:genesis.options.profiling.ProfilingOptions) でカウンターを設定します。`show_FPS=False` でカウンターをオフにします。`FPS_tracker_alpha` を大きくするほど表示は安定し、反応は遅くなります。
+
+## ステップの内訳の読み方 {/* #reading-the-step-breakdown */}
+
+[`scene.timings`](api:genesis.engine.scene.Scene.timings) は、直近のステップの各段階をその実時間（秒）に対応付けます。
+
+| 段階 | 対象 |
+|---|---|
+| `physics` | 状態を進めるソルバー |
+| `sensors` | センサーの更新。センサークラスごとの `sensors/<class name>` を含みます |
+| `rendering` | ビューアーの更新 |
+| `recorders` | 状態を読み取るレコーダー |
+| `video` | 1 フレームを録画するカメラ |
+| `step` | `scene.step()` の呼び出し全体 |
+| `period` | 前のステップの開始からこのステップの開始までの時間 |
+
+ステップが省略した段階は含まれず、最初のステップには `period` がありません。読み取り値は [`RunningMean`](api:genesis.utils.tools.RunningMean) で複数のステップにわたって平滑化します。
+
+```python
+from genesis.utils.tools import RunningMean
+
+step_period = RunningMean(window=100)  # mean of the latest 100 steps
+for _ in range(1000):
+    scene.step()
+    step_period.update(scene.timings["period"])
+steps_per_second = 1.0 / step_period.value
+```
+
+:::warning
+
+GPU はカーネルを非同期に実行するため、GPU バックエンドでは各段階はカーネルの起動にかかった時間だけを測ります。GPU バックエンドでは `period` を読み、その他の段階は CPU バックエンドで読んでください。
+
+:::
+
+[トラジェクトリの記録](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files)は各ステップのこれらの時間を保存するので、長い実行を終了後に分析できます。
+
+```python
+traj = gs.Scene.load_trajectory("run.gstraj")
+step_periods = np.array([traj.timings(i)["period"] for i in range(len(traj))])
+steps_per_second = 1.0 / np.nanmean(step_periods)
+```
+
+## スループットの測定 {/* #measuring-throughput */}
+
+[`examples/speed_benchmark/franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/speed_benchmark/franka.py) は、自分のハードウェアでベンチマークするときのテンプレートです。次の 3 つの設定で、これがスループットのベンチマークになります。
+
+- **`gs.init(performance_mode=True)`** はシーンの固定された形状に合わせてカーネルをコンパイルします。ステップは速くなり、シーンが変わるたびに再コンパイルします。
+- **`show_viewer=False`** でヘッドレス実行にします。ウィンドウがあるとループが表示のレートに制限されるためです。
+- **大きな `n_envs`** で GPU を働かせ続けます。スループットは GPU のメモリが尽きるまでバッチとともに伸びます。
+
+## PyTorch プロファイラーによる GPU カーネルの計測 {/* #timing-gpu-kernels-with-the-pytorch-profiler */}
+
+PyTorch プロファイラーは、すべての GPU カーネルとその間の空白を記録します。スケジュールで、カーネルをコンパイルする最初のステップを読み飛ばし、その後のステップを記録します。
+
+```python
+from torch.profiler import ProfilerActivity, profile, schedule
+
+with profile(
+    activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
+    schedule=schedule(wait=80, warmup=3, active=1, repeat=1),
+    with_stack=True,
+) as profiler:
+    for _ in range(100):
+        scene.step()
+        profiler.step()
+profiler.export_chrome_trace("trace.json")
+```
+
+`trace.json` を [Perfetto](https://ui.perfetto.dev/) で開きます。GPU カーネル間の白い空白は、GPU が CPU を待っていることを意味します。空白が支配的なら、その停滞を取り除くまで環境を増やしても効果はありません。[効率的な RL 環境の書き方](./efficient-environments.mdx)を参照してください。
+
+どの Python の呼び出しがカーネルを起動したのかを知るには、各ステップの前に `qd.sync()` を呼びます。これで CPU と GPU のタイムラインがそろいます。この呼び出しはスループットを半分にすることがあるので、速度を測る前に取り除いてください。
+
+## CPU バックエンドでのカーネルの計測 {/* #timing-kernels-on-the-cpu-backend */}
+
+CPU バックエンドでは、Quadrants のカーネルプロファイラーを使います。`QD_KERNEL_PROFILER=1` で有効にし、最初のステップの後に記録を消去して、最後に表示します。
+
+```python
+import quadrants as qd
+
+for i in range(100):
+    if i == 80:
+        qd.profiler.clear_kernel_profiler_info()
+    scene.step()
+qd.profiler.print_kernel_profiler_info()
+```
+
+プロファイラーはすべてのカーネルを遅くするので、ステップレートは別の実行で測ります。
+
+## カーネル内のコードの計測 {/* #timing-code-inside-a-kernel */}
+
+プロファイラーはカーネル全体の時間を測ります。1 つのカーネル内の段階を測るには、各ブロックの前後で `qd.clock_counter()` によってサイクルカウンターを読みます。剛体の拘束ソルバーには結果を格納するバッファ `constraint_state.timers` があり、行がタイマー、列が環境に対応します。
+
+```python
+for i_b in range(_B):
+    start = qd.clock_counter()
+    # ... the existing body of the loop ...
+    constraint_state.timers[0, i_b] = qd.clock_counter() - start
+```
+
+ステップの後、`qd_to_torch(scene.rigid_solver.constraint_solver.constraint_state.timers)` でバッファを読み取ります。カウンターが返すのは GPU のサイクル数で、そのクロックレートは GPU のブーストやスロットリングに応じて変わります。そのため、値は所要時間として読まずに、互いに比較します。Metal ではカウンターは 0 を返します。
+
+## 関連項目 {/* #see-also */}
+
+- [効率的な RL 環境の書き方](./efficient-environments.mdx): トレースに現れる停滞を取り除く方法です。
+- [マルチ GPU でのシミュレーションと学習](./multi-gpu.mdx): 1 つの GPU を超えてスケールする方法です。

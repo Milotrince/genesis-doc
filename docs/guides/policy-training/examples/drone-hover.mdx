@@ -1,0 +1,167 @@
+---
+sidebar_position: 3
+---
+
+# Training a drone hover policy with RL
+
+<Video src="/media/videos/hover_env.mp4" label="A Crazyflie quadrotor flying to a series of target points under the trained policy" />
+
+This tutorial trains a Crazyflie quadrotor with reinforcement learning (RL) to fly to randomly placed target points and hold its position there. It follows the three-file layout of the RL examples of Genesis World: an environment that wraps the simulation as a task, a training script, and an evaluation script. The reward follows [Champion-level drone racing using deep reinforcement learning (Nature 2023)](https://www.nature.com/articles/s41586-023-06419-4.pdf).
+
+- [`examples/drone/hover_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_env.py) defines the `HoverEnv` task.
+- [`examples/drone/hover_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_train.py) configures PPO and trains.
+- [`examples/drone/hover_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_eval.py) loads a checkpoint and flies the policy.
+
+The policy controls the drone through the speeds of its four rotors alone. [Drones](../../physics/drones.mdx) explains how rotor speed becomes thrust and attitude.
+
+## Task
+
+The drone spawns 1 m above the ground. Each target is drawn up to 1 m away from the spawn point along x and y, at the same 1 m height. When the drone comes within `at_target_threshold` (0.1 m) of its target, the environment draws a new one, so one episode chains many flights to a target. An episode lasts up to `episode_length_s` (15 s), and ends early on a crash.
+
+## Environment
+
+`HoverEnv` is a plain Python class with the methods an on-policy runner calls: `reset()`, `step(actions)`, and `get_observations()`. Its state lives in batched tensors of shape `(n_envs, ...)`, so one instance flies thousands of drones in parallel.
+
+### Scene and drone
+
+The constructor builds a scene at a 100 Hz control rate, with two rigid substeps per step, then adds a ground plane, an optional target marker, and the drone:
+
+```python title="examples/drone/hover_env.py"
+self.dt = 0.01  # run in 100hz
+# ...
+self.scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=self.dt,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        dt=self.dt / 2,
+        enable_collision=True,
+        enable_joint_limit=True,
+        constraint_solver=gs.constraint_solver.Newton,
+    ),
+    # ... visualization and viewer options ...
+)
+self.scene.add_entity(gs.morphs.Plane())
+# ... optional target marker, camera, and initial pose ...
+self.drone = self.scene.add_entity(
+    morph=gs.morphs.Drone(
+        file="urdf/drones/cf2x.urdf",
+    )
+)
+self.scene.build(n_envs=num_envs)
+```
+
+Training builds 8192 environments, and evaluation builds one.
+
+### Actions
+
+The policy outputs four numbers clipped to `[-1, 1]`, one per rotor. The environment maps each to a rotor speed between 0.2 and 1.8 times the hover speed of 14468 RPM, at which the total thrust balances gravity:
+
+```python title="examples/drone/hover_env.py"
+self.actions = torch.clip(actions, -self.env_cfg["clip_actions"], self.env_cfg["clip_actions"])
+exec_actions = self.actions
+
+# 14468 is hover rpm
+self.drone.set_propellers_rpm((1 + exec_actions * 0.8) * 14468.429183500699)
+# ... move the target marker ...
+self.scene.step()
+```
+
+A fraction of the hover speed keeps the action small and centered, which steadies early training. [`set_propellers_rpm()`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.set_propellers_rpm) converts the speeds into forces.
+
+### Observations
+
+After each step, the environment assembles a 17-dimensional observation, shape `(n_envs, 17)`, with each block scaled to about `[-1, 1]` so that no quantity dominates the input of the policy. In order, it holds the target minus the drone position in the world frame (3), the attitude as a quaternion `(w, x, y, z)` (4), the linear and the angular velocity in the body frame (3 each), and the previous action (4):
+
+```python title="examples/drone/hover_env.py"
+self.obs_buf = torch.cat(
+    [
+        torch.clip(self.rel_pos * self.obs_scales["rel_pos"], -1, 1),
+        self.base_quat,
+        torch.clip(self.base_lin_vel * self.obs_scales["lin_vel"], -1, 1),
+        torch.clip(self.base_ang_vel * self.obs_scales["ang_vel"], -1, 1),
+        self.last_actions,
+    ],
+    axis=-1,
+)
+```
+
+The environment rotates the velocities into the body frame by the inverse of the base quaternion, so the policy sees the same input whatever the heading of the drone.
+
+### Rewards
+
+The reward sums five terms, each multiplied by `dt` and by its weight in `hover_train.py`:
+
+| Term | Measures | Weight |
+|---|---|---|
+| `target` | progress toward the target: the decrease of the squared distance since the previous step | `10.0` |
+| `smooth` | the squared change of action between steps, penalized to suppress jitter | `-1e-4` |
+| `yaw` | a heading near zero, as `exp(yaw_lambda * abs(yaw))` with `yaw_lambda = -10` | `0.01` |
+| `angular` | the body angular velocity, penalized to discourage spinning | `-2e-4` |
+| `crash` | 1 on any crash condition below, 0 otherwise | `-10.0` |
+
+### Termination and reset
+
+An environment resets when its episode times out or when the drone crashes, which the environment detects when:
+
+- its roll or pitch exceeds 180 degrees,
+- it is more than 3.0 m from the target along x or y, or more than 2.0 m along z,
+- it is lower than 0.1 m, at the ground.
+
+The environment resets only the environments that ended, back to the spawn pose with a new target, so the batch never waits for its slowest episode.
+
+## Training
+
+Training uses PPO from [rsl-rl](https://github.com/leggedrobotics/rsl_rl). Install it with TensorBoard:
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+`hover_train.py` initializes Genesis World on the GPU in performance mode, which compiles the kernels for the fixed shapes of the scene and steps faster through a long run. It builds `HoverEnv`, wraps it in an `OnPolicyRunner`, and trains:
+
+```python title="examples/drone/hover_train.py"
+gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
+# ... configuration and log directory ...
+env = HoverEnv(
+    num_envs=args.num_envs,
+    env_cfg=env_cfg,
+    obs_cfg=obs_cfg,
+    reward_cfg=reward_cfg,
+    command_cfg=command_cfg,
+    show_viewer=args.vis,
+)
+runner = OnPolicyRunner(env, train_cfg, log_dir, device=gs.device)
+runner.learn(num_learning_iterations=args.max_iterations, init_at_random_ep_len=True)
+```
+
+The actor and the critic are both MLPs with two hidden layers of 128 and tanh activations, set in `get_train_cfg()`. Start training with the defaults spelled out:
+
+```bash
+python examples/drone/hover_train.py -e drone-hovering -b 8192 --max-iterations 301
+```
+
+`-e` names the experiment, whose checkpoints and configuration go to `logs/drone-hovering/`. `-b` sets the number of environments, and `--max-iterations` the number of PPO iterations. `-v` opens the viewer on the first 10 environments, with their targets. Follow the training in TensorBoard:
+
+```bash
+tensorboard --logdir logs
+```
+
+<Figure src="/media/images/hover_curve.png" alt="TensorBoard reward curve rising and leveling off over the training iterations" />
+
+<Video src="/media/videos/training.mp4" label="Several Crazyflie drones learning to fly toward target markers in the viewer" />
+
+## Evaluation
+
+`hover_eval.py` reloads the saved configuration, builds the environment with one drone and the viewer, and flies the trained policy for one episode:
+
+```bash
+python examples/drone/hover_eval.py -e drone-hovering --ckpt 300 --record
+```
+
+`--ckpt 300` loads `logs/drone-hovering/model_300.pt`. `--record` adds a camera and saves the flight to `out/hover.mp4`. Drop `--record` if the evaluation runs slowly.
+
+## See also
+
+- [Drones](../../physics/drones.mdx): how rotor speed produces thrust, attitude, and yaw.
+- [Manipulation with two-stage training](./manipulation.mdx): a pipeline that adds a vision policy trained by imitation.

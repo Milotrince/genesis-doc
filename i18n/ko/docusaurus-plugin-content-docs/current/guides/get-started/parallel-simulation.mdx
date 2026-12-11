@@ -1,0 +1,80 @@
+---
+sidebar_position: 4
+source_hash: b968e7ac1bcb
+---
+
+# 병렬 시뮬레이션
+
+<Figure src="/media/images/parallel_sim.png" alt="격자로 늘어선 Franka 팔. 각 팔은 병렬로 실행되는 별도의 시뮬레이션 환경입니다." />
+
+이 튜토리얼은 Franka 씬의 사본 20개를 실행하고, `scene.step()` 호출 한 번으로 모두의 스텝을 진행합니다. 실행 가능한 스크립트는 [`examples/tutorials/parallel_simulation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/parallel_simulation.py)입니다.
+
+정책을 학습하려면 수백만 번의 상호작용 스텝이 필요합니다. GPU에는 수천 개의 코어가 있지만, Franka 팔 하나의 스텝을 진행하면 코어 대부분이 놀게 됩니다. 그래서 Genesis World는 물리 커널의 한 번의 실행에서 씬의 동일한 사본 여러 개의 스텝을 함께 진행합니다. 저희는 사본 하나를 **환경**(**env**)이라 부르며, `n_envs`가 그 수를 셉니다.
+
+## 병렬 환경 빌드 {/* #build-parallel-environments */}
+
+환경이 실행될 코어가 있도록 GPU 백엔드로 초기화합니다. 스크립트는 어떤 머신에서든 실행되도록 대신 CPU로 초기화합니다.
+
+```python
+gs.init(backend=gs.gpu)
+```
+
+평면과 팔은 [안녕, Genesis World](./hello-genesis-world.mdx)와 똑같이 기술합니다. 엔티티(entity)는 모든 환경에서 같으므로, 사본의 수는 씬을 빌드할 때 정합니다.
+
+```python
+# create 20 parallel environments
+B = 20
+scene.build(n_envs=B, env_spacing=(1.0, 1.0))
+```
+
+[`n_envs`](api:gs.Scene.build)는 환경의 수입니다. `n_envs=0`이면 씬에 배치 차원이 아예 없습니다. `env_spacing`은 뷰어에서 환경을 x와 y 방향의 격자에 미터 단위로 배치합니다. 이 값은 보이는 모습만 바꿉니다. 모든 환경은 같은 월드 위치에서, 같은 초기 상태로 시뮬레이션됩니다.
+
+환경은 서로 독립적입니다. 각 환경은 모든 엔티티의 상태를 따로 복사해 가지며, `scene.step()`은 모든 환경을 함께 진행합니다.
+
+## 배치 텐서 형태 {/* #batched-tensor-shapes */}
+
+씬의 `n_envs > 0`이 되면, 환경별 값은 모두 맨 앞에 배치 차원을 얻습니다. 이 문서에서는 형태를 `([n_envs,] ...)`로 적으며, 대괄호 안의 차원은 씬이 배치일 때만 있습니다.
+
+```python
+q = franka.get_dofs_position()  # shape ([n_envs,] n_dofs) -> (20, 9) here
+```
+
+아래에서 자유도(degree of freedom)와 환경을 선택하면, getter가 읽는 값과 반환하는 형상을 볼 수 있습니다.
+
+<BatchShapes />
+
+명령도 같은 규칙을 따릅니다. [`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position)은 형태가 `([n_envs,] n_dofs)`인 목표를 받으므로, 팔 20개를 모두 한 형상으로 보내려면 9자유도 자세 하나를 배치 전체에 타일링합니다.
+
+```python
+# control all the robots
+franka.control_dofs_position(
+    torch.tile(torch.tensor([0, 0, 0, -1.0, 0, 1.0, 0, 0.02, 0.02], device=gs.device), (B, 1)),
+)
+```
+
+`gs.device`는 `gs.init()`이 선택한 PyTorch 디바이스입니다. 텐서는 이 디바이스에 만듭니다. Genesis World는 NumPy 배열이나 다른 디바이스의 텐서를 호출할 때마다 GPU로 복사하며, 배치 크기가 크면 이 복사가 스텝 비용의 대부분을 차지합니다.
+
+## 일부 환경 제어 {/* #control-a-subset-of-environments */}
+
+일부 환경에만 작용하려면 `envs_idx`를 전달합니다. 그러면 명령의 배치 차원은 선택한 환경의 수와 같고, 나머지 환경은 이전 목표를 유지합니다.
+
+```python
+franka.control_dofs_position(
+    torch.zeros(3, 9, device=gs.device),
+    envs_idx=torch.tensor([1, 5, 7], device=gs.device),
+)
+```
+
+모든 `get_dofs_*`, `set_dofs_*`, `control_dofs_*` 메서드는 `envs_idx`를 받습니다. 학습 중에는 환경마다 에피소드가 끝나는 시점이 다르며, `envs_idx`로 끝난 환경만 리셋합니다.
+
+## 규모 확장 {/* #scale-up */}
+
+처리량을 높이려면 뷰어를 닫고 `n_envs`를 늘립니다. GPU 하나로 수만 개의 환경을 실행할 수 있습니다. 메모리는 `n_envs`에 따라 늘어나므로, GPU 메모리가 부족하면 값을 낮춥니다. 사용하는 하드웨어에서 처리량을 측정하려면 [`examples/speed_benchmark`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark)의 스크립트를 실행하고 [시뮬레이션 성능 프로파일링](../performance/profiling.mdx)을 읽습니다.
+
+Genesis World는 시뮬레이션 속도를 초당 스텝 수(FPS)로, 전체 환경의 합계와 환경당 값으로 로그에 남깁니다. 이 로그를 끄려면 `gs.Scene`에 `profiling_options=gs.options.ProfilingOptions(show_FPS=False)`를 전달합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [문제 해결](./troubleshooting.mdx): 첫 씬에서 마주치는 오류와 버그를 보고하는 방법.
+- [효율적인 환경](../performance/efficient-environments.mdx): 학습 루프를 GPU에 유지하는 방법.
+- [정책 학습](../policy-training/index.mdx): 병렬 환경에서 정책을 학습하는 방법.

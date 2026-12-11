@@ -1,0 +1,11 @@
+---
+source_hash: 198e8a876c7a
+---
+
+# 物理实体
+
+实体（entity）的材料决定由哪个求解器仿真它；当两个求解器的实体相互接触时，由耦合器（coupler）解算接触：
+
+<Diagram id="physics-solvers" />
+
+先从[刚体](./rigid-bodies.mdx)开始，因为机器人和大多数道具都是刚体。对于会变形或流动的材料，[可变形体与流体](./deformables-and-fluids.mdx)帮助你选择求解器。各求解器背后的模型见[物理](../../concepts/physics/index.mdx)。

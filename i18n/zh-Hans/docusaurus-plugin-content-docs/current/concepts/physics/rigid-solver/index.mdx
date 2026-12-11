@@ -1,0 +1,15 @@
+---
+source_hash: cdbbbf154379
+---
+
+# 刚体求解器
+
+刚体求解器仿真铰接刚体：机器人、机构和刚性物体。每个子步依次运行下面的各个阶段，这些阶段分为三层。点击某个阶段可查看摘要，并通过其链接进入讲解它的页面。
+
+<StepPipeline initialView="rigid" />
+
+1. **[正向动力学](./forward-dynamics.mdx)** 根据关节位置放置各个连杆，构建质量矩阵（mass matrix），并计算除接触和约束以外所有力作用下的加速度。最后一个阶段“积分”也属于这一层。
+2. **[碰撞检测](./collision-detection.mdx)** 剔除不可能接触的 geom 对，然后计算剩余各对的精确接触。它还把刚体分组为接触岛（contact island），休眠（hibernation）会让接触岛进入睡眠。
+3. **[约束模型](./constraints.mdx)** 把接触、关节限位和等式约束转化为力，并修正加速度。
+
+[`gs.options.RigidOptions`](api:gs.options.RigidOptions) 配置全部三层。[耦合器（coupler）](../../../guides/physics/coupling/index.mdx)处理刚体与其他求解器的实体（entity）之间的接触。

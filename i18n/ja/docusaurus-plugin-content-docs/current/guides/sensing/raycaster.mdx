@@ -1,0 +1,189 @@
+---
+sidebar_position: 4
+source_hash: f64df1375cf3
+---
+
+# レイキャスターセンサー
+
+レイキャスターは、自身の座標系から固定パターンのレイを投射し、各レイがシーンのジオメトリに最初に当たる点を求め、その衝突点と距離を返します。この仕組みを 2 つのセンサーが共有しています。`gs.sensors.Lidar` は衝突点を点群と距離の集合として返し、測距、マッピング、障害物回避に使います。[`gs.sensors.DepthCamera`](api:genesis.options.sensors.options.DepthCamera) はピンホールのレイグリッドの距離を並べて深度画像にします。
+
+<Video src="/media/videos/depth_camera.mp4" label="柱の間にいる深度カメラ付きのロボット。レイの衝突点が赤で描かれ、横にライブの深度画像が表示されている" />
+
+[`examples/sensors/lidar_teleop.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/lidar_teleop.py) は、キーボードで操縦する Go2 にセンサーを取り付け、`--pattern {spherical,depth,grid}` でそのレイを選びます。[`examples/sensors/depth_camera_custom_vverts.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/depth_camera_custom_vverts.py) は、剛体のジオメトリと変形するジオメトリに深度カメラを向けます。
+
+## 最小例 {/* #minimal-example */}
+
+回転式 LiDAR をロボットに取り付け、レイが当たる物体を置き、各ステップの後に点群を読み取ります。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/go2/urdf/go2.urdf", fixed=True))
+scene.add_entity(gs.morphs.Box(size=(0.5, 0.5, 1.0), pos=(2.0, 0.0, 0.5), fixed=True))
+
+lidar = scene.add_sensor(
+    gs.sensors.Lidar(
+        pattern=gs.sensors.SphericalPattern(n_points=(128, 64)),  # (horizontal, vertical) rays
+        entity_idx=robot.idx,  # mount on the base link of the robot
+        pos_offset=(0.3, 0.0, 0.1),  # m, in the link frame
+        max_range=20.0,  # m
+        return_world_frame=True,
+        draw_debug=True,
+    )
+)
+
+scene.build()
+for _ in range(1000):
+    scene.step()
+    result = lidar.read()
+    points = result.points  # m, world frame, shape (128, 64, 3)
+    distances = result.distances  # m, shape (128, 64)
+```
+
+`gs.sensors.Lidar` は [`gs.sensors.Raycaster`](api:genesis.options.sensors.options.Raycaster) の別名です。レイキャスターは、剛体ソルバーの衝突ジオメトリと、`use_visual_raycasting=True` を設定したエンティティ（entity）の表示用ジオメトリに対してレイを投射します。シーンにそのどちらもない場合は、ビルド時に例外を送出します。
+
+## レイキャスターの投射の仕組み {/* #how-a-raycaster-casts */}
+
+**パターン**は、センサーの座標系でレイを記述します。レイごとに 1 つの始点と 1 つの単位方向を持ち、センサーの位置には依存しません。球面スキャンの `(n_horizontal, n_vertical)` のようなパターンの `return_shape` が、すべての読み取り値の配置を決めます。
+
+各 `scene.step()` で、Genesis World は取り付け先のリンクの姿勢に `pos_offset` と `euler_offset` を合成してパターンをワールドに配置し、すべてのレイを投射して、それぞれが最初に当たるサーフェスを残します。`entity_idx` と `link_idx_local` を設定すると、任意の剛体エンティティまたは運動学的エンティティのリンクにセンサーを取り付け、レイをリンクと一緒に動かせます。`entity_idx` を設定しないとセンサーはワールドに固定され、`pos_offset` と `euler_offset` はワールド座標系での値になります。
+
+## データの読み取り {/* #reading-data */}
+
+`read()` は [`RaycasterReturnType`](api:genesis.engine.sensors.raycaster.RaycasterReturnType) を返します。これは `points` と `distances` からなる名前付きタプルです。
+
+```python
+result = lidar.read()
+result.points  # m, shape ([n_envs,] *return_shape, 3)
+result.distances  # m, shape ([n_envs,] *return_shape)
+```
+
+- **`distances`** は、各レイに沿った衝突点までの距離を保持します。[`max_range`](api:genesis.options.sensors.options.Raycaster.max_range) 内で何にも当たらないレイは [`no_hit_value`](api:genesis.options.sensors.options.Raycaster.no_hit_value) を返すので、形状は固定のままです。
+- **`points`** は各レイの衝突点を保持し、当たらなかったレイでは 0 を保持します。[`return_world_frame`](api:genesis.options.sensors.options.Raycaster.return_world_frame) が `True` なら点はワールド座標系です。`False` なら、各点はレイの始点から衝突点へのベクトルで、センサーの座標系で表します。
+- **`return_points=False`** は点の計算を省きます。`read().points` は `None` になり、センサーのメモリとステップあたりのコストは約 4 分の 1 に下がります。深度画像のように距離だけを使う検知に使います。
+
+## レイパターン {/* #ray-patterns */}
+
+パターンが、センサーが何をモデル化するかを決めます。次の 3 つのいずれかを `gs.sensors` から作成し、`pattern` として渡します。
+
+| パターン | レイの配置 | 代表的なハードウェア |
+|---|---|---|
+| [`SphericalPattern`](api:genesis.options.sensors.raycaster.SphericalPattern) | 方位角 × 仰角のスキャンライン | 3D LiDAR |
+| [`DepthCameraPattern`](api:genesis.options.sensors.raycaster.DepthCameraPattern) | ピンホールの画像グリッド | 深度カメラ |
+| [`GridPattern`](api:genesis.options.sensors.raycaster.GridPattern) | 平面から出る平行なレイ | ハイトマップ |
+
+### SphericalPattern {/* #sphericalpattern */}
+
+レイは水平（方位角）と垂直（仰角）の視野に扇状に広がります。レイは本数、角度分解能、または角度の明示的な指定で与えます。
+
+```python
+gs.sensors.SphericalPattern(
+    fov=(360.0, 60.0),  # (horizontal, vertical), degrees, each centered on 0, or a (min, max) range
+    n_points=(128, 64),  # (horizontal, vertical) ray counts, so return_shape is (128, 64)
+)
+```
+
+レイあたりの度数で指定する `angular_resolution=(h, v)` は `n_points` より優先し、`angles=(h_angles, v_angles)` は両方より優先します。実機をモデル化するには、その視野とレイの本数をデータシートから写します。垂直視野 30 度、水平方向 0.2 度刻みの 16 チャンネル LiDAR は `fov=(360.0, 30.0), n_points=(1800, 16)` です。
+
+### DepthCameraPattern {/* #depthcamerapattern */}
+
+`DepthCameraPattern` は、センサーの局所 **+X** 軸を光軸とするピンホールカメラです。`return_shape` は `(height, width)` です。
+
+```python
+gs.sensors.DepthCameraPattern(
+    res=(128, 96),  # (width, height), pixels, so return_shape is (96, 128)
+    fov_horizontal=90.0,  # degrees, the vertical field follows from the aspect ratio
+)
+```
+
+代わりに垂直視野を与えるには、`fov_vertical` を `fov_horizontal=None` と一緒に渡します。内部パラメーターを直接与えるには、ピクセル単位の焦点距離 `fx` と `fy` の両方を渡し、必要なら主点 `cx`、`cy` も渡します。詳しくは [`DepthCameraPattern`](api:genesis.options.sensors.raycaster.DepthCameraPattern) を参照してください。
+
+### GridPattern {/* #gridpattern */}
+
+`GridPattern` は平面上の点から平行なレイを投射します。たとえばロボットの下のハイトマップを測定するのに使います。
+
+```python
+gs.sensors.GridPattern(
+    resolution=0.1,  # spacing of the grid, m, at least 1 mm
+    size=(2.0, 2.0),  # (length, width) of the grid, m
+    direction=(0.0, 0.0, -1.0),  # ray direction in the sensor frame, here straight down
+)
+```
+
+グリッドは各辺の両端を含むので、これらの値では `return_shape` は `(21, 21)` になります。
+
+### カスタムパターン {/* #custom-pattern */}
+
+それ以外のレイの集合を投射するには、[`gs.sensors.RaycastPattern`](api:genesis.options.sensors.raycaster.RaycastPattern) をサブクラス化します。`_get_return_shape()` から配置を返し、`compute_ray_dirs()` の中で `_ray_dirs` にセンサー座標系の単位方向を書き込みます。`compute_ray_starts()` もオーバーライドしない限り、レイはセンサーの原点から出ます。
+
+```python
+import torch
+
+
+class CrossPattern(gs.sensors.RaycastPattern):
+    def _get_return_shape(self):
+        return (4,)
+
+    def compute_ray_dirs(self):
+        self._ray_dirs[:] = torch.tensor(
+            [
+                [1.0, 0.0, 0.0],  # forward
+                [0.0, 1.0, 0.0],  # left
+                [-1.0, 0.0, 0.0],  # back
+                [0.0, -1.0, 0.0],  # right
+            ],
+            dtype=gs.tc_float,
+            device=gs.device,
+        )
+
+
+sensor = scene.add_sensor(gs.sensors.Lidar(pattern=CrossPattern(), entity_idx=robot.idx))
+```
+
+## 深度カメラ {/* #depth-cameras */}
+
+`gs.sensors.DepthCamera` は `DepthCameraPattern` を受け取るレイキャスターです。LiDAR と同じように読み取れ、さらに距離を深度画像として返す `read_image()` を持ちます。
+
+```python
+depth_cam = scene.add_sensor(
+    gs.sensors.DepthCamera(
+        pattern=gs.sensors.DepthCameraPattern(
+            res=(96, 72),  # (width, height), pixels
+            fov_horizontal=90.0,
+        ),
+        entity_idx=go2.idx,
+        link_idx_local=0,
+        pos_offset=(0.3, 0.0, 0.1),  # m, in the link frame
+        max_range=5.0,  # m
+        return_points=False,
+    )
+)
+
+scene.build()
+scene.step()
+depth = depth_cam.read_image()  # m, shape ([n_envs,] 72, 96)
+```
+
+`read_image()` はすべての環境を一度に返します。同じシーンにある深度カメラと LiDAR は同じジオメトリに対して投射し、Genesis World はそのジオメトリを両者のために 1 回だけ準備します。
+
+## 複数の環境 {/* #multiple-environments */}
+
+`n_envs` を指定してビルドすると、すべての読み取り値に先頭のバッチ軸が加わります。パターンの配置は変わりません。
+
+```python
+scene.build(n_envs=4)
+scene.step()
+result = lidar.read()
+result.points.shape  # (4, 128, 64, 3)
+result.distances.shape  # (4, 128, 64)
+```
+
+## 関連項目 {/* #see-also */}
+
+- [カメラセンサー](./camera-sensors.mdx): カメラからレンダリングした RGB 画像。
+- [データの記録](./recorders.mdx): 深度画像をライブでプロットしたり、シミュレーションと一緒に保存したりします。
+- [規約](../../concepts/conventions.mdx): Z 軸上向きのワールド座標系と、返される点の単位。

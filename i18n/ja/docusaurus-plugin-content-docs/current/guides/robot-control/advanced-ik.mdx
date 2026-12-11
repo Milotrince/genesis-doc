@@ -1,0 +1,118 @@
+---
+sidebar_position: 2
+source_hash: 076a69e6999b
+---
+
+# 高度な IK と並列 IK
+
+<Video src="/media/videos/ik_multilink.mp4" label="ビューアーに描かれた 2 つの目標座標系を追って、両方の指先を円に沿って動かす Franka アーム" />
+
+実行できるソースは [`examples/tutorials/advanced_IK_multilink.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_IK_multilink.py) と [`examples/tutorials/batched_IK.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/batched_IK.py) です。
+
+## 複数のリンクの IK {/* #ik-for-several-links */}
+
+[`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics) は、[逆運動学と動作計画（motion planning）](./ik-and-motion-planning.mdx)の逆運動学（inverse kinematics、IK）ソルバーで 1 つのリンクを配置します。グリッパーの 2 つの指先や双腕ロボットの両手のように、タスクが複数のリンクを拘束する場合は、[`inverse_kinematics_multilink()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink) でそれらをまとめて解きます。別々に解くと、それぞれの求解が共有するジョイントを動かし、後の求解が先の求解を打ち消してしまいます。まとめて解くと、すべての目標を満たす 1 つのジョイント配置が求まります。
+
+呼び出しは並列のリストを受け取り、目標ごとにリンク、位置、向きを 1 つずつ持ちます。
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+left_finger = robot.get_link("left_finger")
+right_finger = robot.get_link("right_finger")
+# ...
+q = robot.inverse_kinematics_multilink(
+    links=[left_finger, right_finger],
+    poss=[target_pos_left, target_pos_right],
+    quats=[target_quat, target_quat],
+    rot_mask=[False, False, True],  # only restrict direction of z-axis
+)
+```
+
+目標は、6 自由度（degree of freedom）の完全な姿勢である必要はありません。[`pos_mask` と `rot_mask`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink) は長さ 3 のブール値マスクで、ソルバーが一致させるべき位置の軸と回転の軸を選びます。`rot_mask=[False, False, True]` は、各指先の z 軸が `target_quat` の z 軸の方向を向くことだけを要求し、水平面内での指先の向きは自由にします。拘束を 1 つ外すごとにソルバーの自由が増えるため、収束しやすくなります。
+
+ツール中心点のように、リンクの原点以外の点を目標に置くには、`local_points` を渡します。各リンクの座標系で表した点を、リンクごとに 1 つずつ渡します（`inverse_kinematics()` では `local_point`）。`return_error=True` を渡すと、各目標に残る姿勢誤差も返されるため、ソルバーが収束したかを確認できます。クォータニオンはスカラー部が先頭の `(w, x, y, z)` なので、`target_quat = np.array([0, 1, 0, 0])` は指先の z 軸を真下に向けます。
+
+この例は、ダイナミクスなしでソルバーだけを示します。シミュレーションのステップを進める代わりに各解をロボットに直接書き込み、状態を設定するとビューアーが再描画されます。[`gs.tools.Rate`](api:genesis.utils.tools.Rate) は各姿勢を実時間で 1 タイムステップ分保持し、姿勢がシミュレーションのペースで再生されるようにします。
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+# The poses follow the target along a continuous path, so they are shown at the pace of the simulation
+rate = gs.tools.Rate(1.0 / scene.dt)
+# ...
+# Note that this IK is for visualization purposes, so here we do not call scene.step(), but only set the state,
+# which redraws the viewer. In actual control applications, you should instead use robot.control_dofs_position()
+# and scene.step().
+robot.set_dofs_position(q)
+rate.sleep()
+```
+
+動画の目標座標系はデバッグマーカーです。[`scene.draw_debug_frame()`](api:gs.Scene.draw_debug_frame) がそれを描画し、[`scene.update_debug_objects()`](api:gs.Scene.update_debug_objects) が反復ごとにそれを動かします。デバッグマーカーはシミュレーションには関与しません。デバッグ描画の関数については、[インタラクティブなデバッグ](../viewer/interactive-debugging.mdx)を参照してください。
+
+## 並列環境にわたる IK {/* #ik-across-parallel-environments */}
+
+複数の環境でビルドしたシーンでは、1 回の呼び出しですべての環境を解きます。この呼び出しを使うと、環境に対する Python のループなしで、デモンストレーションを生成したり、方策のロールアウトを駆動したりできます。この例では 16 個の環境をビルドし、各ロボットのハンドをそれぞれ異なる速さで円に沿って回します。
+
+<Video src="/media/videos/batched_IK.mp4" label="格子状に並んだ 16 台の Franka アームが、それぞれ異なる速さでハンドを円に沿って動かす様子" />
+
+単一の環境との違いは目標のバッチ次元だけで、その先頭の軸は `n_envs` です。
+
+```python title="examples/tutorials/batched_IK.py"
+n_envs = 16
+scene.build(n_envs=n_envs, env_spacing=(1.0, 1.0))
+
+target_quat = np.tile(np.array([0, 1, 0, 0]), [n_envs, 1])  # pointing downwards
+center = np.tile(np.array([0.4, -0.2, 0.25]), [n_envs, 1])
+angular_speed = np.random.uniform(-10, 10, n_envs)
+r = 0.1
+ee_link = robot.get_link("hand")
+```
+
+ループの中では `pos` と `quat` がバッチ次元を持ち、ソルバーは環境ごとに 1 つのジョイント配置を返します。ここで `target_pos` の形状は `(n_envs, 3)`、`target_quat` の形状は `(n_envs, 4)` です。
+
+```python title="examples/tutorials/batched_IK.py"
+target_pos = np.zeros([n_envs, 3])
+target_pos[:, 0] = center[:, 0] + np.cos(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 1] = center[:, 1] + np.sin(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 2] = center[:, 2]
+# ...
+q = robot.inverse_kinematics(
+    link=ee_link,
+    pos=target_pos,
+    quat=target_quat,
+    rot_mask=[False, False, True],  # for demo purpose: only restrict direction of z-axis
+)
+
+robot.set_qpos(q)
+scene.step()
+```
+
+返される `q` の形状は `([n_envs,] n_dofs)` です。形状 `(3,)` または `(4,)` の目標はすべての環境に適用され、形状 `(n_envs, 3)` または `(n_envs, 4)` の目標は環境ごとに個別の目標を与えます。マスクは長さ 3 で、すべての環境に適用されます。`inverse_kinematics_multilink()` も同じようにバッチ化され、`poss` と `quats` の各要素が先頭に `n_envs` の軸を持ちます。一部の環境だけを解くには、`envs_idx` を渡します。
+
+:::tip
+
+GPU バックエンドでは、ソルバーはすべての環境を並列に処理します。バッチ化された環境の動作については[並列シミュレーション](../get-started/parallel-simulation.mdx)を、解を設定する代わりにコントローラーを通じて駆動する方法については[ロボットを制御する](../get-started/control-your-robot.mdx)を参照してください。
+
+:::
+
+## 順運動学とヤコビアン {/* #forward-kinematics-and-the-jacobian */}
+
+IK は、ソルバーが同じく提供する 2 つの低レベルの操作に基づいています。**順運動学**（forward kinematics）は、ジョイント配置をリンクの姿勢に写します。**ヤコビアン**は、ジョイント速度をリンクの空間速度に写します。IK は反復のたびにヤコビアンを使い、ヤコビアンはヤコビアン転置制御や可操作性解析の基礎でもあります。
+
+[`get_jacobian()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_jacobian) はエンティティ（entity）のメソッドで、エンティティの現在のジョイント配置を使います。[`forward_kinematics_query()`](api:genesis.engine.solvers.kinematic_solver.KinematicSolver.forward_kinematics_query) はソルバーのメソッドです。ソルバーが保持するジョイント配置ではなく、与えたジョイント配置を評価するためです。
+
+```python
+ee_link = robot.get_link("hand")
+
+# Rows 0-2 are linear and rows 3-5 angular, with one column per dof.
+jacobian = robot.get_jacobian(link=ee_link)  # shape ([n_envs,] 6, n_dofs)
+
+qpos = robot.get_qpos()
+links_pos, links_quat = robot.solver.forward_kinematics_query(robot, qpos)
+# links_pos: m, world frame, shape ([n_envs,] n_links, 3)
+# links_quat: (w, x, y, z), world frame, shape ([n_envs,] n_links, 4)
+```
+
+`get_jacobian()` は、任意の引数 `local_point` を受け取ります。これはリンクの座標系での点で、リンクの原点の代わりにその点でヤコビアンを評価します。`forward_kinematics_query()` はエンティティのすべてのリンクの姿勢を返し、`envs_idx` を受け取って一部の環境を評価します。返る前にソルバーのジョイント配置を元に戻すため、この問い合わせはシミュレーションを変更しません。
+
+## 関連項目 {/* #see-also */}
+
+- [経路計画](./path-planning.mdx): IK が返すジョイント配置への、衝突のない経路。
+- [ロボットを制御する](../get-started/control-your-robot.mdx): 位置制御、速度制御、力制御の詳細。

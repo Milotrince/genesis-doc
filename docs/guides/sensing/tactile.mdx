@@ -1,0 +1,208 @@
+---
+sidebar_position: 3
+---
+
+# Tactile sensors
+
+Tactile sensors cover the surface of a link with sensing points, or **taxels**, and estimate contact at each one from the geometry of the scene: signed-distance fields (SDFs), collision meshes, or point clouds sampled on the touched objects. They give a dense contact field at any location you choose without adding contacts to the solver. The readings are geometric estimates and are uncalibrated, so treat them as relative signals unless you tune the coefficients to your hardware.
+
+<Video src="/media/videos/kinematic_taxel.mp4" label="A torus, a sphere, a duck, and a dragon pressed into four kinematic taxel pads, beside a live map of the force and twist of each taxel" />
+
+Two interactive demos drive these sensors:
+
+- [`examples/sensors/tactile_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/tactile_franka.py) covers both Franka fingertips with taxels and lets you teleoperate a grasp. Select the sensor with `--sensor {depth,kinematic,elastomer,proximity}`.
+- [`examples/sensors/tactile_sandbox.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/tactile_sandbox.py) presses objects you control into a fixed taxel pad across four parallel environments. It takes `--sensor {contact,depth,kinematic,elastomer,proximity}`, selects the depth backend with `--contact-depth-query {sdf,raycast}`, and enables the [imperfections](#sensor-imperfections) with `--noise`.
+
+## Minimal example
+
+Describe the taxel layout once with `probe_local_pos`, a set of `(x, y, z)` offsets in the frame of the link. The taxels then move rigidly with the link. [`generate_grid_points_on_plane()`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/utils/geom.py) builds a regular grid of shape `(ny, nx, 3)`, which imitates the taxel array of a fingertip. This example puts an 8×8 grid on the left finger of a Franka arm, as `tactile_franka.py` does on both fingers:
+
+```python
+import genesis.utils.geom as gu
+
+probe_local_pos = gu.generate_grid_points_on_plane(
+    lo=(-0.006, 0.0, 0.04),
+    hi=(0.008, 0.0, 0.05),
+    normal=(0.0, -1.0, 0.0),
+    nx=8,
+    ny=8,
+)
+
+taxels = scene.add_sensor(
+    gs.sensors.KinematicTaxel(
+        entity_idx=franka.idx,
+        link_idx_local=franka.get_link("left_finger").idx_local,
+        probe_local_pos=probe_local_pos.reshape(-1, 3),
+        probe_radius=0.002,  # m
+        normal_stiffness=2000.0,
+        normal_exponent=1.5,
+        draw_debug=True,
+    )
+)
+
+scene.build()
+scene.step()
+
+data = taxels.read()
+data.force  # N, link frame, shape ([n_envs,] 64, 3)
+data.torque  # N*m, link frame, shape ([n_envs,] 64, 3)
+```
+
+`probe_local_pos` takes either a flat `(N, 3)` set or a grid `(M, N, 3)`, and `read()` returns its taxels in the same layout. In the tables and excerpts below, `n_probes` stands for the trailing axes that layout produces.
+
+## Choosing a sensor
+
+The sensors fall into two families that estimate contact differently:
+
+- **Depth-query probes** ([`ContactProbe`](api:genesis.options.sensors.tactile.ContactProbe), [`ContactDepthProbe`](api:genesis.options.sensors.tactile.ContactDepthProbe), and [`KinematicTaxel`](api:genesis.options.sensors.tactile.KinematicTaxel)) measure the signed distance from each taxel to the geometry the rigid solver reports in contact with the sensor link, so they need no list of targets. `filter_link_idx` excludes chosen links, by global index. The rigid solver skips collisions between two fixed entities, so a probe on a fixed entity never detects another fixed entity.
+- **Point-cloud taxels** ([`ElastomerTaxel`](api:genesis.options.sensors.tactile.ElastomerTaxel) and [`ProximityTaxel`](api:genesis.options.sensors.tactile.ProximityTaxel)) sample a point cloud on the meshes of the links in `track_link_idx`, by global index, with `n_sample_points` points in total. Each taxel takes its surface normal from `probe_local_normal`.
+
+| Sensor | `read()` returns | Shape | Frame and units |
+|---|---|---|---|
+| `ContactProbe` | in-contact flag per taxel | `([n_envs,] n_probes)` | bool |
+| `ContactDepthProbe` | penetration depth per taxel | `([n_envs,] n_probes)` | m |
+| `KinematicTaxel` | `force`, `torque` per taxel | each `([n_envs,] n_probes, 3)` | link frame, N and N·m |
+| `ElastomerTaxel` | marker displacement per taxel | `([n_envs,] n_probes, 3)` | link frame, m |
+| `ProximityTaxel` | `force`, `torque` per taxel | each `([n_envs,] n_probes, 3)` | link frame, N and N·m |
+
+## Contact depth and contact probes
+
+`ContactDepthProbe` returns the penetration depth at each taxel, and `ContactProbe` turns that depth into a per-taxel flag. Each depth is `max(0, probe_radius - d)`, where `d` is the signed distance from the taxel to the surface. `probe_radius` is therefore the sensing radius of the taxel: a larger radius detects contact from farther away and adds a constant offset to every depth.
+
+```python
+depth_probe = scene.add_sensor(
+    gs.sensors.ContactDepthProbe(
+        entity_idx=franka.idx,
+        link_idx_local=franka.get_link("left_finger").idx_local,
+        probe_local_pos=probe_local_pos.reshape(-1, 3),
+        probe_radius=0.002,
+    )
+)
+
+depth = depth_probe.read()  # m, shape ([n_envs,] n_probes)
+```
+
+[`contact_depth_query`](api:genesis.options.sensors.tactile.ContactProbe.contact_depth_query) selects how the depth-query probes compute `d`. `"sdf"` queries the SDF grid of each geom and is exact for primitives. `"raycast"` takes the signed distance to the nearest triangle of the collision meshes and treats every mesh alike. All sensors of one class must use the same mode.
+
+`ContactProbe` gates its flag with a Schmitt trigger to suppress chatter: the flag turns on when the depth exceeds [`contact_threshold`](api:genesis.options.sensors.tactile.ContactProbe.contact_threshold) and turns off when the depth falls to [`release_threshold`](api:genesis.options.sensors.tactile.ContactProbe.release_threshold). A `release_threshold` below `contact_threshold` adds hysteresis, and a negative one requires separation before release.
+
+<Video src="/media/videos/contact_depth_probe.mp4" label="Four objects pressed into contact depth probe pads, beside a live plot of the maximum depth on each pad" />
+
+## Kinematic taxels
+
+`KinematicTaxel` adds a spring-damper force model to the depth query. For each taxel it estimates a force from the penetration and the motion of the taxel relative to the object it touches, and a torque from the relative twist:
+
+```python
+s = penetration ** normal_exponent
+F = normal_stiffness * s * n + normal_damping * s * v_n - shear_scalar * v_t
+```
+
+`n` is the surface normal at the taxel, which is the SDF gradient in `"sdf"` mode and the normal of the nearest triangle in `"raycast"` mode. `v_n` and `v_t` are the normal and tangential components of the relative velocity. A [`normal_exponent`](api:genesis.options.sensors.tactile.KinematicTaxel.normal_exponent) of `1.0` gives a linear spring, and `1.5` models Hertzian contact between curved surfaces. `read()` returns a [`KinematicTaxelReturnType`](api:genesis.engine.sensors.kinematic_tactile.KinematicTaxelReturnType) with the fields `force` and `torque`, as in the minimal example.
+
+## Elastomer taxels
+
+`ElastomerTaxel` models the marker displacement that a vision-based tactile sensor tracks in its gel, without simulating the gel. Each taxel reports a 3D displacement caused by indentation and by shear against the tracked geometry, computed with a HydroShear-style model. The shear comes from the sampled point cloud, and the indentation from the SDF of the tracked geometry.
+
+```python
+tactile = scene.add_sensor(
+    gs.sensors.ElastomerTaxel(
+        entity_idx=franka.idx,
+        link_idx_local=franka.get_link("left_finger").idx_local,
+        probe_local_pos=probe_local_pos,  # (ny, nx, 3) grid
+        probe_local_normal=(0.0, -1.0, 0.0),
+        probe_radius=0.002,
+        track_link_idx=(cube.base_link_idx,),
+        dilate_scale=10.0,  # gain on the indentation response
+        shear_scale=100.0,  # gain on the shear response
+    )
+)
+
+displacement = tactile.read()  # m, link frame, shape ([n_envs,] ny, nx, 3)
+```
+
+`lambda_d` and `lambda_s` set how far the indentation and the shear spread to neighboring markers. The out-of-plane bulge grows as a power of the depth, [`normal_exponent`](api:genesis.options.sensors.tactile.ElastomerTaxel.normal_exponent), while the in-plane dilation and the shear stay linear in depth. `compressibility` blends a local bulge with the volume-conserving stretch of an incompressible gel, and `elastomer_thickness` sets the thickness of that gel. On a regular planar grid with one shared normal, Genesis World computes the dilation with a fast Fourier transform (FFT) to keep large arrays fast.
+
+A tracked point anchors shear once its penetration reaches [`contact_threshold`](api:genesis.options.sensors.tactile.ElastomerTaxel.contact_threshold) and releases it when its depth falls to [`release_threshold`](api:genesis.options.sensors.tactile.ElastomerTaxel.release_threshold). A negative `release_threshold` makes a point separate from the surface before it releases.
+
+<Video src="/media/videos/elastomer_taxel.mp4" label="Four objects pressed into elastomer taxel pads, beside a live map of the marker displacement of each taxel" />
+
+## Proximity taxels
+
+`ProximityTaxel` estimates a force and a torque per taxel from the sampled points that fall inside a sphere of radius `probe_radius` around the taxel. It responds before hard contact, so it senses near-touch as well as touch.
+
+```python
+proximity = scene.add_sensor(
+    gs.sensors.ProximityTaxel(
+        entity_idx=pad.idx,
+        link_idx_local=0,
+        probe_local_pos=probe_local_pos.reshape(-1, 3),
+        probe_local_normal=(0.0, 0.0, 1.0),
+        probe_radius=0.008,
+        track_link_idx=(obj.base_link_idx,),
+        n_sample_points=4000,
+        stiffness=200.0,  # N/m
+        shear_coupling=100.0,  # 0.0 reports the normal force alone
+    )
+)
+
+data = proximity.read()
+data.force  # N, link frame, shape ([n_envs,] n_probes, 3)
+data.torque  # N*m, link frame, shape ([n_envs,] n_probes, 3)
+```
+
+`read()` returns a [`ProximityTaxelReturnType`](api:genesis.engine.sensors.point_cloud_tactile.ProximityTaxelReturnType) with the fields `force` and `torque`.
+
+<Video src="/media/videos/proximity_taxel.mp4" label="Four objects, sampled as point clouds, over proximity taxel pads, beside a live map of the force and twist of each taxel" />
+
+## Sensor imperfections
+
+The tactile sensors take the imperfections every sensor accepts (`noise`, `bias`, `random_walk`, `resolution`, `delay`, and `jitter`) and add imperfections of real taxel arrays. They apply to `read()` alone, so `read_ground_truth()` stays clean, and you can train a policy against the noise a real sensor produces.
+
+| Options | Model | Sensors |
+|---|---|---|
+| [`hysteresis_strength`](api:genesis.options.sensors.tactile.KinematicTaxel.hysteresis_strength), [`hysteresis_tau`](api:genesis.options.sensors.tactile.KinematicTaxel.hysteresis_tau) | Viscoelastic hysteresis: a step input overshoots by `hysteresis_strength` and relaxes with the time constant `hysteresis_tau`, in seconds. A cyclic input traces a loading-unloading loop. | All |
+| [`probe_gain`](api:genesis.options.sensors.tactile.KinematicTaxel.probe_gain), [`probe_gain_resample_range`](api:genesis.options.sensors.tactile.KinematicTaxel.probe_gain_resample_range) | Multiplicative gain on the measured depth, one scalar or one value per taxel. With a range, Genesis World draws a new gain per taxel on each `scene.reset()`. | All |
+| [`dead_taxel_probability`](api:genesis.options.sensors.tactile.KinematicTaxel.dead_taxel_probability), [`dead_taxel_value_range`](api:genesis.options.sensors.tactile.KinematicTaxel.dead_taxel_value_range) | Chance that a taxel dies on each `scene.reset()`. A dead taxel reads a constant drawn from `dead_taxel_value_range`. | All |
+| [`crosstalk_strength`](api:genesis.options.sensors.tactile.KinematicTaxel.crosstalk_strength), [`crosstalk_sigma`](api:genesis.options.sensors.tactile.KinematicTaxel.crosstalk_sigma) | Gaussian crosstalk: the force and torque of each taxel spread to its grid neighbors. `crosstalk_strength=1` is a pure Gaussian blur of width `crosstalk_sigma`, in meters. | `KinematicTaxel`, `ProximityTaxel` |
+| [`crosstalk_kernel`](api:genesis.options.sensors.tactile.KinematicTaxel.crosstalk_kernel) | Explicit crosstalk kernel with odd dimensions, whose center is the weight of the taxel itself. Excludes the Gaussian options. | `KinematicTaxel`, `ProximityTaxel` |
+
+Crosstalk needs `probe_local_pos` to be a regular planar `(M, N, 3)` grid. To fit an irregular `KinematicTaxel` layout into a grid, pad it with taxels of `probe_radius=0`, which read zero. [`gaussian_crosstalk_kernel()`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/utils/misc.py) builds a normalized Gaussian kernel:
+
+```python
+import genesis.utils.misc as misc
+
+taxel = scene.add_sensor(
+    gs.sensors.KinematicTaxel(
+        entity_idx=platform.idx,
+        link_idx_local=0,
+        probe_local_pos=grid_positions,  # (M, N, 3) grid
+        probe_radius=0.004,
+        hysteresis_strength=0.5,
+        hysteresis_tau=0.1,
+        probe_gain=1.5,
+        crosstalk_kernel=misc.gaussian_crosstalk_kernel(3, 3, sigma=1.0),
+    )
+)
+```
+
+<Video src="/media/videos/imperfect_kinematic_taxel.mp4" label="The kinematic taxel pads of the sandbox demo with imperfections enabled, beside a live map of the force and twist of each taxel" />
+
+## Citation
+
+These tactile sensors were introduced in [Tactile Genesis: Exploring Tactile Sensors at Scale for Learning Dexterous Tasks](https://neuroagents-lab.github.io/tactile-genesis/). The implementation in Genesis World may behave differently from what the paper reports. If you use the sensors in your research, cite:
+
+```bibtex
+@article{chung2026tactilegenesis,
+  title   = {Tactile Genesis: Exploring Tactile Sensors at Scale for Learning Dexterous Tasks},
+  author  = {Chung, Trinity and Yamazaki, Kashu and Patel, Dhruv and Duburcq, Alexis and Qiao, Yiling and Fragkiadaki, Katerina and Nayebi, Aran},
+  journal = {arXiv preprint},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2606.22332}
+}
+```
+
+## See also
+
+- [Contact and force sensors](./contact.mdx): contact, contact force, and joint torque straight from the rigid solver.
+- [Sensors](./index.mdx): measured and ground-truth reads, history, and batched reads with `scene.read_sensors()`.
+- [Recording data](./recorders.mdx): plot a taxel force field live with `MPLVectorFieldPlot`.

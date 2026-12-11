@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+---
+
+# Profiling simulation performance
+
+Start with the FPS counter and the step breakdown, which are built in. Use a profiler once you know which part of the step to look into.
+
+## Benchmarking against a disposable cache
+
+Genesis World caches its compiled kernels, so the first run of a benchmark measures compilation and the next ones do not. To measure a build from scratch without wiping your cache, point the caches to a throwaway directory:
+
+```bash
+XDG_CACHE_HOME="$(mktemp -d)" GS_CACHE_FILE_PATH="$XDG_CACHE_HOME/genesis" QD_OFFLINE_CACHE_FILE_PATH="$XDG_CACHE_HOME/quadrants" CUDA_CACHE_PATH="$XDG_CACHE_HOME/cuda" python your_script.py
+```
+
+| Variable | Sets |
+|---|---|
+| `GS_CACHE_FILE_PATH` | the cache directory of Genesis World |
+| `QD_OFFLINE_CACHE_FILE_PATH` | the cache directory of the Quadrants compiler |
+| `CUDA_CACHE_PATH` | the cache directory of the CUDA driver |
+| `XDG_CACHE_HOME` | the base cache directory, on Linux only |
+
+## Reading the FPS counter
+
+While the simulation runs, Genesis World logs the rate it achieves:
+
+```text
+Running at 43,000,000.00 FPS (1,433.33 FPS per env, 30000 envs).
+```
+
+The first number is the steps per second summed over every environment, the figure to compare against benchmarks. The second is the rate per environment. The rate counts the whole loop, your own code between two `scene.step()` calls included.
+
+[`ProfilingOptions`](api:genesis.options.profiling.ProfilingOptions) configures the counter. `show_FPS=False` turns it off, and a higher `FPS_tracker_alpha` reads steadier and reacts slower.
+
+## Reading the step breakdown
+
+[`scene.timings`](api:genesis.engine.scene.Scene.timings) maps each phase of the latest step to its wall time in seconds:
+
+| Phase | Covers |
+|---|---|
+| `physics` | the solvers advancing the state |
+| `sensors` | the sensor updates, with `sensors/<class name>` for each sensor class |
+| `rendering` | the viewer refresh |
+| `recorders` | the recorders reading the state |
+| `video` | the cameras recording a frame |
+| `step` | the whole call to `scene.step()` |
+| `period` | the time from the start of the previous step to the start of this one |
+
+A phase that the step skips is absent, and the first step has no `period`. Smooth a reading over several steps with a [`RunningMean`](api:genesis.utils.tools.RunningMean):
+
+```python
+from genesis.utils.tools import RunningMean
+
+step_period = RunningMean(window=100)  # mean of the latest 100 steps
+for _ in range(1000):
+    scene.step()
+    step_period.update(scene.timings["period"])
+steps_per_second = 1.0 / step_period.value
+```
+
+:::warning
+
+On a GPU backend, a phase measures only the time spent launching its kernels, since the GPU runs them asynchronously. Read `period` there, and read the other phases on the CPU backend.
+
+:::
+
+A [trajectory recording](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files) stores these timings for every step, so you can analyze a long run after it ends:
+
+```python
+traj = gs.Scene.load_trajectory("run.gstraj")
+step_periods = np.array([traj.timings(i)["period"] for i in range(len(traj))])
+steps_per_second = 1.0 / np.nanmean(step_periods)
+```
+
+## Measuring throughput
+
+[`examples/speed_benchmark/franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/speed_benchmark/franka.py) is a template for a benchmark on your own hardware. Three settings make it a throughput benchmark:
+
+- **`gs.init(performance_mode=True)`** compiles the kernels for the fixed shapes of the scene, which steps faster and recompiles whenever the scene changes.
+- **`show_viewer=False`** runs headless, since a window caps the loop at display rates.
+- **A large `n_envs`** keeps the GPU busy. Throughput grows with the batch until the GPU runs out of memory.
+
+## Timing GPU kernels with the PyTorch profiler
+
+The PyTorch profiler records every GPU kernel and the gaps between them. Its schedule skips the first steps, which compile kernels, and records the ones after:
+
+```python
+from torch.profiler import ProfilerActivity, profile, schedule
+
+with profile(
+    activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
+    schedule=schedule(wait=80, warmup=3, active=1, repeat=1),
+    with_stack=True,
+) as profiler:
+    for _ in range(100):
+        scene.step()
+        profiler.step()
+profiler.export_chrome_trace("trace.json")
+```
+
+Open `trace.json` in [Perfetto](https://ui.perfetto.dev/). White gaps between GPU kernels mean that the GPU waits for the CPU. If they dominate, more environments will not help until the stalls are gone: see [Writing an efficient RL environment](./efficient-environments.mdx).
+
+To see which Python call launched a kernel, call `qd.sync()` before each step, which lines the CPU and GPU timelines up. Remove it before you measure speed, since it can halve the throughput.
+
+## Timing kernels on the CPU backend
+
+On the CPU backend, use the kernel profiler of Quadrants. Turn it on with `QD_KERNEL_PROFILER=1`, then clear the records after the first steps and print them at the end:
+
+```python
+import quadrants as qd
+
+for i in range(100):
+    if i == 80:
+        qd.profiler.clear_kernel_profiler_info()
+    scene.step()
+qd.profiler.print_kernel_profiler_info()
+```
+
+The profiler slows every kernel, so measure the step rate in a separate run.
+
+## Timing code inside a kernel
+
+A profiler times whole kernels. To time the stages inside one, read the cycle counter with `qd.clock_counter()` around each block. The rigid constraint solver has a buffer for the results, `constraint_state.timers`, with one row per timer and one column per environment:
+
+```python
+for i_b in range(_B):
+    start = qd.clock_counter()
+    # ... the existing body of the loop ...
+    constraint_state.timers[0, i_b] = qd.clock_counter() - start
+```
+
+Read the buffer after a step with `qd_to_torch(scene.rigid_solver.constraint_solver.constraint_state.timers)`. The counter returns GPU cycles at a clock rate that changes as the GPU boosts and throttles, so compare readings with each other rather than reading them as durations. On Metal the counter reads 0.
+
+## See also
+
+- [Writing an efficient RL environment](./efficient-environments.mdx): removing the stalls that the trace shows.
+- [Multi-GPU simulation and training](./multi-gpu.mdx): scaling past one GPU.

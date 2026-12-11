@@ -1,0 +1,103 @@
+---
+sidebar_position: 3
+---
+
+# Nyx renderer
+
+<Video src="/media/videos/nyx_rendering.mp4" label="The Nyx renderer producing photorealistic frames of a Genesis World simulation" />
+
+**Nyx** is the GPU path tracer we built for Genesis World. It renders physically based, photorealistic frames for robotics datasets, demos, and synthetic perception, with physically based rendering (PBR) materials, high-dynamic-range image (HDRI) environment maps, analytic lights, 3D Gaussian splats, multiple cameras and environments, and per-pixel object picking.
+
+Nyx attaches to a scene as a **camera sensor**, through `scene.add_sensor(NyxCameraOptions(...))`, rather than as the scene-wide renderer of [Cameras](./cameras.mdx#rendering-backends). One scene can therefore pair fast rasterized cameras for a control loop with a Nyx camera for the frames you keep. Nyx renders during `scene.step()`, and you read each frame back from `cam.read().rgb`. It replaces the deprecated Luisa ray tracer for photorealistic rendering.
+
+## Installation
+
+Nyx ships as the separate `gs-nyx` package:
+
+```bash
+pip install gs-nyx
+```
+
+Check the installation by importing the plugin next to Genesis World:
+
+```python
+import genesis as gs
+import gs_nyx.nyx_py_renderer as npr
+import gs_nyx.nyx_py_sdk as nps
+from gs_nyx_plugin.nyx_camera_options import NyxCameraOptions
+```
+
+`NyxCameraOptions`, the assets (`nps.EnvironmentMapAsset`, `nps.LightFieldAsset`), and the render modes (`npr.ERenderMode`) all come from `gs-nyx`. Genesis World provides the sensor interface they plug into, `scene.add_sensor()`.
+
+## Minimal example
+
+<Figure src="/media/images/nyx_hello.png" alt="A gold PBR ball on a plane, rendered with Nyx under an HDRI environment map" width="80%" />
+
+This scene renders a gold PBR ball on a plane, lit only by an HDRI environment map. [`examples/01_hello_nyx.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/01_hello_nyx.py) in the Nyx repository is the complete script, which also loads the assets and saves the frame to a PNG file:
+
+```python
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01), show_viewer=False)
+scene.add_entity(morph=gs.morphs.Plane(plane_size=(10.0, 10.0)))
+scene.add_entity(
+    morph=gs.morphs.Mesh(file=PBR_BALL, pos=(0.0, 0.0, 0.0)),
+    surface=gs.surfaces.Gold(),
+)
+
+# How the environment map is encoded.
+env_map = nps.EnvironmentMapAsset()
+env_map.texture = ENV_MAP  # path to an .hdr file
+env_map.layout = nps.EEnvMapLayout.LongLat
+env_map.multiplier = 8
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(-1.0, 1.0, 1.2),
+        lookat=(0.0, 0.0, 0.1),
+        fov=20.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=(env_map,),
+    )
+)
+
+scene.build(n_envs=1)
+scene.step()  # Nyx renders during the step
+
+rgb = cam.read().rgb[0].cpu().numpy()  # frame of environment 0, shape (H, W, 3)
+```
+
+`cam.read().rgb` is a torch tensor holding one image per environment. `spp` (samples per pixel) and `render_mode` trade quality for speed. We recommend `FastPathTracer` while you iterate.
+
+## Rendering a Gaussian splat
+
+<Figure src="/media/images/nyx_gaussian_splat.png" alt="A captured plant Gaussian splat standing on a Genesis World plane, rendered by Nyx" />
+
+Nyx renders captured **3D Gaussian splats** in the same path-traced frame as the simulated geometry. A splat is a `LightFieldAsset` declared on the Nyx camera rather than a Genesis World entity: Nyx collects the `light_fields` of every Nyx sensor at `scene.build()` and renders them at each step. A splat carries its own view-dependent color, so the environment map lights only the simulated geometry next to it.
+
+This camera places a captured plant on a plane. [`examples/05_gaussian_splat.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/05_gaussian_splat.py) in the Nyx repository is the complete script:
+
+```python
+plant = nps.LightFieldAsset()
+plant.type = nps.ELightFieldType.GaussianField
+plant.uri = PLANT_PLY  # path to the captured .ply splat
+# Rotate the capture upright in the Z-up world of Genesis World.
+plant.rotation = nps.quaternion(0.0, 0.0, -0.70710678, 0.70710678)
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(1.0, 1.5, 0.8),
+        lookat=(0.0, 0.0, 0.1),
+        fov=30.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=[env_map],
+        light_fields=[plant],
+    )
+)
+```
+
+## See also
+
+The [Nyx examples](https://github.com/Genesis-Embodied-AI/genesis-nyx/tree/main/examples) cover attached cameras, materials, light types, object picking, and multi-camera and multi-environment rendering. The [Nyx documentation](https://genesis-embodied-ai.github.io/genesis-nyx/) is the reference for every option.

@@ -1,0 +1,128 @@
+---
+sidebar_position: 3
+source_hash: 085927426b8d
+---
+
+# Modèle de contraintes
+
+La résolution des contraintes est la troisième couche d'un sous-pas rigide. Elle prend les contacts issus de la [détection de collisions](./collision-detection.mdx), les butées articulaires et les contraintes d'égalité, et trouve les accélérations qui les satisfont toutes ensemble. Chaque contrainte devient une ou plusieurs lignes d'un unique problème d'optimisation, que le solveur minimise une fois par sous-pas. La formulation est *souple* : une contrainte agit comme un ressort raide et amorti, et tolère une petite violation.
+
+<Diagram id="constraint-solve" />
+
+## Système de contraintes {/* #constraint-system */}
+
+Notons $a = \ddot q$ les accélérations de tous les degrés de liberté (degrees of freedom, dofs), $M(q)$ la matrice de masse (mass matrix), et $a^{\text{unc}} = M^{-1}\tau$ l'accélération non contrainte que la [dynamique directe](./forward-dynamics.mdx) a calculée. Chaque ligne de contrainte a une ligne de jacobienne dans $J$, qui transforme les accélérations en la coordonnée que la ligne contraint, et une accélération de référence $a_{\text{ref}}$ pour cette coordonnée.
+
+Le solveur trouve l'accélération la plus proche de $a^{\text{unc}}$, dans la métrique de la matrice de masse, qui amène $Ja$ vers $a_{\text{ref}}$ :
+
+$$
+\min_{a}\;
+\tfrac12\,(a - a^{\text{unc}})^\top M\,(a - a^{\text{unc}})
+\;+\;
+\tfrac12\,(Ja - a_{\text{ref}})^\top D\,(Ja - a_{\text{ref}}).
+$$
+
+La matrice diagonale $D$ est la raideur de chaque ligne : un grand $D_{ii}$ maintient $Ja$ près de $a_{\text{ref}}$, et un petit le laisse dériver. $D$ est fini, donc aucune contrainte n'est tenue exactement : c'est le sens de *souple* ici.
+
+Sur les lignes actives, l'objectif est quadratique, de gradient et de hessienne
+
+$$
+g = M\,(a - a^{\text{unc}}) + J^\top D\,(Ja - a_{\text{ref}}),
+\qquad
+H = M + J^\top D\,J.
+$$
+
+Une contrainte d'égalité tire dans les deux sens et est toujours active. Un contact et une butée articulaire sont des *inégalités* : un contact ne fait que pousser, et une butée n'agit qu'une fois que l'articulation l'atteint. Une ligne d'inégalité n'est active que tant qu'elle est violée, et les lignes de frottement d'un contact sont bornées par son cône de frottement (friction cone). La recherche linéaire décide quelles lignes d'inégalité sont actives au fil de la résolution.
+
+## Types de contraintes {/* #constraint-types */}
+
+Chaque contrainte se ramène aux trois mêmes éléments : des lignes de jacobienne, des accélérations de référence et des raideurs. Les types diffèrent par la façon dont ils les construisent.
+
+### Contacts et frottement {/* #contacts-and-friction */}
+
+Chaque point de contact devient un bloc de 3 à 10 lignes, selon le cône de frottement et les lignes de frottement supplémentaires que vous activez. L'option `max_contacts` de [`RigidOptions`](api:gs.options.RigidOptions) borne le nombre de points de contact. Quel que soit le cône, l'accélération de référence croît avec la profondeur de pénétration, si bien qu'un contact plus profond repousse plus fort.
+
+[`friction_cone`](api:genesis.options.solvers.RigidOptions.friction_cone) choisit comment les lignes bornent le frottement. Faites glisser la force dans la figure ci-dessous, ou modifiez $\mu$, pour comparer les deux cônes dans le plan tangent d'un contact avec une force normale unitaire :
+
+<FrictionCone />
+
+**Cône pyramidal.** Avec `friction_cone=gs.friction_cone.pyramidal`, un point de contact devient quatre lignes. Chaque ligne est une arête d'une pyramide qui mélange la normale et une direction tangente. Avec la normale de contact $\mathbf n$, les directions tangentes $\mathbf d_1, \mathbf d_2$ et le coefficient de frottement $\mu$, les quatre arêtes sont
+
+$$
+\pm\,\mu\,\mathbf d_1 - \mathbf n
+\qquad\text{and}\qquad
+\pm\,\mu\,\mathbf d_2 - \mathbf n .
+$$
+
+Une force non négative selon chaque arête maintient la force totale dans la pyramide, $|f_{t_1}| + |f_{t_2}| \le \mu f_n$. Dans la figure, c'est le carré tourné de 45 degrés.
+
+**Cône elliptique.** Avec `friction_cone=gs.friction_cone.elliptic`, la ligne normale et les deux lignes de frottement restent séparées, et le frottement est borné de la même façon dans toutes les directions : $\sqrt{f_{t_1}^2 + f_{t_2}^2} \le \mu f_n$, le disque de la figure. Le carré est inscrit dans le disque : les deux cônes coïncident donc selon les axes tangents, et la pyramide autorise moins de frottement selon les diagonales. Avec le cône elliptique, un [`impratio`](api:genesis.options.solvers.RigidOptions.impratio) élevé, le rapport entre la raideur de frottement et la raideur normale, empêche les empilements au repos de glisser lentement. La simulation différentiable (differentiable simulation) ne prend pas en charge le cône elliptique.
+
+**Résolution du contact.** [`contact_resolution`](api:genesis.options.solvers.RigidOptions.contact_resolution) fixe comment la force normale et la force de frottement d'un contact se résolvent l'une par rapport à l'autre :
+
+- **`gs.contact_resolution.convex` :** le contact est un coût convexe unique, comme dans MuJoCo. La limite $\mu f_n$ borne conjointement la partie normale et la partie de frottement : le solveur peut donc satisfaire une forte demande de frottement en augmentant $f_n$, et un corps qui glisse assez vite décolle du sol.
+- **`gs.contact_resolution.signorini` :** le frottement est borné par la force normale que le contact a développée : le glissement n'augmente donc jamais la force normale, et un corps qui glisse décélère à $\mu g$. Le solveur y parvient par approximations successives, ce qui coûte des itérations supplémentaires.
+
+`signorini` exige le cône elliptique, dont la ligne normale est séparée des lignes de frottement, et le solveur de Newton, le seul qui atteint le point fixe des approximations successives. Non renseigné, `contact_resolution` se résout vers `signorini` quand les deux conditions sont remplies et vers `convex` sinon, et `enable_mujoco_compatibility=True` garde `convex`. Genesis World lève une erreur à la création de la scène si vous demandez `signorini` là où il n'est pas disponible.
+
+**Frottement de torsion et de roulement.** Un point de contact ne transmet aucun couple : sans lignes supplémentaires, rien n'empêche un corps de tourner sur place ou une balle de rouler indéfiniment. [`enable_torsional_friction`](api:genesis.options.solvers.RigidOptions.enable_torsional_friction) ajoute une ligne par point qui résiste à la rotation autour de la normale. [`enable_rolling_friction`](api:genesis.options.solvers.RigidOptions.enable_rolling_friction), qui exige le frottement de torsion, ajoute deux lignes qui résistent au roulement autour des axes tangents. Les coefficients `friction_torsional` et `friction_rolling` de [`gs.materials.Rigid`](api:gs.materials.Rigid) fixent leur intensité par geom, sous forme d'un rayon effectif de la zone de contact en mètres, et une paire en contact prend la plus grande de ses deux valeurs. Ces lignes ajoutent un coût de résolution à chaque contact.
+
+### Butées articulaires {/* #joint-limits */}
+
+Une articulation rotoïde ou prismatique peut avoir une limite de position inférieure et une limite supérieure. À l'intérieur de sa plage, l'articulation n'a pas de ligne de butée. Quand la distance à une limite devient négative,
+
+$$
+\phi = q - q_{\min} < 0
+\qquad\text{or}\qquad
+\phi = q_{\max} - q < 0,
+$$
+
+le solveur ajoute une ligne d'inégalité de jacobienne $J = \pm 1$ sur ce degré de liberté, et une accélération de référence qui repousse l'articulation dans sa plage. `enable_joint_limit` active ou désactive les butées pour toute la scène.
+
+La plage vient du fichier de modèle, et `entity.set_dofs_limit(lower, upper, dofs_idx_local)` la modifie sur une scène construite. Pour la modifier dans certains environnements seulement, passez `envs_idx` et réglez `batch_dofs_info=True` dans `RigidOptions`, comme pour les autres paramètres de degré de liberté propres à chaque environnement.
+
+Le frottement sec dans une articulation fonctionne de la même façon : un degré de liberté dont le coefficient de perte par frottement est non nul reçoit une ligne qui résiste à son mouvement jusqu'à une force bornée, qu'il soit ou non près d'une limite.
+
+### Contraintes d'égalité {/* #equality-constraints */}
+
+Une contrainte d'égalité lie deux corps tant qu'elle existe. Genesis World en prend en charge quatre types :
+
+- **Connect :** maintient un point d'un corps en un point d'un autre, ce qui retire 3 degrés de liberté de translation, comme une rotule.
+- **Weld :** maintient deux repères dans une pose relative fixe, ce qui retire les 6 degrés de liberté. L'[exemple de la ventouse](../../../guides/get-started/control-your-robot.mdx#pick-and-place-with-a-suction-cup) en ajoute et en retire une à l'exécution.
+- **Joint :** fait suivre à une articulation scalaire une autre articulation selon un polynôme de degré quatre, ce qui retire 1 degré de liberté, comme des engrenages.
+- **Screw :** restreint le mouvement relatif de deux segments à une hélice autour d'un axe du premier, ce qui retire 5 degrés de liberté, comme un boulon et un écrou. [`add_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_screw_constraint) en ajoute une à l'exécution.
+
+Chaque type écrit dans $J$ des lignes qui ramènent à zéro la vitesse relative contrainte. `disable_constraint=True` désactive toutes les contraintes, contacts compris.
+
+## Accélération de référence et souplesse {/* #reference-acceleration-and-softness */}
+
+L'accélération de référence transforme chaque contrainte en ressort amorti. Pour une ligne dont la violation vaut $\phi$ et varie au rythme $\dot\phi$,
+
+$$
+a_{\text{ref}} = -b\,\dot\phi - k\,\phi .
+$$
+
+Les gains $b$ et $k$ découlent d'une constante de temps et d'un taux d'amortissement : $\phi$ décroît vers zéro en environ `constraint_timeconst` secondes, sans dépassement. Une constante de temps plus courte donne une contrainte plus raide qui corrige plus vite, au prix d'une résolution moins bien conditionnée. La constante de temps ne descend jamais sous deux fois la durée du sous-pas. La raideur $D_{ii}$ est mise à l'échelle par l'inertie inverse de la ligne, si bien que les corps légers et lourds réagissent de la même façon. Un fichier de modèle peut régler les deux par geom ou par articulation avec les attributs MJCF `solref` et `solimp`.
+
+## Résoudre le système {/* #solving-the-system */}
+
+[`constraint_solver`](api:genesis.options.solvers.RigidOptions.constraint_solver) choisit l'algorithme. Les deux variantes minimisent le même objectif et partagent la même recherche linéaire :
+
+- **`gs.constraint_solver.Newton` :** forme la hessienne $H = M + J^\top D J$ et résout $H\,\Delta a = -g$ par une factorisation de Cholesky à chaque itération. Sur le CPU, il peut exploiter la structure en bande de $H$ pour une factorisation creuse (`sparse_solve`). Sur le GPU, il utilise une factorisation dense par tuiles. Il converge en peu d'itérations, et chaque itération calcule une factorisation.
+- **`gs.constraint_solver.CG` :** gradient conjugué préconditionné, avec la matrice de masse comme préconditionneur et une mise à jour de Polak-Ribière. Il n'a besoin que de produits matrice-vecteur, jamais de la hessienne elle-même : il utilise donc moins de mémoire sur une scène avec de nombreux degrés de liberté ou de nombreuses contraintes.
+
+Chaque itération choisit une direction de recherche, puis une **recherche linéaire** trouve la longueur de pas $\alpha$ qui minimise l'objectif selon cette direction. Le long d'une droite, l'objectif est quadratique entre les points où une ligne d'inégalité bascule entre active et inactive : la recherche calcule donc le minimiseur exact en tenant compte de ces bascules. `ls_iterations` et `ls_tolerance` bornent son effort.
+
+La résolution s'arrête après [`iterations`](api:genesis.options.solvers.RigidOptions.iterations) itérations, ou plus tôt dès que la norme du gradient et l'amélioration de l'objectif en une itération passent toutes deux sous
+
+$$
+\varepsilon = \texttt{tolerance} \cdot \overline{m} \cdot n_{\text{dof}},
+$$
+
+où $\overline{m}$ est l'inertie moyenne de la scène et [`tolerance`](api:genesis.options.solvers.RigidOptions.tolerance) une option de `RigidOptions`. Chaque sous-pas part de la solution du précédent quand elle existe, et de $a^{\text{unc}}$ sinon.
+
+## Voir aussi {/* #see-also */}
+
+- [Contraintes d'égalité](../../../guides/physics/equality-constraints.mdx) : déclarer des contraintes d'égalité et activer ou désactiver des contraintes weld à l'exécution.
+- [Corps rigides](../../../guides/physics/rigid-bodies.mdx) : choisir les options de frottement et de solveur pour une scène.
+- [Modèle de contraintes de MuJoCo](https://mujoco.readthedocs.io/en/latest/computation/index.html#constraint-model) : la formulation des contraintes souples, dérivée plus en détail.

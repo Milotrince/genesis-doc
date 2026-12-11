@@ -1,0 +1,103 @@
+---
+sidebar_position: 8
+source_hash: 7814f4badb6f
+---
+
+# 하이브리드 엔티티
+
+<Video src="/media/videos/hybrid_robot.mp4" label="부드러운 MPM 외피를 두른 2링크 팔이 강체 공을 지면 위로 쓸어 내는 모습" />
+
+하이브리드 엔티티(entity)는 부드러운 외피 안에 강체 골격이 들어 있는 엔티티로, 하나의 물체로 시뮬레이션됩니다. 골격은 사용자가 제어하는 조인트를 가지며, 외피는 골격 주위에서 변형되고 접촉하면 되밀어 냅니다. 유연한 매니퓰레이터, 소프트 그리퍼, 그리고 관절이 있는 프레임으로 움직이면서 변형 가능한 표면으로 주변과 닿는 생물에 사용합니다. [`examples/tutorials/advanced_hybrid_robot.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_hybrid_robot.py)가 영상의 팔을 만듭니다.
+
+## 외피가 골격을 따라가는 방식 {/* #how-the-skin-follows-the-skeleton */}
+
+하이브리드 엔티티는 같은 씬의 두 엔티티를 짝짓습니다. 하나는 morph에서 파싱한 골격용 [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity)이고, 다른 하나는 외피용 [`MPMEntity`](api:genesis.engine.entities.mpm_entity.MPMEntity)입니다. 각 외피 입자는 링크 하나에 속하며, 물질점법(material point method, MPM)의 매 서브스텝 후에 커플링이 입자를 그 링크가 지금 입자를 두는 위치 쪽으로 당깁니다.
+
+<Diagram id="hybrid-coupling" />
+
+따라서 엔티티는 강체의 자유도(degree of freedom)로 구동하고, 외피는 그 움직임을 따릅니다. `damping`은 간격을 좁히는 속도를 줄여 양방향으로 커플링을 부드럽게 하고, `soft_dv_coef`는 그 속도 중 외피 입자가 받는 비율을 정합니다. 외피는 MPM 재질이어야 합니다. 엔티티는 재질의 근육 그룹을 통해 각 입자를 링크에 묶으므로, [`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle)을 사용합니다.
+
+## 씬 설정 {/* #scene-setup */}
+
+하이브리드 씬에는 외피를 둘러싸는 MPM 영역과, 작은 타임스텝에 맞을 만큼 부드러운 강체 접촉 응답이 필요합니다. 다음은 예제의 씬입니다.
+
+```python title="examples/tutorials/advanced_hybrid_robot.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=3e-3,
+        substeps=10,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        gravity=(0, 0, -9.8),
+        # ...
+        # Prevent the rigid contact solver from being too stiff otherwise this would cause large impulse, especially
+        # because the simulation timestep must be very small to ensure numerical stability of rigid body dynamics.
+        constraint_timeconst=0.02,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        gravity=(0, 0, 0),  # mimic gravity compensation
+        enable_CPIC=True,
+        lower_bound=(0.0, 0.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    # ...
+)
+```
+
+`enable_CPIC=True`는 입자가 골격의 얇은 링크를 통과하지 못하게 합니다. MPM 영역의 가장자리에 닿은 외피 입자는 그곳에서 멈춥니다. 그러면 골격은 계속 움직이는데 외피가 보이지 않는 벽에 걸린 것처럼 보입니다. 엔티티의 전체 동작 범위를 담도록 `lower_bound`와 `upper_bound`의 크기를 정합니다.
+
+## 엔티티 추가 {/* #adding-the-entity */}
+
+골격에는 [`gs.morphs.URDF`](api:genesis.options.morphs.URDF)를 전달하고, 강체 재질 하나와 부드러운 재질 하나를 담은 [`gs.materials.Hybrid`](api:genesis.engine.materials.hybrid.Hybrid)를 함께 전달합니다.
+
+```python
+robot = scene.add_entity(
+    morph=gs.morphs.URDF(
+        file="urdf/simple/two_link_arm.urdf",
+        pos=(0.5, 0.5, 0.3),
+        scale=0.2,
+        fixed=True,
+    ),
+    material=gs.materials.Hybrid(
+        material_rigid=gs.materials.Rigid(
+            gravity_compensation=1.0,  # cancels gravity on the skeleton
+        ),
+        material_soft=gs.materials.MPM.Muscle(
+            E=1e4,  # Young's modulus in Pa
+            nu=0.45,  # Poisson ratio
+            rho=1000.0,  # kg/m^3
+            model="neohooken",
+        ),
+        thickness=0.05,  # meters of skin grown outward from each link
+        damping=1000.0,
+    ),
+)
+```
+
+Genesis World는 외피를 키웁니다. 충돌 geom을 가진 링크마다 그 geom의 표면을 `thickness`만큼 바깥으로 오프셋하고, 그 결과를 링크에 묶인 MPM 입자로 채웁니다. MPM 솔버의 중력을 끄고 골격에 `gravity_compensation=1.0`을 주면, 팔은 처지지 않고 자세를 유지합니다.
+
+[`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh)도 사용할 수 있으며, 이때는 방향이 반대입니다. Genesis World는 메시를 입자로 채우고, 그로부터 골격을 추출한 뒤, 그 골격으로 강체 링크를 만듭니다. 재질의 콜백 `func_instantiate_soft_from_rigid`, `func_instantiate_rigid_from_soft`, `func_instantiate_rigid_soft_association`이 이 단계를 각각 대체합니다. `use_default_coupling=True`이면 위의 입자별 커플링 대신, 씬의 커플러가 강체 엔티티와 MPM 엔티티를 커플링하는 일반적인 방식으로 두 부분을 커플링합니다.
+
+## 제어 {/* #control */}
+
+하이브리드 엔티티는 강체 엔티티의 제어 메서드를 받아 골격에 전달하며, 골격의 자유도마다 값 하나를 받습니다.
+
+```python
+for i in range(1000):
+    dofs_ctrl = [1.0 * np.sin(2 * np.pi * i * 0.001)] * robot.n_dofs
+    robot.control_dofs_velocity(dofs_ctrl)
+    scene.step()
+```
+
+`control_dofs_position`, `control_dofs_force`와 getter `get_dofs_position`, `get_dofs_velocity`, `get_dofs_force`도 골격에 작용합니다. 외피에는 자체 제어가 없으며, 링크가 움직이므로 외피도 움직입니다. 두 부분을 따로 읽거나 그리려면 [`part_rigid`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_rigid)와 [`part_soft`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_soft)를 사용합니다.
+
+:::tip
+
+하이브리드 동역학은 강성이 큽니다. 시뮬레이션이 불안정하면, 외피의 강성 `E`를 바꾸기 전에 `dt`를 낮추거나, `damping`을 높이거나, 더 큰 `constraint_timeconst`로 강체 접촉을 부드럽게 합니다.
+
+:::
+
+## 참고 항목 {/* #see-also */}
+
+- [근육 구동](./muscle-actuation.mdx): 독립된 MPM 물체와 FEM 물체를 구동합니다.
+- [변형체와 유체](./deformables-and-fluids.mdx): MPM, FEM, PBD, SPH 솔버 중에서 선택합니다.

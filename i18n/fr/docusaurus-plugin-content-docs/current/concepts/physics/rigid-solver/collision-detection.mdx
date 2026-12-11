@@ -1,0 +1,128 @@
+---
+sidebar_position: 2
+source_hash: 9fdc5be32157
+---
+
+# Détection de collisions
+
+La détection de collisions est la deuxième couche d'un sous-pas rigide : elle trouve quelles geoms se touchent, calcule une variété de contact pour chaque paire en contact, et transmet les contacts à la [résolution des contraintes](./constraints.mdx). Elle s'exécute en deux phases, un tri peu coûteux sur des boîtes englobantes puis un test exact par paire restante.
+
+## Phase large {/* #broad-phase */}
+
+Chaque geom reçoit une boîte englobante alignée sur les axes (AABB) dans l'espace du monde, recalculée à chaque sous-pas car les corps bougent. La phase large (broad phase) ne signale que les paires dont les boîtes se chevauchent, ce qui rend quasi linéaire un test qui porterait sinon sur toutes les paires. Elle procède soit par balayage et élagage, soit en testant toutes les paires en parallèle, selon l'option [`broadphase_traversal`](api:genesis.options.solvers.RigidOptions.broadphase_traversal) de [`RigidOptions`](api:gs.options.RigidOptions). Elle écarte aussi les paires qui ne doivent pas entrer en collision :
+
+- **Segments adjacents :** deux geoms du même segment, ou d'un segment parent et de son segment enfant.
+- **Masques de collision :** les paires que leurs masques de bits `contype` et `conaffinity` excluent.
+- **Paires statiques :** deux geoms toutes deux fixées au monde.
+- **Paires endormies :** deux corps [en veille](#contact-islands), sauf si l'un d'eux est éveillé.
+
+[`max_collision_pairs`](api:genesis.options.solvers.RigidOptions.max_collision_pairs) multiplié par `multiplier_collision_broad_phase` borne le nombre de paires candidates que la phase large peut signaler. Une scène qui le dépasse lève une erreur au pas suivant : augmentez donc `multiplier_collision_broad_phase` pour une scène riche en contacts.
+
+## Phase étroite {/* #narrow-phase */}
+
+La phase étroite (narrow phase) résout chaque paire restante en une variété de contact exacte : une normale de contact, une profondeur de pénétration et un ou plusieurs points de contact. Les formes de la paire choisissent l'algorithme :
+
+| Paire de geoms | Algorithme |
+|---|---|
+| Convexe contre convexe, plan compris | Minkowski Portal Refinement (MPR), avec GJK et EPA qui affinent un contact sur lequel MPR n'a pas convergé, ou dont le portail n'est pas le minimal. [`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) choisit GJK et EPA partout. |
+| Plan contre boîte, et boîte contre boîte avec [`box_box_detection=True`](api:genesis.options.solvers.RigidOptions.box_box_detection) | Une routine analytique, qui garde stable une boîte posée à plat sur un plan. |
+| Toute geom contre un terrain en carte de hauteurs | Une routine de terrain qui peut signaler plusieurs points de contact par cellule porteuse. |
+| Un maillage non convexe | Échantillonnage d'un champ de distance signée (SDF) : sommets contre faces d'abord, puis arêtes contre arêtes, en gardant la pénétration la plus profonde. |
+
+MPR et GJK n'ont besoin que d'une seule requête sur une forme, sa fonction de support, décrite ci-dessous. GJK donne aussi la distance entre deux formes séparées, et c'est le chemin par lequel passent les gradients. Il est plus stable que MPR et coûte plus cher par paire. Nous utilisons donc MPR sauf si la scène exige des gradients, et [`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) remplace ce choix.
+
+Un test unique renvoie un seul point de contact, alors qu'une boîte posée à plat sur une table en demande plusieurs. Pour capturer une zone de contact plane, Genesis World incline une geom d'un petit angle autour d'axes orthogonaux à la première normale de contact, refait le test, et garde les contacts supplémentaires qu'il trouve.
+
+Pour lire les contacts et les forces de contact depuis un script, voir [Capteurs de contact et de force](../../../guides/sensing/contact.mdx).
+
+## Fonctions de support {/* #support-functions */}
+
+Pour une forme convexe $S$ et une direction $d$, la **fonction de support** renvoie le point de $S$ le plus éloigné selon $d$ :
+
+$$
+s_S(d) = \arg\max_{x \in S} \; x \cdot d
+$$
+
+C'est le point qu'un plan de normale $d$ touche en premier en glissant vers la forme depuis l'infini. GJK (Gilbert-Johnson-Keerthi) teste si deux formes se coupent et trouve leurs points les plus proches, et MPR trouve la direction et la profondeur de pénétration de deux formes qui se chevauchent. Tous deux explorent la différence de Minkowski $A \ominus B$ des deux formes, dont la fonction de support se décompose en une requête par forme :
+
+$$
+s_{A \ominus B}(d) = s_A(d) - s_B(-d)
+$$
+
+Aucun des deux algorithmes ne lit de faces ni d'arêtes : toute forme qui répond aux requêtes de support peut donc entrer en collision. Chaque type de geom répond à sa façon :
+
+| Geom | Point de support |
+|---|---|
+| Sphère | Le centre, décalé du rayon selon $d$. |
+| Ellipsoïde | Forme fermée, à partir de la direction dans le repère local. |
+| Capsule | L'extrémité de l'axe du côté de $d$, décalée du rayon. |
+| Cylindre | Le point du bord du disque du côté de $d$. |
+| Boîte | Le coin donné par le signe de $d$ selon chaque axe local. |
+| Terrain | Le sommet le plus éloigné de la cellule prismatique active. |
+| Maillage convexe | Une consultation du champ de support précalculé. |
+
+Une primitive a une formule pour son point de support. Un maillage convexe n'en a pas, et la réponse directe, qui projette chaque sommet sur $d$, coûte $O(N)$ par requête pour $N$ sommets, alors que GJK et MPR émettent de nombreuses requêtes par paire et par sous-pas. Le champ de support supprime ce coût.
+
+## Champ de support {/* #support-field */}
+
+Le champ de support répond à une requête de support sur un maillage convexe par la consultation d'une table. Genesis World le construit à `scene.build()`, une table par maillage distinct, partagée par toutes les geoms de ce maillage, et aucune pour un terrain en carte de hauteurs.
+
+### Précalcul {/* #precomputation */}
+
+Deux cartes sphériques couvrent la sphère unité des directions, les pôles de la seconde étant à un quart de tour de ceux de la première. Chaque carte ne stocke que la bande de directions située entre 45 et 135 degrés de ses propres pôles. Une carte divise le tour complet en $n$ pas de longitude, et la cellule $(i, j)$ d'une carte correspond aux angles
+
+$$
+\theta = \frac{i}{n}\,2\pi - \pi \in [-\pi, \pi), \qquad
+\phi = \frac{j}{n}\,\pi \in [\pi/4, 3\pi/4),
+$$
+
+et à la direction $d = (\sin\phi\cos\theta,\; \sin\phi\sin\theta,\; \cos\phi)$ dans les coordonnées de la carte, en radians.
+
+Pour chaque cellule, Genesis World liste chaque sommet qui supporte une direction de la cellule. Ce sont les supports de ses quatre coins, les sommets des faces de l'enveloppe dont la normale tombe dans la cellule, et les deux sommets de chaque arête de l'enveloppe dont l'arc traverse la cellule. Les deux premiers candidats d'une cellule vont dans un enregistrement à l'indice de la cellule, et les autres dans une liste séparée.
+
+### Requête {/* #query */}
+
+Une requête tourne la direction dans le repère local du maillage et la confie à la carte dont les pôles sont les plus éloignés d'elle, ce qui la maintient à au moins 45 degrés de ceux-ci. Elle inverse la correspondance de la carte (`theta = atan2(d_y, d_x)`, `phi = acos(d_z)`) pour trouver la cellule, garde le candidat de la cellule de plus grand produit scalaire, et le ramène dans le repère du monde. La plupart des cellules listent au plus deux candidats, si bien qu'une requête lit quelques sommets au lieu de tous.
+
+Comme une cellule liste chaque sommet qui peut supporter ses directions, le résultat est exact, à l'erreur d'angle du découpage en simple précision près. La liste indique aussi à GJK combien de sommets sont à égalité pour le maximum. GJK perturbe la requête quand le point de support est ambigu, ce qui le garde stable sur les faces planes et les arêtes partagées.
+
+Le temps de construction et la mémoire croissent avec le nombre de maillages distincts dans la scène, puisque les instances d'un même asset partagent une seule table.
+
+:::note
+
+Avec [`enable_mujoco_compatibility=True`](api:genesis.options.solvers.RigidOptions.enable_mujoco_compatibility), une requête sur un maillage parcourt plutôt chaque sommet, pour que son résultat corresponde bit à bit à celui de MuJoCo.
+
+:::
+
+## Îlots de contact et mise en veille {/* #contact-islands */}
+
+Le solveur découpe la scène en **îlots de contact** (contact islands) : des groupes de corps qui interagissent. Chaque arbre cinématique qui a des degrés de liberté (dofs) est un nœud, et les contacts et les contraintes d'égalité relient les nœuds : un îlot est donc une composante connexe de ce graphe. Un robot articulé forme un îlot, et une entité (entity) faite de plusieurs corps libres se découpe en un îlot par corps jusqu'à ce qu'ils se touchent. Le système de contraintes d'un îlot ne dépend d'aucun autre îlot, si bien que le solveur factorise et résout chaque îlot séparément.
+
+La **mise en veille** (hibernation) endort un îlot dès qu'il est au repos. À chaque sous-pas, le solveur compare la plus grande vitesse de degré de liberté de chaque segment éveillé à [`hibernation_thresh_vel`](api:genesis.options.solvers.RigidOptions.hibernation_thresh_vel), en m/s. Il pondère chaque vitesse de degré de liberté par la longueur du degré de liberté, 1 pour une translation et le rayon balayé pour une rotation, si bien qu'une seule vitesse linéaire couvre les deux. Un segment qui reste sous le seuil pendant plusieurs sous-pas consécutifs est prêt à s'endormir, et un îlot s'endort dès que tous ses segments sont prêts, avec les vitesses de ses degrés de liberté mises à zéro.
+
+La résolution des contraintes et la phase large sautent un îlot endormi : dans une scène avec de nombreux corps immobiles, le coût d'un pas suit donc le nombre de corps éveillés. Un îlot se réveille quand un nouveau contact atteint l'un de ses corps, quand l'un de ses segments est actionné, ou quand une force de couplage venue d'un autre solveur agit sur lui. Un nouveau contact le réveille avant la résolution, si bien que le corps réagit dans le même pas.
+
+Activez la mise en veille avec l'option [`use_hibernation`](api:genesis.options.solvers.RigidOptions.use_hibernation) de `RigidOptions` :
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        use_hibernation=True,
+    ),
+)
+```
+
+`use_hibernation` et `hibernation_thresh_vel` commandent le mécanisme, et aucun appel ne permet d'endormir ou de réveiller un corps.
+
+:::note
+
+La mise en veille accélère surtout le backend CPU, où sauter un îlot endormi raccourcit directement le pas séquentiel. Elle n'a aucun effet dans une scène différentiable, car la passe arrière a besoin de chaque corps à chaque pas.
+
+:::
+
+Pour voir les îlots se former et s'endormir, ouvrez la [vue de débogage](../../../guides/viewer/visualization.mdx#debug-view) avec [`islands`](api:genesis.options.solvers.RigidVisOptions.islands) et [`hibernation`](api:genesis.options.solvers.RigidVisOptions.hibernation) activés sur [`RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) : chaque îlot prend une couleur, et ses segments passent au gris pendant qu'il dort. [`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) active les deux, et trace le nombre de corps éveillés à côté de la fréquence des pas.
+
+## Voir aussi {/* #see-also */}
+
+- [Capteurs de contact et de force](../../../guides/sensing/contact.mdx) : les mesures de contact et les mesures tactiles à chaque pas.
+- [Profilage des performances de simulation](../../../guides/performance/profiling.mdx) : mesurer la fréquence des pas.

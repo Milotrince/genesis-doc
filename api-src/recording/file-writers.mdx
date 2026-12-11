@@ -1,0 +1,47 @@
+---
+sidebar_position: 3
+---
+
+# File writers
+
+A file writer records sampled data to disk. Pass one as the `rec_options` argument of `scene.add_recorder`, and the recorder manager samples your data function on schedule and writes each sample to the file. See [Recording and playback](./index.mdx) for the recording workflow and the shared options (`hz`, `buffer_size`, `buffer_full_wait_time`) that every writer inherits.
+
+## `gs.recorders.NPZFile`
+
+Writes samples to a NumPy `.npz` archive. Best for numeric arrays you load back with `numpy.load`.
+
+<ApiObject target="genesis.options.recorders.NPZFile" />
+
+<ApiObject target="genesis.recorders.file_writers.NPZFileWriter" members undocMembers showInheritance />
+
+## `gs.recorders.CSVFile`
+
+Writes samples as rows in a `.csv` file. Best for scalar or low-dimensional data you inspect in a spreadsheet.
+
+<ApiObject target="genesis.options.recorders.CSVFile" />
+
+<ApiObject target="genesis.recorders.file_writers.CSVFileWriter" members undocMembers showInheritance />
+
+## `gs.recorders.VideoFile`
+
+Encodes a stream of image frames to a video file. Pair it with a data function that returns a rendered frame.
+
+<ApiObject target="genesis.options.recorders.VideoFile" />
+
+<ApiObject target="genesis.recorders.file_writers.VideoFileWriter" members undocMembers showInheritance />
+
+## `gs.recorders.TrajectoryFile`
+
+Records the state of the scene itself, one frame per step, to a `.gstraj` file. Register it with `scene.start_recording`, which takes the options alone since the scene is the data source, and open the file with `gs.Scene.load_trajectory` to seek and replay it. See [Checkpoints and simulation state](../../guides/using-the-api/checkpoints.mdx) for the workflow.
+
+<ApiObject target="genesis.options.recorders.TrajectoryFile" />
+
+<ApiObject target="genesis.recorders.trajectory.TrajectoryFileWriter" members undocMembers showInheritance />
+
+<ApiObject target="genesis.recorders.trajectory.Trajectory" members undocMembers />
+
+## See also
+
+- [Recording and playback](./index.mdx): the recording workflow and shared recorder options.
+- [Plotters](./plotters.mdx): live plotting instead of writing to a file.
+- [Checkpoints and simulation state](../../guides/using-the-api/checkpoints.mdx): checkpoints and trajectories of a scene.

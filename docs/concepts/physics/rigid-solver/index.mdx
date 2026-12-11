@@ -1,0 +1,11 @@
+# Rigid solver
+
+The rigid solver simulates articulated rigid bodies: robots, mechanisms, and rigid objects. Each substep runs the stages below, which group into three layers. Click a stage for a summary, and follow its link to the page that explains it.
+
+<StepPipeline initialView="rigid" />
+
+1. **[Forward dynamics](./forward-dynamics.mdx)** places the links from the joint positions, builds the mass matrix, and computes the acceleration under every force except contact and constraints. Integration, the last stage, belongs to this layer too.
+2. **[Collision detection](./collision-detection.mdx)** discards the geom pairs that cannot touch, then computes the exact contacts of the pairs that remain. It also groups the bodies into contact islands, which hibernation puts to sleep.
+3. **[Constraint model](./constraints.mdx)** turns the contacts, the joint limits, and the equality constraints into forces, and corrects the acceleration.
+
+[`gs.options.RigidOptions`](api:gs.options.RigidOptions) configures all three layers. A [coupler](../../../guides/physics/coupling/index.mdx) handles the contacts between rigid bodies and the entities of the other solvers.

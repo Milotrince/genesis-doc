@@ -1,0 +1,236 @@
+[
+  {
+    "title": {
+      "en": "Control a Franka arm",
+      "zh-Hans": "控制 Franka 机械臂",
+      "ja": "Franka アームを制御する",
+      "ko": "Franka 팔 제어",
+      "fr": "Piloter un bras Franka"
+    },
+    "video": "control_your_robot",
+    "script": "tutorials/control_your_robot.py",
+    "page": "/guides/get-started/control-your-robot/",
+    "group": "control"
+  },
+  {
+    "title": {
+      "en": "Batched inverse kinematics",
+      "zh-Hans": "批量逆运动学",
+      "ja": "バッチ逆運動学",
+      "ko": "배치 역기구학",
+      "fr": "Cinématique inverse par lots"
+    },
+    "video": "batched_IK",
+    "script": "tutorials/batched_IK.py",
+    "page": "/guides/robot-control/advanced-ik/",
+    "group": "control"
+  },
+  {
+    "title": {
+      "en": "Multi-link inverse kinematics",
+      "zh-Hans": "多连杆逆运动学",
+      "ja": "複数リンクの逆運動学",
+      "ko": "다중 링크 역기구학",
+      "fr": "Cinématique inverse multi-link"
+    },
+    "video": "ik_multilink",
+    "script": "tutorials/advanced_IK_multilink.py",
+    "page": "/guides/robot-control/advanced-ik/",
+    "group": "control"
+  },
+  {
+    "title": {
+      "en": "MPM soft bodies",
+      "zh-Hans": "MPM 软体",
+      "ja": "MPM 軟体",
+      "ko": "MPM 연체",
+      "fr": "Corps mous MPM"
+    },
+    "video": "mpm",
+    "script": "tutorials/mpm.py",
+    "page": "/guides/physics/deformables-and-fluids/",
+    "group": "soft"
+  },
+  {
+    "title": {
+      "en": "SPH liquid",
+      "zh-Hans": "SPH 液体",
+      "ja": "SPH 液体",
+      "ko": "SPH 액체",
+      "fr": "Liquide SPH"
+    },
+    "video": "sph_liquid",
+    "script": "tutorials/sph_liquid.py",
+    "page": "/guides/physics/deformables-and-fluids/",
+    "group": "soft"
+  },
+  {
+    "title": {
+      "en": "PBD cloth",
+      "zh-Hans": "PBD 布料",
+      "ja": "PBD 布",
+      "ko": "PBD 천",
+      "fr": "Tissu PBD"
+    },
+    "video": "pbd_cloth",
+    "script": "tutorials/pbd_cloth.py",
+    "page": "/guides/physics/deformables-and-fluids/",
+    "group": "soft"
+  },
+  {
+    "title": {
+      "en": "Muscle-driven worm",
+      "zh-Hans": "肌肉驱动的蠕虫",
+      "ja": "筋肉で動くワーム",
+      "ko": "근육으로 움직이는 벌레",
+      "fr": "Ver mû par des muscles"
+    },
+    "video": "worm",
+    "script": "tutorials/advanced_worm.py",
+    "page": "/guides/physics/muscle-actuation/",
+    "group": "soft"
+  },
+  {
+    "title": {
+      "en": "Hybrid soft-rigid robot",
+      "zh-Hans": "软硬混合机器人",
+      "ja": "軟体と剛体のハイブリッドロボット",
+      "ko": "연체-강체 하이브리드 로봇",
+      "fr": "Robot hybride mou-rigide"
+    },
+    "video": "hybrid_robot",
+    "script": "tutorials/advanced_hybrid_robot.py",
+    "page": "/guides/physics/muscle-actuation/",
+    "group": "soft"
+  },
+  {
+    "title": {
+      "en": "IMU on a moving arm",
+      "zh-Hans": "运动机械臂上的 IMU",
+      "ja": "動くアームに付けた IMU",
+      "ko": "움직이는 팔의 IMU",
+      "fr": "IMU sur un bras en mouvement"
+    },
+    "video": "imu",
+    "script": "sensors/imu_franka.py",
+    "page": "/guides/sensing/imu/",
+    "group": "sensing"
+  },
+  {
+    "title": {
+      "en": "Elastomer tactile skin",
+      "zh-Hans": "弹性体触觉皮肤",
+      "ja": "elastomer 触覚スキン",
+      "ko": "elastomer 촉각 스킨",
+      "fr": "Peau tactile en élastomère"
+    },
+    "video": "elastomer_taxel",
+    "script": "sensors/tactile_sandbox.py",
+    "page": "/guides/sensing/tactile/",
+    "group": "sensing"
+  },
+  {
+    "title": {
+      "en": "Depth camera",
+      "zh-Hans": "深度相机",
+      "ja": "深度カメラ",
+      "ko": "깊이 카메라",
+      "fr": "Caméra de profondeur"
+    },
+    "video": "depth_camera",
+    "script": "sensors/lidar_teleop.py",
+    "page": "/guides/sensing/raycaster/",
+    "group": "sensing"
+  },
+  {
+    "title": {
+      "en": "Temperature grid",
+      "zh-Hans": "温度网格",
+      "ja": "温度グリッド",
+      "ko": "온도 그리드",
+      "fr": "Grille de température"
+    },
+    "video": "temperaturegrid",
+    "script": "sensors/temperature_grid.py",
+    "page": "/guides/sensing/temperature-grid/",
+    "group": "sensing"
+  },
+  {
+    "title": {
+      "en": "Drone hover policy",
+      "zh-Hans": "无人机悬停策略",
+      "ja": "ドローンのホバリング方策",
+      "ko": "드론 호버링 정책",
+      "fr": "Politique de vol stationnaire de drone"
+    },
+    "video": "hover_env",
+    "script": "drone/hover_train.py",
+    "page": "/guides/policy-training/examples/drone-hover/",
+    "group": "learning"
+  },
+  {
+    "title": {
+      "en": "Go2 locomotion policy",
+      "zh-Hans": "Go2 行走策略",
+      "ja": "Go2 の歩行方策",
+      "ko": "Go2 보행 정책",
+      "fr": "Politique de locomotion Go2"
+    },
+    "video": "locomotion_eval",
+    "script": "locomotion/go2_train.py",
+    "page": "/guides/policy-training/examples/locomotion/",
+    "group": "learning"
+  },
+  {
+    "title": {
+      "en": "Franka grasping policy",
+      "zh-Hans": "Franka 抓取策略",
+      "ja": "Franka の把持方策",
+      "ko": "Franka 파지 정책",
+      "fr": "Politique de saisie Franka"
+    },
+    "video": "manipulation_rl",
+    "script": "manipulation/grasp_train.py",
+    "page": "/guides/policy-training/examples/manipulation/",
+    "group": "learning"
+  },
+  {
+    "title": {
+      "en": "Recording a camera",
+      "zh-Hans": "录制相机画面",
+      "ja": "カメラを録画する",
+      "ko": "카메라 녹화",
+      "fr": "Enregistrer une caméra"
+    },
+    "video": "cam_record",
+    "script": "tutorials/visualization.py",
+    "page": "/guides/rendering/cameras/",
+    "group": "visual"
+  },
+  {
+    "title": {
+      "en": "Mouse interaction in the viewer",
+      "zh-Hans": "在查看器中用鼠标交互",
+      "ja": "ビューアーでのマウス操作",
+      "ko": "Viewer에서 마우스 상호작용",
+      "fr": "Interaction à la souris dans la visionneuse"
+    },
+    "video": "viewer_plugin_mouse_spring",
+    "script": "viewer_plugin/mouse_interaction.py",
+    "page": "/guides/viewer/viewer-plugins/",
+    "group": "visual"
+  },
+  {
+    "title": {
+      "en": "ImGui overlay",
+      "zh-Hans": "ImGui 叠加界面",
+      "ja": "ImGui オーバーレイ",
+      "ko": "ImGui 오버레이",
+      "fr": "Surcouche ImGui"
+    },
+    "video": "viewer_plugin_imgui_overlay",
+    "script": "gui/imgui_joint_control.py",
+    "page": "/guides/viewer/interactive-debugging/",
+    "group": "visual"
+  }
+]

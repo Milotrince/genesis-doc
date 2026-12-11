@@ -1,0 +1,51 @@
+---
+sidebar_position: 1
+---
+
+# Installation
+
+0. Check the prerequisites: Python 3.12 to 3.14, and the driver of your GPU if you simulate on one. On an NVIDIA GPU, the driver must support your CUDA version.
+1. Install PyTorch by following the [official instructions](https://pytorch.org/get-started/locally/) for your platform and CUDA version.
+2. Install Genesis World with pip:
+
+   ```bash
+   pip install genesis-world
+   ```
+
+   In a [uv](https://docs.astral.sh/uv/) project, add it instead:
+
+   ```bash
+   uv add genesis-world
+   ```
+
+<div className="step-done">
+
+To check the install, run [Hello, Genesis World](./hello-genesis-world.mdx).
+
+</div>
+
+## Supported platforms
+
+`gs.init()` selects the backend that runs the simulation. `gs.gpu` resolves to the GPU backend your machine has: `gs.cuda` for NVIDIA, `gs.amdgpu` for AMD through ROCm, or `gs.metal` for Apple Silicon. It falls back to `gs.cpu` with a warning when there is none. `gs.cpu` runs everywhere.
+
+| Backend | Hardware | OS | PyTorch |
+|---|---|---|---|
+| `gs.cpu` | Any CPU | Linux, macOS, Windows | 2.8 or later |
+| `gs.cuda` | NVIDIA GPU | Linux, Windows | 2.8 or later |
+| `gs.amdgpu` | AMD GPU | Linux, Windows | 2.11 or later |
+| `gs.metal` | Apple Silicon GPU | macOS | 2.12 or later |
+
+The viewer and offscreen rendering run on every platform.
+
+## Optional components
+
+For features on top of the core physics engine, install these extras. The base install already holds the rigid and soft-body solvers, the viewer, and the rasterizer.
+
+| Feature | Install | See |
+|---|---|---|
+| Nyx renderer, for photorealistic frames | `pip install gs-nyx` | [Nyx renderer](../rendering/nyx-renderer.mdx) |
+| IPC coupler ([`gs.options.IPCCouplerOptions`](api:gs.options.IPCCouplerOptions)), built on [libuipc](https://github.com/spiriMirror/libuipc) | `pip install pyuipc`, on Linux and Windows x86 with an NVIDIA GPU | [IPC coupler](../physics/coupling/ipc-coupler.mdx) |
+| USD assets | `pip install "genesis-world[usd]"` | [USD import](../assets/usd-import.mdx#installation) |
+| Ray tracer built on [LuisaCompute](https://github.com/LuisaGroup/LuisaCompute) | build from source | [Cameras](../rendering/cameras.mdx) |
+
+We recommend Nyx over the LuisaCompute ray tracer, which is deprecated.

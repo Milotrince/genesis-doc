@@ -1,0 +1,156 @@
+---
+sidebar_position: 5
+---
+
+# Camera sensors
+
+A camera sensor renders the scene to an RGB image off-screen and returns it as a tensor through `read()`, like any other [sensor](./index.mdx). It can be fixed in the world or mounted on a moving link, and it renders only when you read it. Use it for the image observations of a policy, for instance a wrist camera.
+
+Genesis World has two other ways to look at a scene, and the choice depends on who consumes the pixels:
+
+<Diagram id="camera-choice" />
+
+The **viewer** is the interactive window, described in [Visualization](../viewer/visualization.mdx). The **visualization camera** renders color, depth, segmentation, and surface normals on demand and records video, as described in [Cameras](../rendering/cameras.mdx). For depth as a sensor reading, use the [depth camera raycaster](./raycaster.mdx#depth-cameras).
+
+The complete script is [`examples/sensors/camera_as_sensor.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/camera_as_sensor.py), which adds fixed and attached cameras for each rendering backend and saves their frames.
+
+## Minimal example
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=False)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Sphere(radius=0.5, pos=(0.0, 0.0, 2.0)))
+
+camera = scene.add_sensor(
+    gs.sensors.RasterizerCameraOptions(
+        res=(500, 600),  # (width, height), pixels
+        pos=(3.0, 0.0, 2.0),  # m, world frame for a camera attached to no link
+        lookat=(0.0, 0.0, 1.0),
+        fov=60.0,  # vertical field of view, degrees
+    ),
+)
+
+scene.build()
+scene.step()
+
+data = camera.read()
+data.rgb.shape  # (600, 500, 3)
+```
+
+The rasterizer needs no extra setup, so this example runs on every platform.
+
+## What read() returns
+
+`read()` renders the scene if it changed since the last render, then returns a [`CameraReturnType`](api:genesis.engine.sensors.camera.CameraReturnType), a named tuple whose single field `rgb` is the color image:
+
+```python
+data = camera.read()
+rgb = data.rgb  # uint8, 0 to 255, shape ([n_envs,] H, W, 3)
+```
+
+`res` is `(width, height)`, while the image is stored row by row as `(H, W, 3)` with `H = res[1]` and `W = res[0]`, as NumPy images are. Two reads in the same step share one render. Pass `envs_idx` to read some of the environments:
+
+```python
+data = camera.read(envs_idx=[0, 2])
+data.rgb.shape  # (2, H, W, 3)
+```
+
+`read()` returns a tensor on the device of the simulation. Convert it with `tensor_to_array` before handing it to a library that expects NumPy:
+
+```python
+import matplotlib.pyplot as plt
+
+from genesis.utils.misc import tensor_to_array
+
+plt.imsave("frame.png", tensor_to_array(camera.read().rgb))
+```
+
+Camera sensors return their image through `read()` alone. `scene.read_sensors()` does not render them, and they reject `history_length`, `delay`, and `jitter`.
+
+## Rendering backends
+
+The options class selects the backend. All three share `res`, `pos`, `lookat`, `up`, `fov`, and `lights`:
+
+| Options class | Backend | Parallel environments | Use it for |
+|---|---|---|---|
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL rasterizer | supported | fast images on any platform, and fisheye lenses |
+| [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | LuisaRender path tracer | one environment at most | photorealistic offline images |
+| [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | Madrona batch renderer | rendered together on the GPU | images for training on many environments, CUDA only |
+
+A ray-tracer camera also needs the ray-tracing renderer on the scene, `gs.Scene(renderer=gs.renderers.RayTracer(...))`, and raises at build time without it. For photorealistic path tracing, we recommend the [Nyx renderer](../rendering/nyx-renderer.mdx). All batch-renderer cameras of a scene must share one resolution.
+
+Each backend adds its own options: `near` and `far` clipping planes for the rasterizer and the batch renderer, the fisheye `model` and `lens` for the rasterizer, and `spp`, `denoise`, and thin-lens depth of field for the ray tracer. The options classes list them all.
+
+## Attaching a camera to a link
+
+Set `entity_idx`, and `link_idx_local` for a link other than the first, to mount the camera on an entity. The camera then follows the link, and `pos`, `lookat`, and `up` are in the frame of the link:
+
+```python
+camera = scene.add_sensor(
+    gs.sensors.RasterizerCameraOptions(
+        res=(500, 600),
+        pos=(0.0, 0.0, 1.0),  # m, in the link frame
+        lookat=(0.0, 0.0, 0.0),
+        fov=70.0,
+        entity_idx=robot.idx,
+        link_idx_local=0,
+    ),
+)
+```
+
+To give the mounting as a matrix instead, pass `offset_T`, the 4×4 homogeneous transform of the camera in the frame of the link. It replaces `pos`, `lookat`, and `up`. The camera looks down its local -Z axis.
+
+## Fisheye cameras {/* #fisheye-cameras */}
+
+A rasterizer camera with `model="fisheye"` sees through a fisheye lens, whose view can span more than the half space in front of it. Without a calibrated lens, it is an equidistant projection, and `fov` is the angle that the circle inscribed in the image spans, up to 360 degrees:
+
+```python
+gs.sensors.RasterizerCameraOptions(
+    res=(640, 640),
+    model="fisheye",
+    fov=220.0,  # degrees, across the inscribed circle
+)
+```
+
+To match a real camera, pass the calibration from the fisheye module of OpenCV, the Kannala-Brandt model, as a [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens). The lens selects the fisheye model and sets the field of view, so leave `model` and `fov` unset. Calibrated intrinsics hold at the resolution of the calibration, so scale them with the image. This excerpt from [`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py) renders a calibrated wrist camera at half its resolution:
+
+```python title="examples/sensors/fisheye_camera_franka.py"
+scale = 0.5
+wrist_camera = scene.add_sensor(
+    RasterizerCameraOptions(
+        res=(int(1600 * scale), int(1200 * scale)),
+        lens=gs.options.FisheyeLens(
+            intrinsics=(
+                (532.684 * scale, 0.0, 821.626 * scale),
+                (0.0, 532.656 * scale, 615.761 * scale),
+                (0.0, 0.0, 1.0),
+            ),
+            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
+        ),
+        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
+    )
+)
+```
+
+The rasterizer renders every face of a cube map around the camera that the image reaches, then resamples them into the fisheye image. A fisheye image therefore costs up to six renders of the scene, against one for a pinhole image.
+
+## Multiple environments
+
+Build with `n_envs` and `read()` returns one image per environment:
+
+```python
+scene.build(n_envs=4)
+scene.step()
+
+camera.read().rgb.shape  # (4, H, W, 3)
+```
+
+## See also
+
+- [Cameras](../rendering/cameras.mdx): depth, segmentation, and normal images, and video recording, with the visualization camera.
+- [Raycaster sensors](./raycaster.mdx): depth images and point clouds from rays.
+- [Recording data](./recorders.mdx): save camera frames with `VideoFile`, or show them live with `MPLImagePlot`.

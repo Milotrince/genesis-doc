@@ -1,0 +1,52 @@
+---
+sidebar_position: 1
+source_hash: c490819bb7dc
+---
+
+# Installation
+
+0. Vérifiez les prérequis : Python 3.12 à 3.14, et le pilote de votre GPU si vous simulez dessus. Sur un GPU NVIDIA, le pilote doit prendre en charge votre version de CUDA.
+1. Installez PyTorch en suivant les [instructions officielles](https://pytorch.org/get-started/locally/) pour votre plateforme et votre version de CUDA.
+2. Installez Genesis World avec pip :
+
+   ```bash
+   pip install genesis-world
+   ```
+
+   Dans un projet [uv](https://docs.astral.sh/uv/), ajoutez-le plutôt au projet :
+
+   ```bash
+   uv add genesis-world
+   ```
+
+<div className="step-done">
+
+Pour vérifier l'installation, exécutez [Bonjour, Genesis World](./hello-genesis-world.mdx).
+
+</div>
+
+## Plateformes prises en charge {/* #supported-platforms */}
+
+`gs.init()` choisit le backend qui exécute la simulation. `gs.gpu` se résout vers le backend GPU de votre machine : `gs.cuda` pour NVIDIA, `gs.amdgpu` pour AMD via ROCm, ou `gs.metal` pour Apple Silicon. S'il n'y en a aucun, il se replie sur `gs.cpu` avec un avertissement. `gs.cpu` fonctionne partout.
+
+| Backend | Matériel | OS | PyTorch |
+|---|---|---|---|
+| `gs.cpu` | Tout CPU | Linux, macOS, Windows | 2.8 ou plus récent |
+| `gs.cuda` | GPU NVIDIA | Linux, Windows | 2.8 ou plus récent |
+| `gs.amdgpu` | GPU AMD | Linux, Windows | 2.11 ou plus récent |
+| `gs.metal` | GPU Apple Silicon | macOS | 2.12 ou plus récent |
+
+La visionneuse et le rendu hors écran fonctionnent sur toutes les plateformes.
+
+## Composants optionnels {/* #optional-components */}
+
+Pour les fonctionnalités qui s'ajoutent au moteur physique de base, installez ces extras. L'installation de base contient déjà les solveurs de corps rigides et de corps mous (soft bodies), la visionneuse et le rastériseur.
+
+| Fonctionnalité | Installation | Voir |
+|---|---|---|
+| Moteur de rendu Nyx, pour des images photoréalistes | `pip install gs-nyx` | [Moteur de rendu Nyx](../rendering/nyx-renderer.mdx) |
+| Coupleur IPC (IPC coupler) ([`gs.options.IPCCouplerOptions`](api:gs.options.IPCCouplerOptions)), construit sur [libuipc](https://github.com/spiriMirror/libuipc) | `pip install pyuipc`, sous Linux et Windows x86 avec un GPU NVIDIA | [Coupleur IPC](../physics/coupling/ipc-coupler.mdx) |
+| Assets USD | `pip install "genesis-world[usd]"` | [Import USD](../assets/usd-import.mdx#installation) |
+| Lanceur de rayons construit sur [LuisaCompute](https://github.com/LuisaGroup/LuisaCompute) | compilation depuis les sources | [Caméras](../rendering/cameras.mdx) |
+
+Nous recommandons Nyx plutôt que le lanceur de rayons LuisaCompute, qui est obsolète.

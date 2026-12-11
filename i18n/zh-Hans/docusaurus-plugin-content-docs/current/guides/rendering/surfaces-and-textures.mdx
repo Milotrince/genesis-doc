@@ -1,0 +1,194 @@
+---
+sidebar_position: 2
+source_hash: 00dff33ab04a
+---
+
+# 表面与纹理
+
+<Figure src="/media/images/raytracing_demo.png" alt="具有粗糙、光滑、铁、金、玻璃、半透明和带纹理表面的球体，在铝制地面上经光线追踪渲染">
+  <code>examples/rendering/demo.py</code> 中的各种表面，由光线追踪器渲染。
+</Figure>
+
+**表面**决定实体（entity）渲染出来的外观：颜色、光泽度、透明度和纹理贴图。它是实体的第三项描述，另外两项是 [morph](../../api/engine/entity/morph/index.mdx)（几何形状和初始位姿）和[材料](../../api/engine/material/index.mdx)（物理行为）。表面只改变渲染出来的图像，从不影响实体的运动或碰撞。
+
+把表面作为 `surface=` 传给 `scene.add_entity()`。以下节选自 [`examples/rendering/demo.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/demo.py)，该脚本为每种表面类型渲染一个球体：
+
+```python title="examples/rendering/demo.py"
+scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file="meshes/sphere.obj",
+        scale=0.5,
+        pos=(0.0, -0.6, 0.0),
+    ),
+    material=gs.materials.Kinematic(),
+    surface=gs.surfaces.Smooth(
+        color=(0.6, 0.8, 1.0),
+    ),
+)
+```
+
+不指定表面时，Genesis World 使用 [`gs.surfaces.Default`](api:genesis.options.surfaces.Default)，并保留资产文件中定义的材质。`.glb` 或带纹理的 `.obj` 自带外观，因此只有在需要覆盖它时才传入表面。
+
+## 选择表面 {/* #choosing-a-surface */}
+
+每种表面都是基于物理的渲染（physically based rendering，PBR）材质，各个类的区别在于默认值。选择最接近目标效果的类，再覆盖个别属性。
+
+| 表面 | 说明 |
+|---|---|
+| `gs.surfaces.Default` | 通用的 Disney principled 双向散射分布函数（BSDF），是 [`BSDF`](api:genesis.options.surfaces.BSDF) 的别名 |
+| [`gs.surfaces.Rough`](api:genesis.options.surfaces.Rough) | 哑光塑料 |
+| [`gs.surfaces.Smooth`](api:genesis.options.surfaces.Smooth) | 光面塑料 |
+| [`gs.surfaces.Reflective`](api:genesis.options.surfaces.Reflective) | 接近镜面的塑料 |
+| [`gs.surfaces.Metal`](api:genesis.options.surfaces.Metal) | 带有所属金属色调的导体 |
+| [`gs.surfaces.Glass`](api:genesis.options.surfaces.Glass) | 镜面反射与折射 |
+| [`gs.surfaces.Water`](api:genesis.options.surfaces.Water) | 为水调校的玻璃 |
+| [`gs.surfaces.Emission`](api:genesis.options.surfaces.Emission) | 自发光，可作为光线追踪器的光源 |
+
+[`Iron`](api:genesis.options.surfaces.Iron)、[`Gold`](api:genesis.options.surfaces.Gold)、[`Copper`](api:genesis.options.surfaces.Copper) 和 [`Aluminium`](api:genesis.options.surfaces.Aluminium) 是设置了相应 `metal_type` 的 `Metal`。`metal_type` 还可以取 `"brass"`、`"titanium"`、`"vanadium"` 和 `"lithium"`，每种都有各自的反射率。
+
+```python
+# Both spheres are gold: the second spells out what the shortcut sets.
+scene.add_entity(morph=gold_sphere, surface=gs.surfaces.Gold())
+scene.add_entity(morph=gold_sphere, surface=gs.surfaces.Metal(metal_type="gold"))
+```
+
+## 设置颜色和 PBR 属性 {/* #setting-color-and-pbr-properties */}
+
+每个 PBR 通道都是一张纹理，只存一个常量的通道可以用快捷参数代替纹理对象：`color`、`opacity`、`roughness`、`metallic`、`emissive` 和 `ior`。
+
+```python
+surface = gs.surfaces.Default(
+    color=(0.8, 0.2, 0.2),  # base color, RGB in [0, 1]
+    roughness=0.4,  # 0 is mirror-smooth, 1 is fully matte
+    metallic=0.0,  # 0 is dielectric, 1 is metal
+)
+```
+
+颜色的第四个分量是不透明度，因此 `color=(r, g, b, a)` 让表面变为半透明：
+
+```python
+gs.surfaces.Smooth(color=(1.0, 1.0, 1.0, 0.5))  # 50% transparent glossy plastic
+```
+
+快捷参数遵循两条规则：
+
+- **快捷参数与其对应的纹理互斥。** 在大多数表面上 `color` 填充 `diffuse_texture`，在 `Glass` 和 `Water` 上填充 `specular_texture`，在 `Emission` 上填充 `emissive_texture`，同时传入快捷参数和它所填充的纹理会抛出错误。
+- **快捷参数只作用于表面具有的通道。** `metallic` 作用于 `Default` 和 `BSDF`。其他表面没有 metallic 通道，会忽略该参数，因为它们的类型已经决定了反射率。
+
+## 纹理 {/* #textures */}
+
+当某个属性在表面上不均匀时（例如木纹、喷涂的标志或粗糙度贴图），提供一张纹理。纹理位于 `gs.textures` 下：
+
+| 纹理 | 内容 |
+|---|---|
+| [`ColorTexture(color=...)`](api:genesis.options.textures.ColorTexture) | 一种均匀颜色，用于要求纹理对象的参数 |
+| [`ImageTexture(image_path=..., encoding=...)`](api:genesis.options.textures.ImageTexture) | 按网格纹理坐标采样的图像 |
+| [`BatchTexture`](api:genesis.options.textures.BatchTexture) | 每个环境一张纹理，由批量渲染器绘制（[并行仿真](../get-started/parallel-simulation.mdx)） |
+| [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | 在仿真运行时变化的图像（见[下文](#changing-a-texture-at-runtime)） |
+
+把每张纹理分配给它驱动的通道：基础颜色给 `diffuse_texture`，数据贴图给 `roughness_texture`、`normal_texture`、`occlusion_texture`、`opacity_texture` 等。
+
+```python
+surface = gs.surfaces.Default(
+    diffuse_texture=gs.textures.ImageTexture(image_path="textures/checker.png"),
+    roughness_texture=gs.textures.ImageTexture(image_path="rough.png", encoding="linear"),
+    normal_texture=gs.textures.ImageTexture(image_path="normal.png", encoding="linear"),
+)
+```
+
+:::warning
+
+对所有存储数据而非颜色的贴图设置 `encoding="linear"`：粗糙度、金属度、法线、遮蔽和不透明度贴图。默认的 [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) 会施加伽马校正，这对彩色图像是正确的，但会破坏数据贴图。`.hdr` 和 `.exr` 文件必须使用 `encoding="linear"`，其他编码会抛出错误。
+
+:::
+
+Genesis World 先相对于当前工作目录解析图像路径，再相对于包内自带的资产目录（`genesis/assets`）解析。因此 `"textures/checker.png"` 能加载 Genesis World 自带的棋盘格图像。
+
+### 在运行时更换纹理 {/* #changing-a-texture-at-runtime */}
+
+`DynamicTexture` 用一张在仿真运行时变化的图像填充漫反射贴图或自发光贴图，例如屏幕或指示灯。声明其图像的 `resolution` 和 `variants`，即每个环境可以切换的图像。构建之后，`set_texture(variant=...)` 为每个环境显示一个变体。设置 `is_batched=True` 时，每个环境还持有一张自己的图像，由 `set_texture(pixels)` 写入。以两个环境中的一只鸭子为例：
+
+```python
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck/duck.obj", scale=0.0005, euler=(90.0, 0.0, 90.0), fixed=True),
+    surface=gs.surfaces.Default(
+        diffuse_texture=gs.textures.DynamicTexture(
+            resolution=(256, 256),  # (width, height), pixels
+            variants={
+                "asset": None,  # the texture the asset gives the map
+                "purple": gs.textures.ColorTexture(color=(0.71, 0.62, 0.86)),
+            },
+            is_batched=True,
+        ),
+    ),
+)
+scene.build(n_envs=2)
+
+duck.set_texture(variant="purple")  # every environment
+duck.set_texture(variant=["asset", "purple"])  # one variant per environment
+duck.set_texture(np.random.rand(2, 3))  # one RGB color per environment, written to the batched image
+```
+
+构建时和重置后，每个环境都显示第一个变体。网格需要有纹理坐标，并且只有光栅化器会绘制动态纹理。完整脚本 [`examples/rendering/dynamic_texture.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/dynamic_texture.py) 还用鼠标在纹理上绘画。
+
+## 光线追踪场景的照明 {/* #lighting-a-ray-traced-scene */}
+
+Luisa 光线追踪器（`gs.renderers.RayTracer`，请参阅[相机](./cameras.mdx#ray-tracing-with-luisa)）用自发光几何体照亮场景：`RayTracer(lights=...)` 中列出的球形光源、用 `scene.add_mesh_light()` 添加的网格，以及所有具有 `Emission` 表面的实体。环境贴图把同样的思路用于背景：包围场景的球面上的一张自发光图像照亮其中的一切。光线追踪器还会完整计算反射、折射和透射，而光栅化器只做近似。
+
+以下节选自 `examples/rendering/demo.py`，设置一张环境贴图和一个球形光源：
+
+```python title="examples/rendering/demo.py"
+scene = gs.Scene(
+    # ...
+    renderer=gs.renderers.RayTracer(  # type: ignore
+        env_surface=gs.surfaces.Emission(
+            emissive_texture=gs.textures.ImageTexture(
+                image_path="textures/indoor_bright.png",
+            ),
+        ),
+        env_radius=15.0,
+        env_euler=(0, 0, 180),
+        lights=[
+            {"pos": (0.0, 0.0, 10.0), "radius": 3.0, "color": (15.0, 15.0, 15.0)},
+        ],
+    ),
+    # ...
+)
+```
+
+`env_radius` 是环境球的半径，单位为米。`env_euler` 旋转贴图，取值为以度为单位的外旋 x-y-z 角。
+
+## 表面绘制在哪种几何体上 {/* #geometry-a-surface-is-drawn-on */}
+
+实体的材料决定其表面覆盖哪种几何体。固体绘制其视觉网格，网格随仿真移动或变形。液体或颗粒材料绘制从其粒子重建出的表面。要改为查看碰撞几何体、粒子或四面体，切换到[调试视图](../viewer/visualization.mdx#debug-view)，表面设置保持不变。
+
+## 泡沫与飞沫 {/* #foam-and-spray */}
+
+快速运动的流体会卷入空气：破碎浪花上的白水、溅起的飞沫、表面下被裹挟的气泡。光线追踪器把这些效果渲染为基于粒子的流体周围的次级泡沫粒子。泡沫是一种渲染效果，因此物理保持不变，光栅化器也不绘制泡沫。
+
+在流体的表面上用 `generate_foam=True` 启用，并用 [`gs.options.FoamOptions`](api:genesis.options.misc.FoamOptions) 调节：
+
+```python
+scene.add_entity(
+    material=gs.materials.SPH.Liquid(),
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.4, 0.4, 0.4)),
+    surface=gs.surfaces.Water(
+        generate_foam=True,
+        foam_options=gs.options.FoamOptions(
+            radius_scale=0.2,  # foam particle radius, relative to a fluid particle
+            k_foam=1000.0,  # foam particles generated per frame
+            spray_decay=2.0,
+            foam_decay=1.0,
+            bubble_decay=5.0,
+        ),
+    ),
+)
+```
+
+泡沫分为三类粒子，各有自己的消散速率，速率越大，该类粒子消失得越快：`spray_decay` 对应空中的飞沫，`foam_decay` 对应漂在表面上的泡沫，`bubble_decay` 对应水下的气泡。[`color`](api:genesis.options.misc.FoamOptions.color) 以 RGBA 为泡沫粒子着色。
+
+## 另请参阅 {/* #see-also */}
+
+- [相机](./cameras.mdx)：渲染图像和选择渲染器。
+- [Nyx 渲染器](./nyx-renderer.mdx)：使用 PBR 材质和 HDRI 光照的照片级真实感画面。
+- [导入 USD 资产](../assets/usd-import.mdx)：自带材质的资产。

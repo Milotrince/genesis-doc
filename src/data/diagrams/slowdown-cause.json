@@ -1,0 +1,151 @@
+{
+  "width": 596,
+  "height": 326,
+  "alt": {
+    "en": "If the GPU idles between kernel launches, fix the loop with Efficient environments. Otherwise, if the GPU is busy and its memory full, add GPUs with Multi-GPU. Otherwise, raise n_envs, or find the dominant solver stage with Profiling.",
+    "ja": "カーネル起動の合間に GPU がアイドルなら、効率的な環境でループを直します。そうでなく、GPU がビジーでメモリが満杯なら、マルチ GPU で GPU を追加します。どちらでもなければ、n_envs を増やすか、プロファイリングで支配的なソルバーの段階を探します。",
+    "ko": "커널 실행 사이에 GPU가 놀고 있으면 효율적인 환경 페이지를 보고 루프를 고칩니다. 그렇지 않고 GPU가 바쁘며 메모리가 가득 차 있으면 멀티 GPU 페이지를 보고 GPU를 추가합니다. 그 외에는 n_envs를 늘리거나, 프로파일링 페이지를 보고 솔버에서 가장 오래 걸리는 단계를 찾습니다.",
+    "fr": "Si le GPU reste inactif entre les lancements de noyaux, corrigez la boucle avec Environnements efficaces. Sinon, si le GPU est occupé et sa mémoire pleine, ajoutez des GPU avec Multi-GPU. Sinon, augmentez n_envs, ou trouvez l'étape dominante du solveur avec Profilage.",
+    "zh-Hans": "如果两次 kernel 启动之间 GPU 空闲，用高效环境修正循环。否则，如果 GPU 满载且显存已满，用多 GPU 增加 GPU。否则，增大 n_envs，或用性能分析找出占主导的求解器阶段。"
+  },
+  "nodes": [
+    {
+      "id": "idle",
+      "x": 140,
+      "y": 43.0,
+      "w": 220,
+      "label": {
+        "en": "GPU idle between\nkernel launches?",
+        "ja": "カーネル起動の合間に\nGPU がアイドル？",
+        "ko": "커널 실행 사이에\nGPU가 쉬나요?",
+        "fr": "GPU inactif entre les\nlancements de noyaux ?",
+        "zh-Hans": "两次 kernel 启动之间\nGPU 空闲？"
+      }
+    },
+    {
+      "id": "full",
+      "x": 140,
+      "y": 155.0,
+      "w": 220,
+      "label": {
+        "en": "GPU busy and\nmemory full?",
+        "ja": "GPU がビジーで\nメモリが満杯？",
+        "ko": "GPU가 바쁘고\n메모리가 가득?",
+        "fr": "GPU occupé et\nmémoire pleine ?",
+        "zh-Hans": "GPU 满载且\n显存已满？"
+      }
+    },
+    {
+      "id": "efficient",
+      "x": 460,
+      "y": 43.0,
+      "w": 240,
+      "tone": "quiet",
+      "label": {
+        "en": "Efficient environments",
+        "ja": "効率的な環境",
+        "ko": "효율적인 환경",
+        "fr": "Environnements efficaces",
+        "zh-Hans": "高效环境"
+      },
+      "detail": {
+        "en": "fix the loop",
+        "ja": "ループを直す",
+        "ko": "루프 수정",
+        "fr": "corriger la boucle",
+        "zh-Hans": "修正循环"
+      },
+      "href": "/guides/performance/efficient-environments/"
+    },
+    {
+      "id": "multi",
+      "x": 460,
+      "y": 155.0,
+      "w": 240,
+      "tone": "quiet",
+      "label": {
+        "en": "Multi-GPU",
+        "ja": "マルチ GPU",
+        "ko": "Multi-GPU",
+        "fr": "Multi-GPU",
+        "zh-Hans": "多 GPU"
+      },
+      "detail": {
+        "en": "add GPUs",
+        "ja": "GPU を追加する",
+        "ko": "GPU 추가",
+        "fr": "ajouter des GPU",
+        "zh-Hans": "增加 GPU"
+      },
+      "href": "/guides/performance/multi-gpu/"
+    },
+    {
+      "id": "profiling",
+      "x": 140,
+      "y": 274.0,
+      "w": 240,
+      "tone": "quiet",
+      "label": {
+        "en": "Profiling",
+        "ja": "プロファイリング",
+        "ko": "프로파일링",
+        "fr": "Profilage",
+        "zh-Hans": "性能分析"
+      },
+      "detail": {
+        "en": "raise n_envs, or find the\ndominant solver stage",
+        "ja": "n_envs を増やすか、\n支配的なソルバーの段階を探す",
+        "ko": "n_envs를 늘리거나 solver의\n주된 병목 단계 찾기",
+        "fr": "augmenter n_envs, ou trouver\nl'étape dominante du solveur",
+        "zh-Hans": "增大 n_envs，或找出\n占主导的求解器阶段"
+      },
+      "href": "/guides/performance/profiling/"
+    }
+  ],
+  "edges": [
+    {
+      "from": "idle",
+      "to": "efficient",
+      "label": {
+        "en": "yes",
+        "ja": "はい",
+        "ko": "예",
+        "fr": "oui",
+        "zh-Hans": "是"
+      }
+    },
+    {
+      "from": "idle",
+      "to": "full",
+      "label": {
+        "en": "no",
+        "ja": "いいえ",
+        "ko": "아니요",
+        "fr": "non",
+        "zh-Hans": "否"
+      }
+    },
+    {
+      "from": "full",
+      "to": "multi",
+      "label": {
+        "en": "yes",
+        "ja": "はい",
+        "ko": "예",
+        "fr": "oui",
+        "zh-Hans": "是"
+      }
+    },
+    {
+      "from": "full",
+      "to": "profiling",
+      "label": {
+        "en": "no",
+        "ja": "いいえ",
+        "ko": "아니요",
+        "fr": "non",
+        "zh-Hans": "否"
+      }
+    }
+  ]
+}

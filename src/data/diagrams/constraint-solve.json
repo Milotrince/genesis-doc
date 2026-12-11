@@ -1,0 +1,204 @@
+{
+  "width": 640,
+  "height": 404,
+  "alt": {
+    "en": "Contacts with friction, violated joint limits and equality constraints become constraint rows, each with a Jacobian row, a reference acceleration and a stiffness. The rows and the unconstrained acceleration form a quadratic objective in the acceleration, which the solver minimizes by Newton or conjugate-gradient directions with an exact line search, repeating until it converges, and the constrained acceleration goes to the integration.",
+    "ja": "摩擦付きの接触、違反したジョイントリミット、等式拘束が拘束の行になり、各行はヤコビアンの行、参照加速度、剛性を持ちます。行と拘束なしの加速度から加速度の二次目的関数ができ、ソルバーは Newton または CG の方向と厳密な直線探索で収束するまで最小化し、拘束後の加速度を積分へ渡します。",
+    "ko": "마찰이 있는 접촉, 위반된 조인트 한계, 등식 구속 조건은 각각 야코비안 행, 기준 가속도, 강성을 가진 구속 조건 행이 됩니다. 이 행들과 비구속 가속도는 가속도에 대한 2차 목적 함수를 이루며, 솔버는 정확한 선 탐색과 함께 뉴턴 또는 켤레 기울기 방향으로 수렴할 때까지 이를 최소화합니다. 구속된 가속도는 적분 단계로 넘어갑니다.",
+    "fr": "Les contacts avec frottement, les limites d'articulation violées et les contraintes d'égalité deviennent des lignes de contrainte, chacune avec une ligne de jacobienne, une accélération de référence et une raideur. Les lignes et l'accélération non contrainte forment un objectif quadratique en l'accélération, que le solveur minimise par des directions de Newton ou de gradient conjugué avec une recherche linéaire exacte, jusqu'à convergence, et l'accélération contrainte passe à l'intégration.",
+    "zh-Hans": "带摩擦的接触、被违反的关节限位和等式约束成为约束行，每行有雅可比矩阵的一行、参考加速度和刚度。这些行与无约束加速度构成关于加速度的二次目标函数，求解器用 Newton 或 CG 方向加精确线搜索反复最小化直到收敛，约束后的加速度送往积分。"
+  },
+  "nodes": [
+    {
+      "id": "contacts",
+      "href": "/concepts/physics/rigid-solver/collision-detection/",
+      "x": 108,
+      "y": 37,
+      "w": 200,
+      "label": {
+        "en": "Contacts, friction",
+        "ja": "接触と摩擦",
+        "ko": "접촉, 마찰",
+        "fr": "Contacts, frottement",
+        "zh-Hans": "接触与摩擦"
+      }
+    },
+    {
+      "id": "limits",
+      "x": 320,
+      "y": 37,
+      "w": 184,
+      "label": {
+        "en": "Violated joint limits",
+        "ja": "ジョイントリミット違反",
+        "ko": "위반된 조인트 한계",
+        "fr": "Butées violées",
+        "zh-Hans": "被违反的关节限位"
+      }
+    },
+    {
+      "id": "equality",
+      "href": "/guides/physics/equality-constraints/",
+      "x": 532,
+      "y": 37,
+      "w": 200,
+      "label": {
+        "en": "Equality constraints",
+        "ja": "等式拘束",
+        "ko": "등식 구속 조건",
+        "fr": "Contraintes d'égalité",
+        "zh-Hans": "等式约束"
+      }
+    },
+    {
+      "id": "rows",
+      "x": 320,
+      "y": 136,
+      "w": 206,
+      "label": {
+        "en": "Constraint rows",
+        "ja": "拘束の行",
+        "ko": "구속 조건 행",
+        "fr": "Lignes de contrainte",
+        "zh-Hans": "约束行"
+      },
+      "detail": {
+        "en": "Jacobian J, a_ref,\nstiffness D",
+        "ja": "ヤコビアン J、a_ref、\n剛性 D",
+        "ko": "야코비안 J, a_ref,\n강성 D",
+        "fr": "jacobienne J, a_ref,\nraideur D",
+        "zh-Hans": "雅可比矩阵 J、a_ref、\n刚度 D"
+      }
+    },
+    {
+      "id": "unc",
+      "href": "/concepts/physics/rigid-solver/forward-dynamics/",
+      "x": 532,
+      "y": 136,
+      "w": 184,
+      "tone": "quiet",
+      "label": {
+        "en": "Unconstrained\nacceleration",
+        "ja": "拘束なしの\n加速度",
+        "ko": "비구속\n가속도",
+        "fr": "Accélération\nnon contrainte",
+        "zh-Hans": "无约束\n加速度"
+      }
+    },
+    {
+      "id": "objective",
+      "x": 320,
+      "y": 235,
+      "w": 206,
+      "label": {
+        "en": "Quadratic objective in a",
+        "ja": "a の二次目的関数",
+        "ko": "a에 대한 2차 목적 함수",
+        "fr": "Coût quadratique en a",
+        "zh-Hans": "关于 a 的二次目标函数"
+      }
+    },
+    {
+      "id": "iterate",
+      "x": 320,
+      "y": 325.5,
+      "w": 206,
+      "tone": "accent",
+      "label": {
+        "en": "Newton or CG direction",
+        "ja": "Newton または CG の方向",
+        "ko": "뉴턴 또는 CG 방향",
+        "fr": "Direction Newton ou CG",
+        "zh-Hans": "Newton 或 CG 方向"
+      },
+      "detail": {
+        "en": "then exact line search",
+        "ja": "続いて厳密な直線探索",
+        "ko": "이후 정확한 선 탐색",
+        "fr": "recherche linéaire exacte",
+        "zh-Hans": "然后精确线搜索"
+      }
+    },
+    {
+      "id": "acc",
+      "href": "/concepts/physics/rigid-solver/forward-dynamics/#integration",
+      "x": 532,
+      "y": 325.5,
+      "w": 184,
+      "tone": "quiet",
+      "label": {
+        "en": "Constrained\nacceleration",
+        "ja": "拘束後の\n加速度",
+        "ko": "구속된\n가속도",
+        "fr": "Accélération\ncontrainte",
+        "zh-Hans": "约束后的\n加速度"
+      },
+      "detail": {
+        "en": "to integration",
+        "ja": "積分へ",
+        "ko": "적분으로",
+        "fr": "vers l'intégration",
+        "zh-Hans": "送往积分"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "contacts",
+      "to": "rows"
+    },
+    {
+      "from": "limits",
+      "to": "rows"
+    },
+    {
+      "from": "equality",
+      "to": "rows"
+    },
+    {
+      "from": "rows",
+      "to": "objective"
+    },
+    {
+      "from": "unc",
+      "to": "objective",
+      "fromSide": "bottom",
+      "toSide": "right"
+    },
+    {
+      "from": "objective",
+      "to": "iterate"
+    },
+    {
+      "from": "iterate",
+      "to": "iterate",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "via": [
+        [
+          320,
+          377
+        ],
+        [
+          190,
+          377
+        ],
+        [
+          190,
+          325.5
+        ]
+      ],
+      "label": {
+        "en": "not converged",
+        "ja": "未収束",
+        "ko": "미수렴",
+        "fr": "non convergé",
+        "zh-Hans": "未收敛"
+      }
+    },
+    {
+      "from": "iterate",
+      "to": "acc"
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+# Terms of the Simplified Chinese translation, used as guide.zh-Hans.md describes.
+# keep: specialist terms that stay in English, like identifiers, product names and acronyms.
+# terms: common words and loanwords, written without English after them.
+# specialist: specialist terms, written with the English in parentheses at their first use on a page.
+keep:
+  - Genesis World
+  - Genesis
+  - Nyx
+  - Quadrants
+  - geom
+  - morph
+  - armature
+  - taxel
+  - weld, connect and screw (equality constraint types)
+  - every API name, option name and code identifier
+
+terms:
+  scene: 场景
+  link: 连杆
+  joint: 关节
+  material: 材料
+  surface: 表面
+  solver: "求解器 (rigid solver: 刚体求解器, constraint solver: 约束求解器)"
+  sensor: 传感器
+  recorder: 记录器
+  viewer: 查看器
+  visualizer: 可视化器
+  camera: 相机
+  renderer: 渲染器
+  rasterizer: 光栅化器
+  ray tracer: 光线追踪器
+  environment (a parallel environment): 环境
+  options (an options class): 选项
+  build (the scene): 构建
+  step (the simulation): 步进
+  timestep: 时间步长
+  parallel simulation: 并行仿真
+  rigid body: 刚体
+  actuator: 执行器
+  gain: 增益
+  damping: 阻尼
+  stiffness: 刚度
+  contact: 接触
+  friction: 摩擦
+  constraint: 约束
+  collision detection: 碰撞检测
+  deformable: 可变形体
+  fluid: 流体
+  particle: 粒子
+  texture: 纹理
+  mesh: 网格
+  asset: 资产
+  quaternion: 四元数
+  Euler angles: 欧拉角
+  gravity: 重力
+  tensor: 张量
+  batch: "批次 (batch size: 批大小, batch dimension: 批次维度, batched operation: 批量操作)"
+  policy: 策略
+  hook: 钩子
+  end-effector: 末端执行器
+  waypoint: 路径点
+  Jacobian: 雅可比矩阵
+  substep: 子步
+  imperfections: 非理想因素
+  legacy: 旧版
+  conventions: 约定
+  see also: 另请参阅
+  measured value: 测量值
+  pose: 位姿
+  orientation: 朝向
+
+specialist:
+  friction cone: 摩擦锥
+  mass matrix: 质量矩阵
+  forward kinematics: 正运动学
+  inverse kinematics: 逆运动学
+  motion planning: 运动规划
+  soft body: 软体
+  elastomer: 弹性体
+  reinforcement learning: 强化学习
+  domain randomization: 域随机化
+  differentiable simulation: 可微分仿真
+  broad phase: 粗检测
+  narrow phase: 精检测
+  contact island: 接触岛
+  hibernation: 休眠
+  affine body: 仿射体
+  barrier (IPC): "障碍势 (barrier distance: 障碍距离)"
+  ground truth: 真值
+  configuration space: 构型空间
+  entity: 实体
+  dof (degree of freedom): 自由度
+  coupler: "耦合器 (legacy coupler: 旧版耦合器, IPC coupler: IPC 耦合器, SAP coupler: SAP 耦合器)"
+  FEM (finite element method): 有限元法
+  MPM (material point method): 物质点法
+  SPH (smoothed particle hydrodynamics): 光滑粒子流体动力学
+  PBD (position-based dynamics): 基于位置的动力学
+  IPC (incremental potential contact): 增量势接触

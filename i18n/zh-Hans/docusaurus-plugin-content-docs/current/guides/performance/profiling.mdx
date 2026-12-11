@@ -1,0 +1,139 @@
+---
+sidebar_position: 2
+source_hash: bd81550f6ddd
+---
+
+# 仿真性能分析
+
+先从内置的 FPS 计数器和步进分解入手。知道要深入步进的哪一部分之后，再使用性能分析器。
+
+## 用一次性缓存做基准测试 {/* #benchmarking-against-a-disposable-cache */}
+
+Genesis World 会缓存编译好的 kernel，因此基准测试的第一次运行测到的是编译，之后的运行则不是。要在不清除缓存的情况下测量从零开始的构建，把各个缓存指向一个临时目录：
+
+```bash
+XDG_CACHE_HOME="$(mktemp -d)" GS_CACHE_FILE_PATH="$XDG_CACHE_HOME/genesis" QD_OFFLINE_CACHE_FILE_PATH="$XDG_CACHE_HOME/quadrants" CUDA_CACHE_PATH="$XDG_CACHE_HOME/cuda" python your_script.py
+```
+
+| 变量 | 设置 |
+|---|---|
+| `GS_CACHE_FILE_PATH` | Genesis World 的缓存目录 |
+| `QD_OFFLINE_CACHE_FILE_PATH` | Quadrants 编译器的缓存目录 |
+| `CUDA_CACHE_PATH` | CUDA 驱动的缓存目录 |
+| `XDG_CACHE_HOME` | 基础缓存目录，仅限 Linux |
+
+## 读懂 FPS 计数器 {/* #reading-the-fps-counter */}
+
+仿真运行时，Genesis World 会记录它达到的速率：
+
+```text
+Running at 43,000,000.00 FPS (1,433.33 FPS per env, 30000 envs).
+```
+
+第一个数是所有环境每秒步数之和，与基准测试对比时用这个数。第二个数是每个环境的速率。该速率统计整个循环，包括你在两次 `scene.step()` 调用之间的代码。
+
+[`ProfilingOptions`](api:genesis.options.profiling.ProfilingOptions) 用于配置计数器。`show_FPS=False` 关闭计数器；`FPS_tracker_alpha` 越大，读数越平稳，反应也越慢。
+
+## 读懂步进分解 {/* #reading-the-step-breakdown */}
+
+[`scene.timings`](api:genesis.engine.scene.Scene.timings) 把最近一次步进的每个阶段映射到它的墙钟时间（单位为秒）：
+
+| 阶段 | 涵盖内容 |
+|---|---|
+| `physics` | 求解器推进状态 |
+| `sensors` | 传感器更新，`sensors/<class name>` 对应每个传感器类别 |
+| `rendering` | 查看器刷新 |
+| `recorders` | 记录器读取状态 |
+| `video` | 相机录制一帧 |
+| `step` | 整个 `scene.step()` 调用 |
+| `period` | 从上一次步进开始到本次步进开始的时间 |
+
+步进跳过的阶段不会出现，第一次步进没有 `period`。用 [`RunningMean`](api:genesis.utils.tools.RunningMean) 在多步上平滑读数：
+
+```python
+from genesis.utils.tools import RunningMean
+
+step_period = RunningMean(window=100)  # mean of the latest 100 steps
+for _ in range(1000):
+    scene.step()
+    step_period.update(scene.timings["period"])
+steps_per_second = 1.0 / step_period.value
+```
+
+:::warning
+
+在 GPU 后端上，由于 GPU 异步执行 kernel，一个阶段只测到启动其 kernel 所花的时间。在 GPU 上读 `period`，其他阶段则在 CPU 后端上读。
+
+:::
+
+[轨迹录制](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files)存储每一步的这些耗时，因此你可以在一次长时间运行结束后再分析它：
+
+```python
+traj = gs.Scene.load_trajectory("run.gstraj")
+step_periods = np.array([traj.timings(i)["period"] for i in range(len(traj))])
+steps_per_second = 1.0 / np.nanmean(step_periods)
+```
+
+## 测量吞吐量 {/* #measuring-throughput */}
+
+[`examples/speed_benchmark/franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/speed_benchmark/franka.py) 是在你自己的硬件上做基准测试的模板。三项设置使它成为吞吐量基准测试：
+
+- **`gs.init(performance_mode=True)`** 针对场景的固定形状编译 kernel，步进更快，但场景一变就要重新编译。
+- **`show_viewer=False`** 以无头方式运行，因为窗口会把循环限制在显示刷新率上。
+- **较大的 `n_envs`** 让 GPU 保持忙碌。吞吐量随批大小增长，直到 GPU 显存耗尽。
+
+## 用 PyTorch profiler 为 GPU kernel 计时 {/* #timing-gpu-kernels-with-the-pytorch-profiler */}
+
+PyTorch profiler 记录每一个 GPU kernel 以及它们之间的间隙。它的调度跳过最初几步（这些步会编译 kernel），记录之后的步：
+
+```python
+from torch.profiler import ProfilerActivity, profile, schedule
+
+with profile(
+    activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
+    schedule=schedule(wait=80, warmup=3, active=1, repeat=1),
+    with_stack=True,
+) as profiler:
+    for _ in range(100):
+        scene.step()
+        profiler.step()
+profiler.export_chrome_trace("trace.json")
+```
+
+在 [Perfetto](https://ui.perfetto.dev/) 中打开 `trace.json`。GPU kernel 之间的白色间隙表示 GPU 在等待 CPU。如果间隙占了主导，在消除这些停顿之前，增加环境数也无济于事：见[编写高效的强化学习（reinforcement learning）环境](./efficient-environments.mdx)。
+
+要看出是哪个 Python 调用启动了某个 kernel，在每次步进前调用 `qd.sync()`，让 CPU 和 GPU 的时间线对齐。测量速度之前去掉它，因为它可能让吞吐量减半。
+
+## 在 CPU 后端上为 kernel 计时 {/* #timing-kernels-on-the-cpu-backend */}
+
+在 CPU 后端上，使用 Quadrants 的 kernel 性能分析器。用 `QD_KERNEL_PROFILER=1` 开启它，然后在最初几步之后清除记录，并在最后打印：
+
+```python
+import quadrants as qd
+
+for i in range(100):
+    if i == 80:
+        qd.profiler.clear_kernel_profiler_info()
+    scene.step()
+qd.profiler.print_kernel_profiler_info()
+```
+
+性能分析器会拖慢每个 kernel，因此请在另一次运行中测量步进速率。
+
+## 为 kernel 内部的代码计时 {/* #timing-code-inside-a-kernel */}
+
+性能分析器为整个 kernel 计时。要为某个 kernel 内部的阶段计时，在每个代码块前后用 `qd.clock_counter()` 读取周期计数器。刚体约束求解器有一个存放结果的缓冲区 `constraint_state.timers`，每个计时器一行，每个环境一列：
+
+```python
+for i_b in range(_B):
+    start = qd.clock_counter()
+    # ... the existing body of the loop ...
+    constraint_state.timers[0, i_b] = qd.clock_counter() - start
+```
+
+步进后用 `qd_to_torch(scene.rigid_solver.constraint_solver.constraint_state.timers)` 读取缓冲区。计数器返回的是 GPU 周期数，其时钟频率随 GPU 的提升和降频而变化，因此应在读数之间相互比较，而不要把它们当作时长。在 Metal 上，计数器读数为 0。
+
+## 另请参阅 {/* #see-also */}
+
+- [编写高效的强化学习环境](./efficient-environments.mdx)：消除跟踪记录中显示的停顿。
+- [多 GPU 仿真与训练](./multi-gpu.mdx)：扩展到多块 GPU。

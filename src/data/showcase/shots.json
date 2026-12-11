@@ -1,0 +1,114 @@
+[
+  {
+    "id": "hello_genesis",
+    "title": {
+      "en": "Hello, Genesis World",
+      "zh-Hans": "你好，Genesis World",
+      "ja": "こんにちは、Genesis World",
+      "ko": "안녕, Genesis World",
+      "fr": "Bonjour, Genesis World"
+    },
+    "physics": {
+      "en": "A Franka arm in 1000 parallel environments",
+      "zh-Hans": "1000 个并行环境中的 Franka 机械臂",
+      "ja": "1000 個の並列環境で動く Franka アーム",
+      "ko": "병렬 환경 1000개에서 움직이는 Franka 팔",
+      "fr": "Un bras Franka dans 1000 environnements parallèles"
+    },
+    "guide": "/guides/get-started/hello-genesis-world/",
+    "clip": [
+      0.0,
+      6.0
+    ],
+    "crf": 33
+  },
+  {
+    "id": "wrecking_ball",
+    "title": {
+      "en": "Wrecking ball",
+      "zh-Hans": "拆楼铁球",
+      "ja": "解体用の鉄球",
+      "ko": "철거용 쇠공",
+      "fr": "Boule de démolition"
+    },
+    "physics": {
+      "en": "A rigid chain and 343 colliding boxes",
+      "zh-Hans": "刚体链条与 343 个相互碰撞的箱子",
+      "ja": "剛体の鎖と衝突し合う 343 個の箱",
+      "ko": "강체 체인과 서로 충돌하는 상자 343개",
+      "fr": "Une chaîne rigide et 343 boîtes en collision"
+    },
+    "guide": "/guides/physics/rigid-bodies/",
+    "clip": [
+      0.0,
+      4.5
+    ]
+  },
+  {
+    "id": "fold_towel",
+    "title": {
+      "en": "Folding a towel",
+      "zh-Hans": "叠毛巾",
+      "ja": "タオルをたたむ",
+      "ko": "수건 접기",
+      "fr": "Plier une serviette"
+    },
+    "physics": {
+      "en": "Robot arm and cloth through the IPC coupler",
+      "zh-Hans": "机械臂与布料通过 IPC coupler 交互",
+      "ja": "IPC coupler によるロボットアームと布",
+      "ko": "IPC coupler로 연결된 로봇 팔과 천",
+      "fr": "Bras robot et tissu via l'IPC coupler"
+    },
+    "guide": "/guides/physics/coupling/ipc-coupler/",
+    "clip": [
+      0.3,
+      6.0
+    ]
+  },
+  {
+    "id": "tactile_sensing",
+    "title": {
+      "en": "Tactile sensing",
+      "zh-Hans": "触觉感知",
+      "ja": "触覚検知",
+      "ko": "촉각 감지",
+      "fr": "Perception tactile"
+    },
+    "physics": {
+      "en": "Taxels on the fingertips and a temperature grid on the plate",
+      "zh-Hans": "指尖上的 taxel 与平板上的温度网格",
+      "ja": "指先の taxel とプレートの温度グリッド",
+      "ko": "손끝의 taxel과 판의 온도 그리드",
+      "fr": "Des taxels au bout des doigts et une grille de température sur la plaque"
+    },
+    "guide": "/guides/sensing/tactile/",
+    "clip": [
+      0.2,
+      6.0
+    ],
+    "poster": 4.4
+  },
+  {
+    "id": "drone_imu",
+    "title": {
+      "en": "Through the gates",
+      "zh-Hans": "穿越门框",
+      "ja": "ゲートをくぐる",
+      "ko": "게이트 통과",
+      "fr": "À travers les portes"
+    },
+    "physics": {
+      "en": "Drone dynamics and an onboard IMU",
+      "zh-Hans": "无人机动力学与机载 IMU",
+      "ja": "ドローンの力学と搭載 IMU",
+      "ko": "드론 동역학과 탑재 IMU",
+      "fr": "Dynamique de drone et IMU embarquée"
+    },
+    "guide": "/guides/sensing/imu/",
+    "clip": [
+      1.5,
+      9.0
+    ]
+  }
+]

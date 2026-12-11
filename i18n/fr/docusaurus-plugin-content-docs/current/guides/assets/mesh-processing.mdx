@@ -1,0 +1,111 @@
+---
+sidebar_position: 2
+source_hash: 3f7d47c991af
+---
+
+# Traitement des maillages
+
+Un maillage que vous chargez remplit deux rôles. Le **maillage visuel** garde chaque triangle créé par l'artiste, pour que l'entité (entity) ait le bon aspect. Le **maillage de collision** alimente la physique, qui est la plus rapide et la plus stable sur une géométrie simple, fermée et convexe. Un maillage issu d'un scanner ou d'un outil graphique n'a que rarement ces qualités. Quand un maillage devient une entité rigide, Genesis World reconstruit donc sa géométrie de collision et laisse le maillage visuel tel quel :
+
+<Diagram id="collision-mesh" />
+
+Deux exemples chargent des maillages de cette façon : [`examples/rigid/nonconvex_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/nonconvex_mesh.py) fait tomber une balle dans un réservoir concave, et [`examples/rigid/convex_decomposition.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/convex_decomposition.py) montre des maillages décomposés en collision.
+
+## Voir ce que voit le solveur {/* #seeing-what-the-solver-sees */}
+
+Chargez le maillage avec [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh), et activez la [vue de débogage](../viewer/visualization.mdx#debug-view) pour vérifier le résultat. La vue de débogage dessine la géométrie de collision de chaque entité rigide à la place de son maillage visuel :
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(debug=True),  # draw collision geometry
+)
+tank = scene.add_entity(
+    gs.morphs.Mesh(
+        file="meshes/tank.obj",
+        scale=5.0,
+        fixed=True,
+        euler=(90, 0, 0),  # extrinsic x-y-z, degrees
+    ),
+)
+```
+
+Ce traitement s'applique aux entités rigides seulement. Une entité déformable utilise son maillage autrement (voir [Maillages pour la simulation déformable](#meshes-for-deformable-simulation)).
+
+## Convexification et décomposition {/* #convexification-and-decomposition */}
+
+Sur une entité rigide, [`convexify`](api:genesis.options.morphs.Mesh.convexify) se résout à `True` sauf si vous la réglez, ce qui remplace chaque maillage de collision par une géométrie convexe. La détection de collisions par défaut travaille sur des formes convexes. Une seule enveloppe convexe convient à une boîte ou à une tasse, mais elle comble la cavité d'un bol, d'un réservoir ou d'un outil à poignée. Pour ces formes, Genesis World découpe le maillage en morceaux convexes avec [CoACD](https://github.com/SarahWeiii/CoACD), qui ensemble suivent la forme concave.
+
+La décomposition coûte bien plus qu'une seule enveloppe : Genesis World ne l'exécute donc que là où l'enveloppe est trop grossière. Il mesure l'erreur de volume de l'enveloppe, `|V_hull / V_mesh - 1|`, et décompose quand cette erreur dépasse un seuil :
+
+- **[`decompose_object_error_threshold`](api:genesis.options.morphs.Mesh.decompose_object_error_threshold) :** le seuil pour un objet rigide simple.
+- **[`decompose_robot_error_threshold`](api:genesis.options.morphs.Mesh.decompose_robot_error_threshold) :** le seuil pour les segments d'un robot articulé. Il vaut `float("inf")` par défaut : chaque segment reçoit donc une seule enveloppe.
+
+Définissez un seuil à `0.0` pour toujours décomposer, ou à `float("inf")` pour ne jamais décomposer.
+
+```python
+gs.morphs.Mesh(
+    file="concave.obj",
+    convexify=True,
+    decompose_object_error_threshold=0.0,  # always decompose
+)
+```
+
+Définissez plutôt `convexify=False` pour garder le maillage concave. Il entre alors en collision par un champ de distance signée (SDF), qui exige une surface fermée : Genesis World commence donc par rendre **étanche** un maillage ouvert ou auto-sécant, en l'enveloppant d'une seule surface fermée. [`watertighten`](api:genesis.options.morphs.Mesh.watertighten) règle l'agressivité avec laquelle cette enveloppe simplifie, de 0 (le maillage gardé tel quel) à 8, et `None` saute l'enveloppe.
+
+### Régler CoACD {/* #tuning-coacd */}
+
+Quand une décomposition s'exécute, [`gs.options.CoacdOptions`](api:genesis.options.misc.CoacdOptions) arbitre entre l'ajustement des morceaux et leur nombre :
+
+```python
+gs.morphs.Mesh(
+    file="concave.obj",
+    coacd_options=gs.options.CoacdOptions(
+        threshold=0.05,  # concavity tolerance: lower fits tighter, with more hulls
+        max_convex_hull=-1,  # -1 for no cap on the number of hulls
+    ),
+)
+```
+
+Abaissez [`threshold`](api:genesis.options.misc.CoacdOptions.threshold) quand les enveloppes manquent une concavité qui compte pour le contact, et plafonnez le nombre d'enveloppes avec [`max_convex_hull`](api:genesis.options.misc.CoacdOptions.max_convex_hull) quand la détection de collisions prend trop de temps. [`resolution`](api:genesis.options.misc.CoacdOptions.resolution) règle la finesse avec laquelle la décomposition échantillonne la forme, et [`preprocess_mode`](api:genesis.options.misc.CoacdOptions.preprocess_mode) indique si elle répare d'abord l'entrée en variété (manifold).
+
+La [documentation de CoACD](https://github.com/SarahWeiii/CoACD) décrit les autres options.
+
+## Décimation {/* #decimation */}
+
+Un maillage de collision à nombreux triangles ralentit la détection de collisions et dégrade la stabilité numérique. La décimation le simplifie vers un nombre cible de triangles :
+
+```python
+gs.morphs.Mesh(
+    file="high_poly.obj",
+    decimate=True,
+    decimate_face_num=500,  # target triangle count
+    decimate_aggressiveness=2,  # 0 is lossless, 8 reaches the target at any cost
+)
+```
+
+- **[`decimate`](api:genesis.options.morphs.Mesh.decimate) :** `True` par défaut quand `convexify` vaut `True`, et `False` sinon, car la décimation supprime les détails de surface pour lesquels on garde un maillage de collision concave. Genesis World journalise un avertissement pour un maillage de plus de 5 000 faces laissé sans décimation.
+- **[`decimate_face_num`](api:genesis.options.morphs.Mesh.decimate_face_num) :** le nombre cible de triangles. Gardez-le au-dessus de 100, car une cible plus basse perd trop de la forme, et Genesis World avertit en dessous.
+- **[`decimate_aggressiveness`](api:genesis.options.morphs.Mesh.decimate_aggressiveness) :** un entier de 0 à 8. Le niveau 0 est sans perte, 2 préserve chaque détail de la forme, 5 peut changer la forme de façon visible, et 8 atteint la cible quelle que soit la fidélité.
+
+## Maillages pour la simulation déformable {/* #meshes-for-deformable-simulation */}
+
+Une entité déformable saute le traitement rigide. Un solide FEM soude la surface de son maillage et la remplit de tétraèdres, un tissu FEM simule directement les triangles de surface, et une entité PBD remaille la surface avec une longueur d'arête uniforme. Genesis World le fait à la création de l'entité :
+
+```python
+entity = scene.add_entity(
+    morph=gs.morphs.Mesh(file="meshes/duck.obj"),
+    material=gs.materials.FEM.Elastic(E=1e5, nu=0.4),  # E in Pa, nu dimensionless
+)
+```
+
+[Déformables et fluides](../physics/deformables-and-fluids.mdx) présente les matériaux et leurs solveurs.
+
+## Cache {/* #caching */}
+
+Décomposer un maillage ou le rendre étanche peut prendre plusieurs secondes : Genesis World met donc chaque résultat en cache sous `~/.cache/genesis` (`$XDG_CACHE_HOME/genesis` sous Linux quand cette variable est définie), avec pour clé la géométrie d'entrée et les options qui l'ont produit. Un chargement ultérieur avec les mêmes entrées lit le cache, et une option modifiée retraite le maillage. Définissez `GS_CACHE_FILE_PATH` pour déplacer le cache ailleurs.
+
+## Voir aussi {/* #see-also */}
+
+- [Charger des assets](./loading-assets.mdx) : formats, pose et chemins de fichiers.
+- [Conventions](../../concepts/conventions.mdx) : repères et maillages à axe Y vers le haut.
+- [Détection de collisions](../../concepts/physics/rigid-solver/collision-detection.mdx) : comment le solveur de corps rigides utilise la géométrie convexe et SDF.

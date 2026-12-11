@@ -1,0 +1,116 @@
+{
+  "width": 530,
+  "height": 334,
+  "alt": {
+    "en": "plan_path grows an RRT or RRTConnect tree toward the goal, shortens the path if smooth_path=True, and resamples it to num_waypoints. The path is invalid if the tree did not reach the goal or the resampled path collides. If it is invalid and retries are left, plan_path grows a new tree for the failed environments. Otherwise it returns the waypoints and a valid mask.",
+    "ja": "plan_path は RRT または RRTConnect の木をゴールに向けて伸ばし、smooth_path=True なら経路を短縮し、num_waypoints 個に再サンプリングします。木がゴールに届かないか、再サンプリングした経路が衝突すると、経路は無効です。無効で再試行が残っていれば、失敗した環境について木を伸ばし直します。そうでなければ経由点と有効マスクを返します。",
+    "ko": "plan_path는 목표를 향해 RRT 또는 RRTConnect 트리를 키우고, smooth_path=True이면 경로를 단축한 뒤 num_waypoints개로 다시 샘플링합니다. 트리가 목표에 닿지 못하거나 재샘플링한 경로가 충돌하면 경로는 무효입니다. 무효이고 재시도가 남아 있으면 실패한 환경에 대해 새 트리를 키웁니다. 그렇지 않으면 경유점과 유효 마스크를 반환합니다.",
+    "fr": "plan_path fait croître un arbre RRT ou RRTConnect vers le but, raccourcit le chemin si smooth_path=True, puis le rééchantillonne à num_waypoints. Le chemin est invalide si l'arbre n'atteint pas le but ou si le chemin rééchantillonné entre en collision. S'il est invalide et qu'il reste des essais, plan_path fait croître un nouvel arbre pour les environnements en échec. Sinon il renvoie les points de passage et un masque de validité.",
+    "zh-Hans": "plan_path 向目标生长 RRT 或 RRTConnect 树，若 smooth_path=True 则缩短路径，再重采样为 num_waypoints 个点。若树未到达目标或重采样后的路径有碰撞，则路径无效。若无效且仍有重试次数，则为失败的环境重新生长树；否则返回路径点和有效性掩码。"
+  },
+  "nodes": [
+    {
+      "id": "grow",
+      "x": 190,
+      "y": 52,
+      "w": 260,
+      "tone": "accent",
+      "label": {
+        "en": "Grow a tree",
+        "ja": "木を伸ばす",
+        "ko": "트리 확장",
+        "fr": "Faire croître un arbre",
+        "zh-Hans": "生长树"
+      },
+      "detail": {
+        "en": "RRT or RRTConnect",
+        "ja": "RRT または RRTConnect",
+        "ko": "RRT 또는 RRTConnect",
+        "fr": "RRT ou RRTConnect",
+        "zh-Hans": "RRT 或 RRTConnect"
+      },
+      "code": "plan_path(qpos_goal)"
+    },
+    {
+      "id": "shorten",
+      "x": 190,
+      "y": 170,
+      "w": 260,
+      "label": {
+        "en": "Shorten and resample",
+        "ja": "短縮して再サンプリング",
+        "ko": "단축과 재샘플링",
+        "fr": "Raccourcir et rééchantillonner",
+        "zh-Hans": "缩短并重采样"
+      },
+      "detail": {
+        "en": "shorten if smooth_path=True,\nresample to num_waypoints",
+        "ja": "smooth_path=True なら短縮、\nnum_waypoints 個に再サンプリング",
+        "ko": "smooth_path=True이면 단축,\nnum_waypoints개로 재샘플링",
+        "fr": "raccourci si smooth_path=True,\nrééchantillonné à num_waypoints",
+        "zh-Hans": "smooth_path=True 时缩短，\n重采样为 num_waypoints 个点"
+      }
+    },
+    {
+      "id": "result",
+      "x": 190,
+      "y": 290,
+      "w": 260,
+      "tone": "quiet",
+      "label": {
+        "en": "Waypoints",
+        "ja": "経由点",
+        "ko": "경유점",
+        "fr": "Points de passage",
+        "zh-Hans": "路径点"
+      },
+      "detail": {
+        "en": "and a valid mask",
+        "ja": "と有効マスク",
+        "ko": "유효 마스크와 함께",
+        "fr": "et un masque de validité",
+        "zh-Hans": "和有效性掩码"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "grow",
+      "to": "shorten"
+    },
+    {
+      "from": "shorten",
+      "to": "grow",
+      "fromSide": "right",
+      "toSide": "right",
+      "via": [
+        [
+          430,
+          170
+        ],
+        [
+          430,
+          52
+        ]
+      ],
+      "label": {
+        "en": "invalid, retries left",
+        "ja": "無効、再試行あり",
+        "ko": "무효, 재시도 남음",
+        "fr": "invalide, essais restants",
+        "zh-Hans": "无效，仍有重试次数"
+      }
+    },
+    {
+      "from": "shorten",
+      "to": "result",
+      "label": {
+        "en": "valid, or no retries left",
+        "ja": "有効、または再試行なし",
+        "ko": "유효, 또는 재시도 없음",
+        "fr": "valide, ou plus d'essais",
+        "zh-Hans": "有效，或重试次数用尽"
+      }
+    }
+  ]
+}

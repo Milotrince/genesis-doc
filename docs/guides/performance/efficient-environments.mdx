@@ -1,0 +1,134 @@
+---
+sidebar_position: 1
+---
+
+# Writing an efficient RL environment
+
+With thousands of environments on one GPU, the throughput of a training loop depends less on what `env.step()` computes than on how often it makes the CPU wait for the GPU. Your environment code runs in Python on the CPU and queues work on the GPU: `scene.step()` and every tensor operation return before the GPU has run them. A step that only queues batched work keeps the GPU busy, and the first operation that needs a value on the CPU stalls the whole pipeline:
+
+<Diagram id="gpu-sync" />
+
+The reference throughout this page is the quadruped locomotion environment, [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py). It builds `n_envs` copies of a Go2 robot (see [Parallel simulation](../get-started/parallel-simulation.mdx)), and its `step` never synchronizes with the host.
+
+## Performance model
+
+Three habits cost throughput that faster physics cannot win back:
+
+- **Host-device synchronization:** any operation that needs the value of a tensor on the CPU blocks until the GPU drains its queue. That includes `.item()`, `.cpu()`, `.tolist()`, `bool(t)`, `print(t)`, and `.nonzero()`, whose output size depends on the data. One per step, over thousands of steps, dominates the wall clock.
+- **Allocation:** a tensor created inside the loop, by `torch.zeros()`, `torch.tensor()`, or an out-of-place operation, goes through the CUDA caching allocator, which can synchronize when it has to find or free memory.
+- **Python loops over environments:** a `for` loop over environments launches `n_envs` times the kernels of one batched operation, and the fixed cost of each launch dominates the arithmetic.
+
+The remedy is the same for all three: operate on whole tensors of shape `([n_envs,] ...)`, keep them on the device, and never read a value back to the host inside the step loop.
+
+## Keep tensors on the device
+
+Allocate every buffer on the device of Genesis World and with its dtypes, so nothing moves or casts later. `gs.device` is the device of the active backend, and `gs.tc_float`, `gs.tc_int`, and `gs.tc_bool` are the torch dtypes that match the precision set at `gs.init()`:
+
+```python title="examples/locomotion/go2_env.py"
+self.base_lin_vel = torch.empty((self.num_envs, 3), dtype=gs.tc_float, device=gs.device)
+# ...
+self.reset_buf = torch.ones((self.num_envs,), dtype=gs.tc_bool, device=gs.device)
+self.episode_length_buf = torch.empty((self.num_envs,), dtype=gs.tc_int, device=gs.device)
+```
+
+Read entity state through the batched getters, which return device tensors that feed straight into the next operation. Here `base_pos` has shape `(n_envs, 3)`, and `dof_pos` and `dof_vel` have shape `(n_envs, n_motors)`:
+
+```python title="examples/locomotion/go2_env.py"
+self.base_pos = self.robot.get_pos()
+# ...
+self.dof_pos = self.robot.get_dofs_position(self.motors_dof_idx)
+self.dof_vel = self.robot.get_dofs_velocity(self.motors_dof_idx)
+```
+
+The rigid-entity getters a step usually reads are `get_pos` and `get_quat` (base pose, world frame), `get_vel` and `get_ang` (base linear and angular velocity), and `get_dofs_position` and `get_dofs_velocity`. To read many sensors, call `scene.read_sensors()` or `entity.read_sensors()` once, which returns one batched tensor per sensor class, rather than `sensor.read()` per sensor (see [Sensors](../sensing/index.mdx)).
+
+## Preallocate buffers and write in place
+
+Allocate every tensor that `step` and `reset` write once, in `__init__`, at its final shape and dtype. Use `torch.empty()` for a buffer that every step overwrites, since zeroing it is wasted work, and `torch.zeros()` where the initial value matters, such as an accumulator.
+
+Then write into the existing storage. An in-place write allocates nothing and keeps the identity of the tensor, which matters when a logger, a recorder, or an observation builder holds a view of it:
+
+| Operation | Writes |
+|---|---|
+| `buf.zero_()`, `buf.fill_(x)` | the whole buffer |
+| `dst.copy_(src)` | `src` into `dst` |
+| `buf.masked_fill_(mask, x)` | `x` where a boolean mask is true |
+| `torch.where(mask, a, b, out=dst)` | `a` where the mask is true and `b` elsewhere, into `dst` |
+
+The reward of the Go2 environment follows this pattern: `rew_buf` is zeroed in place, then each term adds into it. The loop runs over the handful of reward terms, and each term is one batched operation over all environments:
+
+```python title="examples/locomotion/go2_env.py"
+self.rew_buf.zero_()
+for name, reward_func in self.reward_functions.items():
+    rew = reward_func() * self.reward_scales[name]
+    self.rew_buf += rew
+    self.episode_sums[name] += rew
+```
+
+## Select environments with boolean masks
+
+Termination is where a synchronization usually slips in: `condition.nonzero()` must learn on the host how many indices it returns. Keep the selection as a boolean mask of shape `(n_envs,)` throughout. Build it with batched comparisons, combine conditions with `|=`, and pass it as `envs_idx`, which every setter of Genesis World accepts as a mask:
+
+```python title="examples/locomotion/go2_env.py"
+self.reset_buf = self.episode_length_buf > self.max_episode_length
+self.reset_buf |= torch.abs(self.base_euler[:, 1]) > self.env_cfg["termination_if_pitch_greater_than"]
+self.reset_buf |= torch.abs(self.base_euler[:, 0]) > self.env_cfg["termination_if_roll_greater_than"]
+self.reset_buf |= self.scene.get_error_envs_mask()
+```
+
+The last line folds in numerical failures. [`scene.get_error_envs_mask()`](api:genesis.engine.scene.Scene.get_error_envs_mask) returns the environments where a solver flagged an error, such as a NaN or a contact overflow, since their last reset. A flagged error raises at the start of the next step until the environment is reset or [`scene.clear_errno(envs_idx)`](api:genesis.engine.scene.Scene.clear_errno) clears it. Resetting those environments with the ones whose episode ended keeps one diverged environment from crashing the batch.
+
+## Reset without synchronizing
+
+A reset writes the initial state into the selected environments. Pass the boolean mask and a preallocated source tensor to the setter:
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_qpos(self.init_qpos, envs_idx=envs_idx, zero_velocity=True)
+```
+
+[`zero_velocity=True`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_qpos) clears the velocities in the same write, which saves a second setter call. Branch once on a full or a partial reset. To reset every environment, pass `envs_idx=None`, which takes the full-overwrite path of the setter and lets you clear your own buffers with `zero_()` and `fill_()` instead of masked writes:
+
+```python title="examples/locomotion/go2_env.py"
+if envs_idx is None:
+    # ...
+    self.actions.zero_()
+    # ...
+    self.episode_length_buf.zero_()
+    self.reset_buf.fill_(True)
+else:
+    # ...
+    self.actions.masked_fill_(envs_idx[:, None], 0.0)
+    # ...
+    self.episode_length_buf.masked_fill_(envs_idx, 0)
+    self.reset_buf.masked_fill_(envs_idx, True)
+```
+
+To restore a saved state in some environments, call `scene.reset(state, envs_idx=mask)`.
+
+## Apply commands
+
+The Go2 policy outputs one action per actuated joint, which the environment scales and offsets by the default pose to get position targets:
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+The second argument, `dofs_idx_local`, selects the dofs to drive. A `slice` addresses a contiguous range without an index tensor to gather through. The 12 actuated dofs of the Go2 follow its 6 base dofs, so the environment computes `actions_dof_idx = torch.argsort(self.motors_dof_idx)` once at init, and reorders the policy output, which follows the joint names, into the dof order of the slice.
+
+An expression such as `a * scale + b` allocates its result. Where the identity of a buffer must stay, build the target in a preallocated tensor with `out=` arguments. An operation that changes shapes, such as `torch.concatenate` assembling an observation, has to allocate, so leave it as it is.
+
+The rigid-entity commands are `control_dofs_position`, `control_dofs_velocity`, and `control_dofs_force` for PD targets and forces, and `set_dofs_position`, `set_dofs_velocity`, and `set_qpos` to write the state directly.
+
+## Performance mode
+
+Once the environment is final, initialize with `gs.init(performance_mode=True)`. Genesis World then compiles the kernels for the fixed tensor shapes of the scene, which steps faster, and recompiles them whenever the scene changes. Turn it on for long training runs and leave it off while you develop, as [Initialization and backends](../using-the-api/initialization.mdx) explains.
+
+## Verifying with the profiler
+
+Measure where the synchronizations are rather than guessing. A trace of a few steps shows them as gaps between kernel launches, where the GPU waits for the CPU. [Profiling](./profiling.mdx#timing-gpu-kernels-with-the-pytorch-profiler) sets up the trace and explains how to read it.
+
+## See also
+
+- [Domain randomization](../policy-training/domain-randomization.mdx): varying physics across environments without breaking the synchronization-free step.
+- [Training a locomotion policy with RL](../policy-training/examples/locomotion.mdx): the Go2 environment in a full training pipeline.

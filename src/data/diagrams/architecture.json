@@ -1,0 +1,115 @@
+{
+  "width": 600,
+  "height": 410,
+  "alt": {
+    "en": "The simulation interface, gs.Scene, drives the physics and the rendering. The physics runs through the Quadrants compiler, which targets CPUs and GPUs.",
+    "ja": "シミュレーションインターフェース gs.Scene が物理とレンダリングを動かします。物理は Quadrants コンパイラーを通り、CPU と GPU で動きます。",
+    "ko": "시뮬레이션 인터페이스인 gs.Scene이 물리와 렌더링을 구동합니다. 물리는 CPU와 GPU를 대상으로 하는 Quadrants 컴파일러를 거쳐 실행됩니다.",
+    "fr": "L'interface de simulation, gs.Scene, pilote la physique et le rendu. La physique passe par le compilateur Quadrants, qui cible les CPU et les GPU.",
+    "zh-Hans": "仿真接口 gs.Scene 驱动物理和渲染。物理经由 Quadrants 编译器运行在 CPU 和 GPU 上。"
+  },
+  "nodes": [
+    {
+      "id": "api",
+      "x": 300,
+      "y": 42,
+      "w": 260,
+      "tone": "accent",
+      "label": {
+        "en": "Simulation interface",
+        "ja": "シミュレーションインターフェース",
+        "ko": "시뮬레이션 인터페이스",
+        "fr": "Interface de simulation",
+        "zh-Hans": "仿真接口"
+      },
+      "code": "gs.Scene"
+    },
+    {
+      "id": "physics",
+      "href": "/concepts/physics/",
+      "x": 180,
+      "y": 152,
+      "w": 230,
+      "label": { "en": "Physics", "ja": "物理", "ko": "물리", "fr": "Physique", "zh-Hans": "物理" },
+      "detail": {
+        "en": "solvers and a coupler\n(legacy, SAP or IPC)",
+        "ja": "ソルバーと coupler\n(legacy、SAP、IPC)",
+        "ko": "solver와 coupler\n(legacy, SAP 또는 IPC)",
+        "fr": "solveurs et un coupler\n(legacy, SAP ou IPC)",
+        "zh-Hans": "求解器和 coupler\n（legacy、SAP 或 IPC）"
+      }
+    },
+    {
+      "id": "rendering",
+      "href": "/guides/rendering/",
+      "x": 450,
+      "y": 152,
+      "w": 210,
+      "label": { "en": "Rendering", "ja": "レンダリング", "ko": "렌더링", "fr": "Rendu", "zh-Hans": "渲染" },
+      "detail": {
+        "en": "four renderers",
+        "ja": "4 つのレンダラー",
+        "ko": "렌더러 네 가지",
+        "fr": "quatre moteurs de rendu",
+        "zh-Hans": "四种渲染器"
+      }
+    },
+    {
+      "id": "quadrants",
+      "x": 180,
+      "y": 262,
+      "w": 230,
+      "label": {
+        "en": "Quadrants compiler",
+        "ja": "Quadrants コンパイラー",
+        "ko": "Quadrants 컴파일러",
+        "fr": "Compilateur Quadrants",
+        "zh-Hans": "Quadrants 编译器"
+      },
+      "detail": {
+        "en": "device code, autodiff",
+        "ja": "デバイスコード、自動微分",
+        "ko": "디바이스 코드, autodiff",
+        "fr": "code device, autodiff",
+        "zh-Hans": "设备代码，自动微分"
+      }
+    },
+    {
+      "id": "cpu",
+      "x": 90,
+      "y": 362,
+      "w": 160,
+      "tone": "quiet",
+      "label": { "en": "CPU", "ja": "CPU", "ko": "CPU", "fr": "CPU", "zh-Hans": "CPU" },
+      "detail": {
+        "en": "x86, ARM64",
+        "ja": "x86、ARM64",
+        "ko": "x86, ARM64",
+        "fr": "x86, ARM64",
+        "zh-Hans": "x86、ARM64"
+      }
+    },
+    {
+      "id": "gpu",
+      "x": 290,
+      "y": 362,
+      "w": 220,
+      "tone": "quiet",
+      "label": { "en": "GPU", "ja": "GPU", "ko": "GPU", "fr": "GPU", "zh-Hans": "GPU" },
+      "detail": {
+        "en": "NVIDIA CUDA, AMD ROCm,\nApple Metal",
+        "ja": "NVIDIA CUDA、AMD ROCm、\nApple Metal",
+        "ko": "NVIDIA CUDA, AMD ROCm,\nApple Metal",
+        "fr": "NVIDIA CUDA, AMD ROCm,\nApple Metal",
+        "zh-Hans": "NVIDIA CUDA、AMD ROCm、\nApple Metal"
+      }
+    }
+  ],
+  "edges": [
+    { "from": "api", "to": "physics" },
+    { "from": "api", "to": "rendering" },
+    { "from": "physics", "to": "quadrants" },
+    { "from": "quadrants", "to": "cpu" },
+    { "from": "quadrants", "to": "gpu" }
+  ]
+}

@@ -1,0 +1,100 @@
+---
+sidebar_position: 1
+source_hash: f95689130ad7
+---
+
+# IMU
+
+**관성 측정 장치**(inertial measurement unit, IMU)는 강체 엔티티(entity)의 한 링크의 운동을 탑재 센서처럼 보고합니다. 가속도계의 선형 가속도, 자이로스코프의 각속도, 자력계의 국소 자기장입니다. 상태 추정기에 입력하거나, 현실적인 고유 감각으로 정책을 학습시키거나, 링크의 동역학을 기록할 때 사용합니다.
+
+<Video src="/media/videos/imu.mp4" label="손에 IMU를 단 Franka 팔이 원을 그리는 모습과, 참값(ground truth)과 측정된 가속도계 판독값의 실시간 플롯" />
+
+전체 스크립트는 [`examples/sensors/imu_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/imu_franka.py)이며, Franka의 손을 원형으로 움직이고 IMU 판독값을 실시간으로 플롯합니다.
+
+## 최소 예제 {/* #minimal-example */}
+
+[`gs.sensors.IMU`](api:genesis.options.sensors.options.IMU)로 IMU를 링크에 부착하고, 엔티티는 `idx`로, 링크는 `idx_local`로 지정합니다.
+
+```python
+end_effector = franka.get_link("hand")
+
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+    )
+)
+
+scene.build()
+
+for _ in range(1000):
+    scene.step()
+    data = imu.read()
+    acc = data.lin_acc  # m/s^2, shape ([n_envs,] 3)
+```
+
+`read()`는 `lin_acc`(m/s²), `ang_vel`(rad/s), `mag` 필드를 갖는 named tuple [`IMUReturnType`](api:genesis.engine.sensors.imu.IMUReturnType)을 반환합니다. 각 필드의 형태는 `([n_envs,] 3)`이며, 센서 좌표계로 표현됩니다.
+
+## IMU가 측정하는 값 {/* #what-the-imu-measures */}
+
+센서 좌표계는 링크의 좌표계를 `pos_offset`만큼 이동하고 `euler_offset`만큼 회전한 것이므로, 세 판독값 모두 링크와 함께 회전합니다.
+
+가속도계는 **비력**, 즉 센서의 가속도에서 중력을 뺀 값을 보고합니다. 따라서 정지한 IMU는 실제 가속도계처럼 로컬 위쪽 축을 따라 약 `(0, 0, 9.81)` m/s²를 읽습니다.
+
+`pos_offset`이 센서를 링크의 원점에서 떨어뜨리면, Genesis World는 접선 항 `α × r`과 구심 항 `ω × (ω × r)`을 더하므로, 회전하는 링크는 그 오프셋에 있는 IMU가 느낄 가속도를 읽습니다.
+
+자력계는 월드 좌표계로 주어진 균일한 자기장 [`magnetic_field`](api:genesis.options.sensors.options.IMU.magnetic_field)를 읽고, 센서 좌표계로 보고합니다. 방위 추정이 자기장에 의존하는 경우, 모델링하는 장소의 자기장으로 설정합니다.
+
+## 센서 장착 {/* #mounting-the-sensor */}
+
+`pos_offset`과 `euler_offset`은 링크의 좌표계를 기준으로 센서를 배치합니다. `draw_debug=True`이면 뷰어는 센서 위치에 화살표 세 개를 그립니다. 빨간색은 가속도, 초록색은 각속도, 파란색은 자기장입니다.
+
+```python
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+        pos_offset=(0.0, 0.0, 0.15),  # meters, in the link frame
+        euler_offset=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        draw_debug=True,
+    )
+)
+```
+
+## 센서 불완전성 모델링 {/* #modeling-sensor-imperfections */}
+
+IMU는 불완전성을 지정하기 전까지 이상적입니다. 세 채널은 각각 `acc_`, `gyro_`, `mag_` 접두사가 붙은 축별 파라미터 집합을 받으며, 모델링하는 IMU의 데이터시트에서 값을 읽어 옵니다.
+
+- [`acc_noise`](api:genesis.options.sensors.options.IMU.acc_noise), `gyro_noise`, `mag_noise`: 각 판독값의 백색 노이즈입니다.
+- [`acc_bias`](api:genesis.options.sensors.options.IMU.acc_bias), `gyro_bias`, `mag_bias`: 교정 전 센서가 보이는 것과 같은 일정한 오프셋입니다.
+- [`acc_random_walk`](api:genesis.options.sensors.options.IMU.acc_random_walk), `gyro_random_walk`, `mag_random_walk`: 스텝에 걸쳐 누적되는 드리프트로, 추정기가 추적해야 합니다.
+- [`acc_resolution`](api:genesis.options.sensors.options.IMU.acc_resolution), `gyro_resolution`, `mag_resolution`: 디지털 출력의 양자화입니다.
+- [`acc_cross_axis_coupling`](api:genesis.options.sensors.options.IMU.acc_cross_axis_coupling), `gyro_cross_axis_coupling`, `mag_cross_axis_coupling`: 축 사이의 정렬 오차입니다.
+
+판독 [`delay`](api:genesis.options.sensors.options.IMU.delay)와 [`jitter`](api:genesis.options.sensors.options.IMU.jitter)는 세 채널 모두에 적용됩니다. 예제의 다음 발췌는 데이터시트 형식의 사양에서 노이즈, 드리프트, 정렬 오차를 설정합니다.
+
+```python title="examples/sensors/imu_franka.py"
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+        pos_offset=(0.0, 0.0, 0.15),
+        acc_cross_axis_coupling=(0.0, 0.01, 0.02),
+        gyro_cross_axis_coupling=(0.03, 0.04, 0.05),
+        acc_noise=(0.01, 0.01, 0.01),
+        gyro_noise=(0.01, 0.01, 0.01),
+        acc_random_walk=(0.001, 0.001, 0.001),
+        gyro_random_walk=(0.001, 0.001, 0.001),
+        delay=0.01,
+        jitter=0.01,
+        draw_debug=True,
+    )
+)
+```
+
+`read()`는 이 불완전성을 적용한 판독값을 반환하고, `read_ground_truth()`는 적용하지 않은 판독값을 같은 형태로 반환합니다. 둘 다 환경을 선택하는 선택적 인자 `envs_idx`를 받습니다. [IMU 레퍼런스](../../api/engine/sensors/imu.mdx)에 모든 파라미터가 나열되어 있습니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [데이터 기록](./recorders.mdx): 예제처럼 IMU 판독값을 파일로 저장하거나 실시간으로 플롯합니다.
+- [센서](./index.mdx): 이력, `scene.read_sensors()`를 사용한 배치 읽기, 지연과 노이즈가 결합되는 방식입니다.

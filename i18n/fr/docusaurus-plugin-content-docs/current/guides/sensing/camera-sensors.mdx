@@ -1,0 +1,157 @@
+---
+sidebar_position: 5
+source_hash: eac4d003b9c8
+---
+
+# Capteurs caméra
+
+Un capteur caméra effectue le rendu de la scène hors écran en une image RVB et la renvoie sous forme de tenseur par `read()`, comme tout autre [capteur](./index.mdx). Il peut être fixe dans le monde ou monté sur un segment mobile, et il n'effectue le rendu que lorsque vous le lisez. Utilisez-le pour les observations image d'une politique, par exemple une caméra de poignet.
+
+Genesis World offre deux autres façons de regarder une scène, et le choix dépend de qui consomme les pixels :
+
+<Diagram id="camera-choice" />
+
+La **visionneuse** est la fenêtre interactive, décrite dans [Visualisation](../viewer/visualization.mdx). La **caméra de visualisation** effectue à la demande le rendu de la couleur, de la profondeur, de la segmentation et des normales de surface, et enregistre des vidéos, comme le décrit [Caméras](../rendering/cameras.mdx). Pour la profondeur en tant que lecture de capteur, utilisez le [raycaster caméra de profondeur](./raycaster.mdx#depth-cameras).
+
+Le script complet est [`examples/sensors/camera_as_sensor.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/camera_as_sensor.py). Il ajoute des caméras fixes et attachées pour chaque backend de rendu et enregistre leurs images.
+
+## Exemple minimal {/* #minimal-example */}
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=False)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Sphere(radius=0.5, pos=(0.0, 0.0, 2.0)))
+
+camera = scene.add_sensor(
+    gs.sensors.RasterizerCameraOptions(
+        res=(500, 600),  # (width, height), pixels
+        pos=(3.0, 0.0, 2.0),  # m, world frame for a camera attached to no link
+        lookat=(0.0, 0.0, 1.0),
+        fov=60.0,  # vertical field of view, degrees
+    ),
+)
+
+scene.build()
+scene.step()
+
+data = camera.read()
+data.rgb.shape  # (600, 500, 3)
+```
+
+Le rastériseur ne demande aucune configuration supplémentaire, si bien que cet exemple fonctionne sur toutes les plateformes.
+
+## Ce que renvoie read() {/* #what-read-returns */}
+
+`read()` effectue le rendu de la scène si elle a changé depuis le dernier rendu, puis renvoie un [`CameraReturnType`](api:genesis.engine.sensors.camera.CameraReturnType), un tuple nommé dont l'unique champ `rgb` est l'image couleur :
+
+```python
+data = camera.read()
+rgb = data.rgb  # uint8, 0 to 255, shape ([n_envs,] H, W, 3)
+```
+
+`res` vaut `(width, height)`, tandis que l'image est stockée ligne par ligne sous la forme `(H, W, 3)` avec `H = res[1]` et `W = res[0]`, comme les images NumPy. Deux lectures au cours du même pas partagent un seul rendu. Passez `envs_idx` pour lire une partie des environnements :
+
+```python
+data = camera.read(envs_idx=[0, 2])
+data.rgb.shape  # (2, H, W, 3)
+```
+
+`read()` renvoie un tenseur sur le périphérique de la simulation. Convertissez-le avec `tensor_to_array` avant de le passer à une bibliothèque qui attend du NumPy :
+
+```python
+import matplotlib.pyplot as plt
+
+from genesis.utils.misc import tensor_to_array
+
+plt.imsave("frame.png", tensor_to_array(camera.read().rgb))
+```
+
+Les capteurs caméra renvoient leur image uniquement par `read()`. `scene.read_sensors()` n'en effectue pas le rendu, et ils refusent `history_length`, `delay` et `jitter`.
+
+## Backends de rendu {/* #rendering-backends */}
+
+La classe d'options choisit le backend. Les trois partagent `res`, `pos`, `lookat`, `up`, `fov` et `lights` :
+
+| Classe d'options | Backend | Environnements parallèles | À utiliser pour |
+|---|---|---|---|
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | rastériseur OpenGL | pris en charge | des images rapides sur toute plateforme, et les objectifs fisheye |
+| [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | path tracer LuisaRender | un environnement au plus | des images photoréalistes hors ligne |
+| [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | moteur de rendu par lot Madrona | rendus ensemble sur le GPU | des images pour l'entraînement sur de nombreux environnements, CUDA uniquement |
+
+Une caméra du lanceur de rayons demande aussi le moteur de rendu par lancer de rayons sur la scène, `gs.Scene(renderer=gs.renderers.RayTracer(...))`, et lève une erreur à la construction sans lui. Pour un path tracing photoréaliste, nous recommandons le [moteur de rendu Nyx](../rendering/nyx-renderer.mdx). Toutes les caméras du moteur de rendu par lot d'une scène doivent partager une même résolution.
+
+Chaque backend ajoute ses propres options : les plans de découpe `near` et `far` pour le rastériseur et le moteur de rendu par lot, le `model` et le `lens` fisheye pour le rastériseur, et `spp`, `denoise` et la profondeur de champ à lentille mince pour le lanceur de rayons. Les classes d'options les listent toutes.
+
+## Attacher une caméra à un segment {/* #attaching-a-camera-to-a-link */}
+
+Définissez `entity_idx`, et `link_idx_local` pour un segment autre que le premier, afin de monter la caméra sur une entité (entity). La caméra suit alors le segment, et `pos`, `lookat` et `up` s'expriment dans le repère du segment :
+
+```python
+camera = scene.add_sensor(
+    gs.sensors.RasterizerCameraOptions(
+        res=(500, 600),
+        pos=(0.0, 0.0, 1.0),  # m, in the link frame
+        lookat=(0.0, 0.0, 0.0),
+        fov=70.0,
+        entity_idx=robot.idx,
+        link_idx_local=0,
+    ),
+)
+```
+
+Pour donner plutôt le montage sous forme de matrice, passez `offset_T`, la transformation homogène 4×4 de la caméra dans le repère du segment. Elle remplace `pos`, `lookat` et `up`. La caméra regarde le long de son axe local -Z.
+
+## Caméras fisheye {/* #fisheye-cameras */}
+
+Une caméra du rastériseur avec `model="fisheye"` voit à travers un objectif fisheye, dont la vue peut couvrir plus que le demi-espace situé devant elle. Sans objectif étalonné, c'est une projection équidistante, et `fov` est l'angle que couvre le cercle inscrit dans l'image, jusqu'à 360 degrés :
+
+```python
+gs.sensors.RasterizerCameraOptions(
+    res=(640, 640),
+    model="fisheye",
+    fov=220.0,  # degrees, across the inscribed circle
+)
+```
+
+Pour reproduire une caméra réelle, passez l'étalonnage du module fisheye d'OpenCV, le modèle de Kannala-Brandt, sous forme de [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens). L'objectif choisit le modèle fisheye et fixe le champ de vision : laissez donc `model` et `fov` non définis. Des paramètres intrinsèques étalonnés valent à la résolution de l'étalonnage : mettez-les donc à l'échelle avec l'image. Cet extrait de [`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py) effectue le rendu d'une caméra de poignet étalonnée à la moitié de sa résolution :
+
+```python title="examples/sensors/fisheye_camera_franka.py"
+scale = 0.5
+wrist_camera = scene.add_sensor(
+    RasterizerCameraOptions(
+        res=(int(1600 * scale), int(1200 * scale)),
+        lens=gs.options.FisheyeLens(
+            intrinsics=(
+                (532.684 * scale, 0.0, 821.626 * scale),
+                (0.0, 532.656 * scale, 615.761 * scale),
+                (0.0, 0.0, 1.0),
+            ),
+            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
+        ),
+        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
+    )
+)
+```
+
+Le rastériseur effectue le rendu de chaque face d'une cube map autour de la caméra que l'image atteint, puis les rééchantillonne dans l'image fisheye. Une image fisheye coûte donc jusqu'à six rendus de la scène, contre un pour une image sténopé.
+
+## Plusieurs environnements {/* #multiple-environments */}
+
+Construisez avec `n_envs` et `read()` renvoie une image par environnement :
+
+```python
+scene.build(n_envs=4)
+scene.step()
+
+camera.read().rgb.shape  # (4, H, W, 3)
+```
+
+## Voir aussi {/* #see-also */}
+
+- [Caméras](../rendering/cameras.mdx) : images de profondeur, de segmentation et de normales, et enregistrement vidéo, avec la caméra de visualisation.
+- [Capteurs raycaster](./raycaster.mdx) : images de profondeur et nuages de points obtenus par rayons.
+- [Enregistrer des données](./recorders.mdx) : enregistrer les images de la caméra avec `VideoFile`, ou les afficher en direct avec `MPLImagePlot`.

@@ -1,0 +1,185 @@
+{
+  "width": 660,
+  "height": 380,
+  "alt": {
+    "en": "The material of an entity selects one of five solvers: rigid, MPM, FEM, PBD or SPH. All five solvers meet in one coupler per scene.",
+    "ja": "entity のマテリアルが Rigid、MPM、FEM、PBD、SPH の 5 つのソルバーから 1 つを選びます。5 つのソルバーはすべて、シーンに 1 つの coupler につながります。",
+    "ko": "entity의 재질이 다섯 솔버 중 하나를 고릅니다. 강체, MPM, FEM, PBD, SPH입니다. 다섯 솔버는 씬마다 하나인 coupler에서 만납니다.",
+    "fr": "Le matériau d'une entity choisit l'un des cinq solveurs : rigide, MPM, FEM, PBD ou SPH. Les cinq solveurs se rejoignent dans un coupler par scène.",
+    "zh-Hans": "entity 的材料从刚体、MPM、FEM、PBD、SPH 五个求解器中选择一个。五个求解器都连接到每个场景唯一的 coupler。"
+  },
+  "nodes": [
+    {
+      "id": "material",
+      "x": 95,
+      "y": 190,
+      "w": 160,
+      "tone": "accent",
+      "label": {
+        "en": "Entity material",
+        "ja": "entity のマテリアル",
+        "ko": "entity 재질",
+        "fr": "Matériau d'entity",
+        "zh-Hans": "entity 的材料"
+      }
+    },
+    {
+      "id": "rigid",
+      "x": 333,
+      "y": 42,
+      "w": 200,
+      "label": {
+        "en": "Rigid solver",
+        "ja": "剛体ソルバー",
+        "ko": "강체 솔버",
+        "fr": "Solveur rigide",
+        "zh-Hans": "刚体求解器"
+      },
+      "code": "gs.materials.Rigid",
+      "href": "/guides/physics/rigid-bodies/"
+    },
+    {
+      "id": "mpm",
+      "x": 333,
+      "y": 116,
+      "w": 200,
+      "label": {
+        "en": "MPM solver",
+        "ja": "MPM ソルバー",
+        "ko": "MPM 솔버",
+        "fr": "Solveur MPM",
+        "zh-Hans": "MPM 求解器"
+      },
+      "code": "gs.materials.MPM.*",
+      "href": "/guides/physics/deformables-and-fluids/#mpm-solids-that-yield-granular-media-and-mixed-materials"
+    },
+    {
+      "id": "fem",
+      "x": 333,
+      "y": 190,
+      "w": 200,
+      "label": {
+        "en": "FEM solver",
+        "ja": "FEM ソルバー",
+        "ko": "FEM 솔버",
+        "fr": "Solveur FEM",
+        "zh-Hans": "FEM 求解器"
+      },
+      "code": "gs.materials.FEM.*",
+      "href": "/guides/physics/deformables-and-fluids/#fem-accurate-elasticity-and-muscles"
+    },
+    {
+      "id": "pbd",
+      "x": 333,
+      "y": 264,
+      "w": 200,
+      "label": {
+        "en": "PBD solver",
+        "ja": "PBD ソルバー",
+        "ko": "PBD 솔버",
+        "fr": "Solveur PBD",
+        "zh-Hans": "PBD 求解器"
+      },
+      "code": "gs.materials.PBD.*",
+      "href": "/guides/physics/deformables-and-fluids/#pbd-cloth-and-topology-preserving-deformables"
+    },
+    {
+      "id": "sph",
+      "x": 333,
+      "y": 338,
+      "w": 200,
+      "label": {
+        "en": "SPH solver",
+        "ja": "SPH ソルバー",
+        "ko": "SPH 솔버",
+        "fr": "Solveur SPH",
+        "zh-Hans": "SPH 求解器"
+      },
+      "code": "gs.materials.SPH.*",
+      "href": "/guides/physics/deformables-and-fluids/#sph-free-surface-liquids"
+    },
+    {
+      "id": "coupler",
+      "x": 565,
+      "y": 190,
+      "w": 160,
+      "label": {
+        "en": "Coupler",
+        "ja": "Coupler",
+        "ko": "Coupler",
+        "fr": "Coupler",
+        "zh-Hans": "Coupler"
+      },
+      "detail": {
+        "en": "one per scene",
+        "ja": "シーンに 1 つ",
+        "ko": "scene마다 하나",
+        "fr": "un par scène",
+        "zh-Hans": "每个场景一个"
+      },
+      "href": "/guides/physics/coupling/"
+    }
+  ],
+  "edges": [
+    {
+      "from": "material",
+      "to": "rigid",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "material",
+      "to": "mpm",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "material",
+      "to": "fem",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "material",
+      "to": "pbd",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "material",
+      "to": "sph",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "rigid",
+      "to": "coupler",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "mpm",
+      "to": "coupler",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "fem",
+      "to": "coupler",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "pbd",
+      "to": "coupler",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "sph",
+      "to": "coupler",
+      "fromSide": "right",
+      "toSide": "left"
+    }
+  ]
+}

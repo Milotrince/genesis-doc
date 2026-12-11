@@ -1,0 +1,401 @@
+{
+  "width": 780,
+  "height": 470,
+  "alt": {
+    "en": "A scene, gs.Scene, owns the simulator, the entities and the visualizer. The simulator holds the solvers, the coupler and the sensors. An entity is made of a morph, a material and a surface: the material selects a solver, and a model file becomes links, with their joints and geoms. The visualizer holds the cameras.",
+    "ja": "シーン gs.Scene はシミュレーター、entity、ビジュアライザーを所有します。シミュレーターはソルバー、coupler、センサーを保持します。entity は morph、マテリアル、サーフェスからなり、マテリアルがソルバーを選び、モデルファイルがリンクとそのジョイント、geom になります。ビジュアライザーはカメラを保持します。",
+    "ko": "씬 gs.Scene은 시뮬레이터, entity, 시각화 도구를 소유합니다. 시뮬레이터는 솔버, coupler, 센서를 가집니다. entity는 morph, 재질, 표면으로 이루어지며, 재질은 솔버를 선택하고 모델 파일은 링크와 그 조인트, geom이 됩니다. 시각화 도구는 카메라를 가집니다.",
+    "fr": "Une scène, gs.Scene, possède le simulateur, les entities et le visualiseur. Le simulateur contient les solveurs, le coupler et les capteurs. Une entity est faite d'un morph, d'un matériau et d'une surface : le matériau choisit un solveur, et un fichier de modèle devient des segments, avec leurs articulations et leurs geoms. Le visualiseur contient les caméras.",
+    "zh-Hans": "场景 gs.Scene 拥有仿真器、entity 和可视化器。仿真器包含求解器、coupler 和传感器。entity 由 morph、材料和表面组成：材料选择求解器，模型文件成为连杆及其关节和 geom。可视化器包含相机。"
+  },
+  "groups": [
+    {
+      "x": 6,
+      "y": 96,
+      "w": 206,
+      "h": 360
+    },
+    {
+      "x": 228,
+      "y": 96,
+      "w": 379,
+      "h": 360
+    },
+    {
+      "x": 617,
+      "y": 96,
+      "w": 157,
+      "h": 174
+    }
+  ],
+  "nodes": [
+    {
+      "id": "scene",
+      "href": "/api/engine/scene/",
+      "x": 424,
+      "y": 40,
+      "w": 200,
+      "tone": "accent",
+      "label": {
+        "en": "Scene",
+        "ja": "シーン",
+        "ko": "씬",
+        "fr": "Scène",
+        "zh-Hans": "场景"
+      },
+      "code": "gs.Scene"
+    },
+    {
+      "id": "simulator",
+      "href": "/api/engine/simulator/",
+      "x": 106,
+      "y": 140,
+      "w": 160,
+      "label": {
+        "en": "Simulator",
+        "ja": "シミュレーター",
+        "ko": "시뮬레이터",
+        "fr": "Simulateur",
+        "zh-Hans": "仿真器"
+      }
+    },
+    {
+      "id": "solvers",
+      "href": "/api/engine/solvers/",
+      "x": 114,
+      "y": 225,
+      "w": 176,
+      "label": {
+        "en": "Solvers",
+        "ja": "ソルバー",
+        "ko": "솔버",
+        "fr": "Solveurs",
+        "zh-Hans": "求解器"
+      },
+      "detail": {
+        "en": "rigid, MPM, SPH\nFEM, PBD",
+        "ja": "剛体、MPM、SPH\nFEM、PBD",
+        "ko": "강체, MPM, SPH\nFEM, PBD",
+        "fr": "rigide, MPM, SPH\nFEM, PBD",
+        "zh-Hans": "刚体、MPM、SPH\nFEM、PBD"
+      }
+    },
+    {
+      "id": "coupler",
+      "href": "/api/engine/couplers/",
+      "x": 114,
+      "y": 315,
+      "w": 176,
+      "label": {
+        "en": "Coupler",
+        "ja": "Coupler",
+        "ko": "coupler",
+        "fr": "Coupler",
+        "zh-Hans": "Coupler"
+      },
+      "detail": {
+        "en": "legacy, SAP, IPC",
+        "ja": "legacy、SAP、IPC",
+        "ko": "legacy, SAP, IPC",
+        "fr": "legacy, SAP, IPC",
+        "zh-Hans": "legacy、SAP、IPC"
+      }
+    },
+    {
+      "id": "sensors",
+      "href": "/api/engine/sensors/",
+      "x": 114,
+      "y": 400,
+      "w": 176,
+      "label": {
+        "en": "Sensors",
+        "ja": "センサー",
+        "ko": "센서",
+        "fr": "Capteurs",
+        "zh-Hans": "传感器"
+      },
+      "code": "scene.add_sensor()"
+    },
+    {
+      "id": "entities",
+      "href": "/api/engine/entity/",
+      "x": 424,
+      "y": 140,
+      "w": 190,
+      "label": {
+        "en": "Entities",
+        "ja": "entity",
+        "ko": "entity",
+        "fr": "Entities",
+        "zh-Hans": "entity"
+      },
+      "code": "scene.add_entity()"
+    },
+    {
+      "id": "morph",
+      "href": "/api/engine/entity/morph/",
+      "x": 306,
+      "y": 238,
+      "w": 110,
+      "label": {
+        "en": "Morph",
+        "ja": "Morph",
+        "ko": "Morph",
+        "fr": "Morph",
+        "zh-Hans": "Morph"
+      },
+      "detail": {
+        "en": "geometry",
+        "ja": "形状",
+        "ko": "형상",
+        "fr": "géométrie",
+        "zh-Hans": "形状"
+      }
+    },
+    {
+      "id": "material",
+      "href": "/api/engine/material/",
+      "x": 424,
+      "y": 238,
+      "w": 110,
+      "label": {
+        "en": "Material",
+        "ja": "マテリアル",
+        "ko": "재질",
+        "fr": "Matériau",
+        "zh-Hans": "材料"
+      },
+      "detail": {
+        "en": "physics",
+        "ja": "物理",
+        "ko": "물리",
+        "fr": "physique",
+        "zh-Hans": "物理"
+      }
+    },
+    {
+      "id": "surface",
+      "href": "/api/engine/entity/surface/",
+      "x": 542,
+      "y": 238,
+      "w": 110,
+      "label": {
+        "en": "Surface",
+        "ja": "サーフェス",
+        "ko": "표면",
+        "fr": "Surface",
+        "zh-Hans": "表面"
+      },
+      "detail": {
+        "en": "appearance",
+        "ja": "見た目",
+        "ko": "외관",
+        "fr": "apparence",
+        "zh-Hans": "外观"
+      }
+    },
+    {
+      "id": "links",
+      "href": "/api/engine/entity/rigid-entity/rigid-link/",
+      "x": 306,
+      "y": 325,
+      "w": 140,
+      "label": {
+        "en": "Links",
+        "ja": "リンク",
+        "ko": "링크",
+        "fr": "Segments",
+        "zh-Hans": "连杆"
+      },
+      "detail": {
+        "en": "rigid bodies",
+        "ja": "剛体",
+        "ko": "강체",
+        "fr": "corps rigides",
+        "zh-Hans": "刚体"
+      }
+    },
+    {
+      "id": "geoms",
+      "href": "/api/engine/entity/rigid-entity/rigid-geom/",
+      "x": 509,
+      "y": 325,
+      "w": 176,
+      "label": {
+        "en": "Geoms",
+        "ja": "geom",
+        "ko": "geom",
+        "fr": "Geoms",
+        "zh-Hans": "geom"
+      },
+      "detail": {
+        "en": "collision shapes",
+        "ja": "衝突形状",
+        "ko": "충돌 형상",
+        "fr": "formes de collision",
+        "zh-Hans": "碰撞形状"
+      }
+    },
+    {
+      "id": "joints",
+      "href": "/api/engine/entity/rigid-entity/rigid-joint/",
+      "x": 306,
+      "y": 410,
+      "w": 140,
+      "label": {
+        "en": "Joints",
+        "ja": "ジョイント",
+        "ko": "조인트",
+        "fr": "Articulations",
+        "zh-Hans": "关节"
+      },
+      "detail": {
+        "en": "dofs",
+        "ja": "dof",
+        "ko": "dof",
+        "fr": "dof",
+        "zh-Hans": "dof"
+      }
+    },
+    {
+      "id": "visualizer",
+      "href": "/api/visualization/visualizer/",
+      "x": 695.5,
+      "y": 140,
+      "w": 137,
+      "label": {
+        "en": "Visualizer",
+        "ja": "ビジュアライザー",
+        "ko": "시각화 도구",
+        "fr": "Visualiseur",
+        "zh-Hans": "可视化器"
+      }
+    },
+    {
+      "id": "cameras",
+      "href": "/api/visualization/camera/",
+      "x": 695.5,
+      "y": 225,
+      "w": 137,
+      "label": {
+        "en": "Cameras",
+        "ja": "カメラ",
+        "ko": "카메라",
+        "fr": "Caméras",
+        "zh-Hans": "相机"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "scene",
+      "to": "simulator"
+    },
+    {
+      "from": "scene",
+      "to": "entities"
+    },
+    {
+      "from": "scene",
+      "to": "visualizer"
+    },
+    {
+      "from": "simulator",
+      "to": "solvers",
+      "fromSide": "left",
+      "toSide": "left",
+      "via": [
+        [
+          16,
+          140
+        ],
+        [
+          16,
+          225
+        ]
+      ]
+    },
+    {
+      "from": "simulator",
+      "to": "coupler",
+      "fromSide": "left",
+      "toSide": "left",
+      "via": [
+        [
+          16,
+          140
+        ],
+        [
+          16,
+          315
+        ]
+      ]
+    },
+    {
+      "from": "simulator",
+      "to": "sensors",
+      "fromSide": "left",
+      "toSide": "left",
+      "via": [
+        [
+          16,
+          140
+        ],
+        [
+          16,
+          400
+        ]
+      ]
+    },
+    {
+      "from": "entities",
+      "to": "morph"
+    },
+    {
+      "from": "entities",
+      "to": "material"
+    },
+    {
+      "from": "entities",
+      "to": "surface"
+    },
+    {
+      "from": "material",
+      "to": "solvers",
+      "dashed": true,
+      "fromSide": "bottom",
+      "toSide": "right",
+      "via": [
+        [
+          424,
+          281
+        ],
+        [
+          220,
+          281
+        ],
+        [
+          220,
+          225
+        ]
+      ]
+    },
+    {
+      "from": "morph",
+      "to": "links",
+      "dashed": true
+    },
+    {
+      "from": "links",
+      "to": "geoms"
+    },
+    {
+      "from": "links",
+      "to": "joints"
+    },
+    {
+      "from": "visualizer",
+      "to": "cameras"
+    }
+  ]
+}

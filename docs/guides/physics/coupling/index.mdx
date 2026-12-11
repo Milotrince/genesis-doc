@@ -1,0 +1,70 @@
+# Coupling
+
+Each solver advances its own entities, so without a **coupler** a rigid gripper and an FEM block would pass through one another. The coupler resolves contact between entities owned by different solvers and exchanges the momentum that keeps them consistent. One coupler serves the whole scene, and the type of `coupler_options` selects it:
+
+```python
+import genesis as gs
+
+scene = gs.Scene(
+    coupler_options=gs.options.SAPCouplerOptions(),  # omit for the default legacy coupler
+)
+```
+
+## Where the coupler runs
+
+Genesis World splits every `scene.step()` into substeps, and the coupler runs once per substep, between the two halves of each solver's update:
+
+<Diagram id="coupler-substep" />
+
+Each solver first advances its entities on its own, the coupler then corrects the velocities where entities of two solvers touch, and each solver finishes the substep from the corrected state. The legacy coupler applies each correction as an impulse on both sides, so the rigid link that pushed a fluid also feels the fluid push back.
+
+## Choosing a coupler
+
+Genesis World has three couplers, all configured through subclasses of [`BaseCouplerOptions`](api:genesis.options.solvers.BaseCouplerOptions). A scene built without [`coupler_options`](api:genesis.engine.scene.Scene) uses the legacy coupler, the default because it covers the most solver pairs and costs the least per step.
+
+| Coupler | Contact model | Use it for | Requires |
+|---|---|---|---|
+| **Legacy** (default) | Velocity impulses against the signed distance field of each rigid geom | Rigid with MPM, SPH, PBD, or FEM, and every particle-solver pair | Nothing |
+| **[SAP](./sap-coupler.mdx)** | Semi-Analytic Primal (SAP), a convex contact solve from [Drake](https://drake.mit.edu/) | Rigid-FEM contact under sustained load, such as grasping a deformable | The implicit FEM solver |
+| **[IPC](./ipc-coupler.mdx)** | Incremental Potential Contact (IPC), barrier-based | Cloth and large-deformation soft bodies that must never intersect | The `pyuipc` package |
+
+<CouplingMatrix />
+
+SAP and IPC replace more than the cross-solver contact. SAP also solves the rigid-rigid contacts and the equality constraints of the rigid solver in the same solve. IPC moves every coupled rigid body into its own world as an affine body. Neither SAP nor IPC couples MPM, SPH, or PBD entities, so a scene with particles stays on the legacy coupler.
+
+## Tuning the legacy coupler
+
+The legacy coupler reads three coefficients from the [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) material of each rigid entity:
+
+- [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness) sets how far a rigid surface reaches into the particles near it, its push decaying as `exp(-distance / coup_softness)`. Raise it to start the push farther from the surface and soften it.
+- [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction) limits the tangential slip of the particles along the surface. Raise it for particles that should grip the surface rather than slide off it.
+- [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution) makes the particles bounce off the surface. Leave it at zero unless the bounce matters, since any other value can destabilize the coupling, and Genesis World logs a warning for it.
+
+Contact between a rigid body and an SPH liquid reads none of these three, because the legacy coupler models the rigid surface as a boundary of the liquid instead.
+
+## Enabling and disabling solver pairs
+
+The legacy coupler activates a pair when both solvers hold entities and the pair's flag on [`LegacyCouplerOptions`](api:genesis.options.solvers.LegacyCouplerOptions) is set. Every flag defaults to `True`, so list only the pairs to disable:
+
+```python
+scene = gs.Scene(
+    coupler_options=gs.options.LegacyCouplerOptions(
+        rigid_mpm=False,  # MPM particles pass through rigid bodies
+    ),
+)
+```
+
+The flags are `rigid_mpm`, `rigid_sph`, `rigid_pbd`, `rigid_fem`, `mpm_sph`, `mpm_pbd`, `fem_mpm`, and `fem_sph`. Disable a pair you do not need, so that the coupler skips its contact work every substep. To leave one rigid entity out of every coupling, pass `needs_coup=False` on its material.
+
+:::note
+
+The couplings of FEM with rigid, MPM, and SPH entities carry no gradient, so a scene with `requires_grad=True` raises at build when one of them is active. Set `rigid_fem`, `fem_mpm`, or `fem_sph` to `False` to keep FEM entities in a differentiable scene. SAP and IPC carry no gradient at all.
+
+:::
+
+## See also
+
+- [SAP coupler](./sap-coupler.mdx) and [IPC coupler](./ipc-coupler.mdx): setup and parameters of the two specialized couplers.
+- [Deformables and fluids](../deformables-and-fluids.mdx): the solvers that the couplers connect.
+- [Non-rigid solvers](../../../concepts/physics/soft-solvers/index.mdx): the models those solvers integrate.
+- [`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling): runnable scripts for each cross-solver pairing.

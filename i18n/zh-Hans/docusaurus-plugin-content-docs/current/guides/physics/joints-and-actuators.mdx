@@ -1,0 +1,71 @@
+---
+sidebar_position: 2
+source_hash: 969bff6e97ba
+---
+
+# 关节与执行器
+
+刚体实体（entity）的每个**自由度**（dof）都带有两组参数。无论你是否指令该关节，被动参数都会起作用：刚度、阻尼、armature、摩擦损耗和限位。另一组是驱动它的 PD 控制器的增益和力范围。Genesis World 从 URDF 或 MJCF 文件中读取这些参数，在 `scene.build()` 之后，实体的 `set_dofs_*` 方法可以覆盖其中任意一个。下图在 PD 位置控制下把一个关节朝 1 rad 的目标步进，步进方式与刚体求解器相同。选择一个时间步长和一个积分器，在机器人上设置每个值之前，先看清它的作用：
+
+<PDTuner />
+
+响应由阻尼比 `kv / (2 sqrt(kp I))` 决定，其中 `I` 是关节带动的惯量：小于 1 时会超调并振荡，大于 1 时响应缓慢，等于 1 时最快稳定且无超调。armature 会增大 `I`，从而降低关节的固有频率 `sqrt(kp / I)`，因此轻连杆上的高 `kp` 在较大的 `dt` 下也能保持稳定。默认积分器 [`integrator`](api:genesis.options.solvers.RigidOptions.integrator) `approximate_implicitfast` 对速度增益 `kv` 做隐式处理，因此较大的 `kv` 在任何 `dt` 下都保持稳定。在 `Euler` 下它是显式的，一旦 `dt * kv / I` 超过约 2，步进就会发散。
+
+## 设置参数 {/* #setting-a-parameter */}
+
+每个 `set_dofs_*` 方法为每个自由度接收一个值，并配合 `dofs_idx_local`（实体内部的自由度索引）使用；对应的 `get_dofs_*` 方法读回该值：
+
+```python
+franka.set_dofs_damping(np.full(7, 2.0), dofs_idx_local=np.arange(7))
+print(franka.get_dofs_damping())  # shape (n_dofs,), or ([n_envs,] n_dofs) with batch_dofs_info=True
+```
+
+两者在 `scene.build()` 之前调用都会报错，因为参数存放在构建时分配的数组中。完整签名见 [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity)。
+
+## 被动参数 {/* #passive-parameters */}
+
+| 参数 | 设置方法 | 作用 | 读取来源 |
+|---|---|---|---|
+| 刚度 | [`set_dofs_stiffness`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_stiffness) | 将自由度拉回零位的弹簧，单位 N·m/rad 或 N/m。 | MJCF 关节 `stiffness`；URDF 为 0。 |
+| 阻尼 | [`set_dofs_damping`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_damping) | 与自由度速度方向相反的力，单位 N·m·s/rad 或 N·s/m。 | URDF `<dynamics damping>`，MJCF 关节 `damping`。 |
+| Armature | [`set_dofs_armature`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_armature) | 直接加在自由度上的惯量，例如经减速箱折算的电机转子惯量，单位 kg·m² 或 kg。 | MJCF 关节 `armature`，否则为 morph 的 `default_armature`。 |
+| 摩擦损耗 | [`set_dofs_frictionloss`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_frictionloss) | 关节中的干摩擦：施加的力超过该值之前，自由度保持静止。 | URDF `<dynamics friction>`，MJCF 关节 `frictionloss`。 |
+| 限位 | [`set_dofs_limit`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_limit) | 自由度的位置范围，在 [`RigidOptions.enable_joint_limit`](api:genesis.options.solvers.RigidOptions.enable_joint_limit) 开启时作为约束施加。 | URDF `<limit>`，MJCF 关节 `range`。 |
+
+阻尼和速度增益 `kv` 都能减小振荡，但它们建模的是不同的东西。按关节的物理阻力调节阻尼，它在没有任何指令时也起作用；按你希望控制器达到的响应调节 `kv`。
+
+armature 在关节坐标中建模惯量，因此用它表示带减速器执行器的转子惯量，而不要给连杆增加质量，后者还会改变连杆的重量和它在接触时施加的力。armature 对小而快的连杆影响最大，例如手指和机械臂末端的关节：没有它，仿真关节的响应会比真实硬件更快，高增益控制器在较大的 `dt` 下就难以积分。因此，除非在刚体求解器上启用了 MuJoCo 兼容模式，[`gs.morphs.URDF`](api:genesis.options.morphs.URDF) 和 [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) 这两个 morph 会为文件中未声明 armature 的每个旋转或平移关节赋予一个非零的 armature，即 [`default_armature`](api:genesis.options.morphs.URDF.default_armature)。传入 `default_armature=None` 可让 armature 保持为零。
+
+## 执行器参数 {/* #actuator-parameters */}
+
+[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) 和 [`control_dofs_velocity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_velocity) 通过 PD 控制器驱动自由度，在位置模式下其力为 `kp * (target_pos - pos) - kv * vel`，并截断到力范围内。它的参数同样是自由度参数：
+
+| 参数 | 设置方法 | 作用 | 读取来源 |
+|---|---|---|---|
+| 位置增益 | [`set_dofs_kp`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kp) | 单位位置误差对应的力。 | URDF `<safety_controller k_position>`，否则为 100。MJCF 执行器，否则为 0。 |
+| 速度增益 | [`set_dofs_kv`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kv) | 单位速度误差对应的力。 | URDF `<safety_controller k_velocity>`，否则为 10。MJCF 执行器，否则为 0。 |
+| 力范围 | [`set_dofs_force_range`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_force_range) | 执行器力的下界和上界，单位 N·m 或 N。 | URDF `<limit effort>`，MJCF 执行器 `forcerange` 和关节 `actuatorfrcrange`；否则无界。 |
+
+URDF 的默认值 100 和 10 并不针对任何具体机器人，而没有执行器的 MJCF 关节根本没有增益，所以要为你控制的每个机器人设置增益。[`control_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_force) 不经过 PD 控制器，直接施加力，但仍截断到力范围内。[控制你的机器人](../get-started/control-your-robot.mdx)并排展示了这三种模式。
+
+无法用 PD 控制器描述的执行器是仿射执行器：[`set_dofs_act_gain`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_gain) 和 [`set_dofs_act_bias`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_bias) 设置的力等于增益乘以指令再加上偏置，偏置由常数项、位置项和速度项组成。MJCF `<general>` 执行器就采用这种形式。`set_dofs_kp` 和 `set_dofs_kv` 写入的是同一组增益和偏置，因此在 `set_dofs_act_gain` 之后调用 `set_dofs_kp` 会把执行器变回 PD 控制器。
+
+## 每个环境使用不同的值 {/* #different-values-per-environment */}
+
+除非设置了 [`batch_dofs_info`](api:genesis.options.solvers.RigidOptions.batch_dofs_info)，批次中的所有环境对每个自由度共享同一个值，传入逐环境的数组时设置方法会报错。要让每个环境拥有自己的值，例如在训练环境之间随机化阻尼或增益，在构建之前设置 `batch_dofs_info=True`，并为每个环境传入一行：
+
+```python
+scene = gs.Scene(rigid_options=gs.options.RigidOptions(batch_dofs_info=True))
+...
+scene.build(n_envs=1024)
+damping = torch.rand(1024, 7, device=gs.device) * 5.0  # shape (n_envs, n_dofs)
+franka.set_dofs_damping(damping, dofs_idx_local=np.arange(7))
+```
+
+批次化的参数为每个环境各存一份，因此占用更多内存，步进时也要读取更多数据。异构场景会自动启用它。[域随机化（domain randomization）](../policy-training/domain-randomization.mdx)介绍完整流程。
+
+## 另请参阅 {/* #see-also */}
+
+- [调节仿真参数](./tuning.mdx)：针对某种症状应该调整哪些参数。
+- [刚体](./rigid-bodies.mdx)：连杆质量、密度和接触摩擦。
+- [等式约束](./equality-constraints.mdx)：用 weld 和 screw 约束把连杆连在一起。

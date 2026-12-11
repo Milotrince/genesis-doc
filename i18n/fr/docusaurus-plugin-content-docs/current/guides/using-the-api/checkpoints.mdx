@@ -1,0 +1,203 @@
+---
+sidebar_position: 4
+source_hash: b0651197d355
+---
+
+# Checkpoints et état de la simulation
+
+Genesis World conserve une simulation de quatre façons, qui diffèrent par ce qu'elles contiennent et par l'endroit où elles résident. Un **état** est l'ensemble des nombres que les solveurs font avancer à chaque pas, comme les positions des articulations, les vitesses et les champs de particules. Un **fichier de scène** contient la scène elle-même : ses entités (entities), leur géométrie et chaque option avec laquelle elle a été créée. Un **checkpoint** contient les deux, et une **trajectoire** contient un checkpoint par pas.
+
+| Méthode | Contient | Réside | Utilisez-la pour |
+|---|---|---|---|
+| [État](#snapshot-and-restore-in-memory) | L'état | En mémoire | Réinitialiser des environnements entre épisodes, rembobiner un déroulé |
+| [Checkpoint](#checkpointing-a-built-scene) | La scène et tout ce que lit un pas | En mémoire, ou sérialisé avec pickle | Restaurer une scène bit pour bit, transmettre une scène à un autre processus |
+| [Fichier de scène](#sharing-a-scene-as-a-file) | La scène | Sur disque, `.gscene` | Partager une scène, en joindre une à un rapport de bogue |
+| [Fichiers de checkpoint et de trajectoire](#checkpoint-and-trajectory-files) | La scène et ses checkpoints | Sur disque, `.gstraj` | Reprendre, parcourir et rejouer une exécution sur n'importe quelle machine |
+
+## Capturer et restaurer en mémoire {/* #snapshot-and-restore-in-memory */}
+
+[`scene.get_state()`](api:genesis.engine.scene.Scene.get_state) copie l'état courant dans un [`SimState`](api:genesis.engine.states.solvers.SimState), et [`scene.reset(state=...)`](api:genesis.engine.scene.Scene.reset) le réécrit. Un simple `scene.reset()` ramène la scène à son état initial :
+
+```python
+scene.build()
+
+for _ in range(100):
+    scene.step()
+
+state = scene.get_state()  # the state at step 100
+
+for _ in range(50):
+    scene.step()
+
+scene.reset(state=state)  # back to step 100, and the physics continue from there
+```
+
+Une réinitialisation remet à zéro le temps simulé des environnements qu'elle touche, quel que soit l'état qu'elle restaure : [`scene.get_time()`](api:genesis.engine.scene.Scene.get_time) compte donc à partir de la dernière réinitialisation.
+
+:::warning
+
+Passer `state` à `reset()` l'enregistre aussi comme état initial de la scène : un `scene.reset()` simple ultérieur revient donc à cet état au lieu de l'état qu'avait la scène à la construction. Gardez une référence à l'état de la construction si vous avez besoin des deux.
+
+:::
+
+Un état ne contient que les grandeurs dynamiques. Les entités, leurs morphs, les options des solveurs, le nombre d'environnements et les paramètres du modèle comme les masses et les gains en sont tous exclus. Un état ne se restaure donc que dans la scène dont il provient, ou dans une scène construite de la même façon. Genesis World ne vérifie rien à la restauration, et un état provenant d'une autre scène échoue ou corrompt silencieusement la simulation.
+
+Un `SimState` est une copie hors du graphe autograd d'un [déroulé différentiable](../../concepts/differentiable-simulation.mdx). Pour calculer une perte, lisez l'état par les getters des entités et des solveurs, qui renvoient des tenseurs portant des gradients :
+
+```python
+qpos = robot.get_qpos()  # shape ([n_envs,] n_qs)
+particles_pos = scene.mpm_solver.get_particles_pos()  # shape ([n_envs,] n_particles, 3)
+```
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py) suit ce schéma : il appelle `scene.reset()` pour démarrer chaque passe d'optimisation depuis le même état initial, et calcule sa perte à partir de `get_particles_pos()`.
+
+### Réinitialiser une partie des environnements {/* #resetting-a-subset-of-environments */}
+
+Dans une [simulation parallèle](../get-started/parallel-simulation.mdx), l'état est regroupé en lot sur les environnements, et `reset()` prend `envs_idx` pour en réinitialiser certains pendant que les autres continuent. L'apprentissage par renforcement (reinforcement learning) réinitialise ainsi chaque environnement à la fin de son épisode :
+
+```python
+scene.build(n_envs=4096)
+
+init_state = scene.get_state()  # the state every environment resets to
+
+for step in range(episode_length):
+    scene.step()
+    obs, reward, done = get_observations()
+
+    if done.any():
+        scene.reset(state=init_state, envs_idx=torch.where(done)[0])
+```
+
+Le `envs_idx` de [`scene.reset()`](api:genesis.engine.scene.Scene.reset) accepte tout objet de type tableau d'indices d'environnements, et `None` sélectionne chaque environnement. Une scène construite sans environnements ne prend pas de `envs_idx`, et lève une erreur si on lui en donne un.
+
+### Contenu d'un état {/* #what-a-state-contains */}
+
+`SimState.solvers` contient un [`SolverCheckpoint`](api:genesis.engine.states.solvers.SolverCheckpoint) par solveur actif, sous le nom de sa classe, et son dictionnaire `arrays` contient les tableaux de ce solveur sous leurs noms internes. Listez-les pour voir ce que stocke un solveur :
+
+```python
+state = scene.get_state()
+print(list(state.solvers))  # e.g. ['RigidSolver', 'MPMSolver', 'LegacyCoupler']
+print(list(state.solvers["RigidSolver"].arrays))
+```
+
+Les tableaux sont ceux que le pas suivant lit avant de les écrire : la configuration, les vitesses, les entrées de commande, et les démarrages à chaud de la détection de collisions et de la résolution des contraintes. Un coupleur (coupler) qui a son propre état, comme le coupleur historique ou le coupleur SAP (Semi-Analytic Primal), apporte aussi ses tableaux.
+
+## Créer un checkpoint d'une scène construite {/* #checkpointing-a-built-scene */}
+
+Un checkpoint contient tout ce qu'un pas lit d'un pas au suivant. C'est l'état, les paramètres du modèle qu'écrivent les setters, et ce qu'a dérivé le dernier pas : les contacts, les forces de contrainte et les poses des segments et des geoms. Une scène restaurée depuis un checkpoint avance donc bit pour bit comme l'originale, sur tous les backends.
+
+Le checkpoint est le protocole pickle de la scène. `scene.__getstate__()` renvoie un [`SceneCheckpoint`](api:genesis.engine.scene.SceneCheckpoint) : la description de la scène, la disposition des environnements avec laquelle elle a été construite, et les tableaux de chaque solveur. Il copie chaque tableau sur son propre appareil, si bien qu'une sauvegarde et une restauration au sein d'un même processus restent sur l'appareil. `scene.__setstate__(checkpoint)` restaure une scène construite à partir de la même description et de la même disposition, et rejette un checkpoint venant d'une autre construction en nommant ce qui diffère. Sérialiser une scène avec pickle écrit le même enregistrement, et la désérialiser crée et construit la scène avant de la restaurer :
+
+```python
+import pickle
+
+scene.build(n_envs=16)
+for _ in range(100):
+    scene.step()
+
+checkpoint = scene.__getstate__()  # a copy of the scene at step 100, kept on the device
+twin = pickle.loads(pickle.dumps(scene))  # a second built scene, standing at step 100
+
+for _ in range(50):
+    scene.step()
+scene.__setstate__(checkpoint)  # back to step 100, and the next 50 steps land where they did
+```
+
+Une restauration redémarre ce qui entoure l'état, comme le fait une réinitialisation : le graphe autograd du déroulé, les capteurs et les enregistreurs oublient l'exécution qui y a mené, et la visionneuse redessine. Contrairement à une réinitialisation, elle restaure le temps simulé de chaque environnement, puisque le temps fait partie du checkpoint. Une scène différentiable restaure aussi les gradients de ses tableaux. Tous les solveurs prennent en charge les checkpoints, et une scène couplée par le coupleur IPC, à contact à potentiel incrémental (incremental potential contact), lève une erreur quand vous en créez un checkpoint.
+
+## Partager une scène sous forme de fichier {/* #sharing-a-scene-as-a-file */}
+
+[`scene.export(path)`](api:genesis.engine.scene.Scene.export) écrit un fichier `.gscene` contenant ce à partir de quoi la scène a été écrite et ce qu'a résolu sa construction : la description de chaque entité, avec sa géométrie, ses textures et ses coefficients physiques, et chaque option avec laquelle la scène a été créée. Le fichier ne contient aucun chemin du système de fichiers : il s'ouvre donc sur une machine qui n'a aucun des maillages, fichiers de modèle ou textures d'où provient la scène. [`gs.Scene.load(path)`](api:genesis.engine.scene.Scene.load) crée la scène, prête à être construite :
+
+```python
+# Wherever the scene was authored.
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+scene.export("franka.gscene")
+```
+
+```python
+# Anywhere else, with no asset on disk.
+scene = gs.Scene.load("franka.gscene")
+scene.build(n_envs=16)
+scene.step()
+```
+
+Ajouter une entité résout sa description : vous pouvez donc exporter une scène avant ou après sa construction, et celui qui construit la scène chargée choisit son nombre d'environnements. Joignez un fichier de scène à un rapport de bogue : un mainteneur peut faire avancer votre scène exacte sans votre script ni vos assets.
+
+Le fichier nomme ce qu'il contient et ne porte aucun code à exécuter. Genesis World crée seulement les options, les descriptions et les maillages que déclare le fichier, et rejette une valeur qui contredit son type déclaré : un fichier de scène venant d'un inconnu s'ouvre donc sans risque. Un chargement compare aussi la disposition de chaque classe du fichier avec la disposition actuelle, et refuse un fichier écrit quand une classe avait d'autres champs, en nommant la classe. Un fichier écrit par une autre version de Genesis World dont les classes correspondent encore se charge avec un avertissement indiquant que sa simulation peut se dérouler différemment.
+
+Chaque option avec laquelle une scène a été créée voyage sous la forme d'un seul [`SceneOptions`](api:genesis.options.scene.SceneOptions), que `scene.options` renvoie sur toute scène, et `gs.Scene(options=other.options)` crée une scène avec les options d'une autre. Les options physiques d'une scène chargée restent celles enregistrées, car elles dimensionnent les tableaux que remplit un état enregistré. Les options de la visionneuse et du visualiseur que vous passez à `load` remplacent celles enregistrées pour les champs que vous définissez, et un moteur de rendu que vous passez remplace celui enregistré. Une scène enregistrée sans affichage s'ouvre ainsi dans la visionneuse :
+
+```python
+scene = gs.Scene.load(
+    "franka.gscene",
+    show_viewer=True,
+    viewer_options=gs.options.ViewerOptions(camera_pos=(2.0, 1.5, 1.0), camera_lookat=(0.0, 0.0, 0.3)),
+)
+```
+
+Une description contient ce qui façonne la simulation, et `export` signale ce qu'il laisse de côté :
+
+- **Refusés, avec une erreur à l'export :** un émetteur et un champ de force. Tous deux changent la physique : un fichier sans eux restaurerait donc une autre simulation.
+- **Laissés de côté, avec un avertissement qui les nomme :** une caméra, un capteur, un callback que Genesis World appelle à chaque pas, une texture lue depuis un fichier HDR ou EXR, et les sommets visuels donnés à une entité à l'exécution. Ces éléments observent ou dessinent la simulation : ajoutez-les de nouveau sur la scène chargée. Un enregistreur est laissé de côté sans avertissement.
+
+## Fichiers de checkpoint et de trajectoire {/* #checkpoint-and-trajectory-files */}
+
+[`scene.save_checkpoint(path)`](api:genesis.engine.scene.Scene.save_checkpoint) écrit un fichier `.gstraj` contenant la scène telle que l'écrit `export` et chaque tableau de la simulation, tampons temporaires compris : l'état exact d'une exécution qui échoue est ainsi conservé pour inspection. [`gs.Scene.load_checkpoint(path)`](api:genesis.engine.scene.Scene.load_checkpoint) crée et construit la scène et restaure cet état :
+
+```python
+scene.save_checkpoint("failing.gstraj")
+```
+
+```python
+scene = gs.Scene.load_checkpoint("failing.gstraj", show_viewer=True)
+scene.step()  # continues from the saved state
+```
+
+Une trajectoire est un checkpoint par pas. Enregistrez un [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile) avec [`scene.start_recording()`](api:genesis.engine.scene.Scene.start_recording) avant la construction, et chaque pas ajoute une trame jusqu'à `scene.stop_recording()`, qui enregistre aussi l'état auquel l'exécution s'est arrêtée :
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+Chaque trame est conservée. Un thread en arrière-plan compresse et écrit les trames : l'enregistrement ne ralentit donc la simulation que lorsque le disque ne suit pas. `mode` arbitre entre la taille du fichier et l'exactitude :
+
+- **`"exact"` :** une relecture est identique bit pour bit, et la simulation reprend depuis n'importe quelle trame exactement comme elle s'est déroulée, mais l'enregistrement ralentit les grands lots.
+- **`"minimal"` :** les trames contiennent l'état strictement minimal et sont plus petites. Se placer sur une trame recalcule le reste par un pas de simulation complet, qui peut différer sur les derniers bits, et prend les contacts des segments mis en veille (hibernation) dans la scène telle qu'elle était avant le déplacement. Une relecture qui joue chaque trame dans l'ordre depuis la première, dans une scène fraîchement chargée, correspond à l'enregistrement.
+
+Avec [`mode=None`](api:gs.recorders.TrajectoryFile.mode), l'enregistreur choisit le mode exact tant qu'une trame reste sous 4 Mio, et le mode minimal au-delà. [`hz`](api:gs.recorders.TrajectoryFile.hz) échantillonne les pas à une fréquence plus basse. [`chunk_size`](api:gs.recorders.TrajectoryFile.chunk_size) fixe le nombre de trames par bloc : des blocs plus grands se compressent mieux et se parcourent plus lentement. [`max_size`](api:gs.recorders.TrajectoryFile.max_size) plafonne le fichier. Au plafond, l'enregistreur ferme le fichier en un log valide et le pas suivant lève une erreur, si bien qu'une exécution laissée en enregistrement ne peut pas remplir le disque.
+
+[`gs.Scene.load_trajectory(path)`](api:genesis.engine.scene.Scene.load_trajectory) crée et construit la scène enregistrée et renvoie une [`Trajectory`](api:genesis.recorders.trajectory.Trajectory) qui se joue dans cette scène. La trame `i` est l'état après `i` pas, et un indice négatif compte depuis la fin :
+
+```python
+trajectory = gs.Scene.load_trajectory("run.gstraj", show_viewer=True)
+trajectory.seek(500)
+trajectory.scene.step()  # steps on from frame 500 as the recorded run did
+trajectory.play(loop=True)  # replays until the viewer is closed
+```
+
+- **`seek(i)`** place la scène dans l'état de la trame `i`, paramètres du modèle compris.
+- **`play()`** se place sur chaque trame tour à tour et redessine la visionneuse au rythme de l'enregistrement.
+- **`frame(i)`** renvoie les tableaux d'une trame par nom, **`time(i)`** le temps simulé de chaque environnement, et **`timings(i)`** le temps réel de chaque phase du pas qui a mené à la trame `i`, nommées comme les nomme `scene.timings`.
+
+La dernière trame, comme un fichier de checkpoint, contient chaque tableau sauf la configuration statique et les constantes, tampons temporaires des solveurs compris : une défaillance qui dépend de la plateforme peut ainsi être étudiée après qu'elle a cessé de se reproduire. Une trajectoire se rejoue sur une autre machine, un autre backend ou une autre précision, car les options, la description et le nombre d'environnements façonnent ses trames, et ses valeurs sont converties à la précision de la session. Un fichier écrit dans une version antérieure du format est refusé, avec sa version nommée.
+
+En ligne de commande, `gs replay run.gstraj` ouvre la scène enregistrée dans la visionneuse et la joue en boucle.
+
+## Reproductibilité {/* #reproducibility */}
+
+Un checkpoint ou une trame de trajectoire vérifie la forme de chaque tableau, et porte une empreinte de la description de la scène, de ses entités et de ses options physiques. Il ne se restaure que dans une scène qui partage cette empreinte, quelles que soient ses options de visionneuse, de visualiseur et de moteur de rendu.
+
+La précision limite l'exactitude. Genesis World s'exécute par défaut en simple précision (voir [Initialisation et backends](./initialization.mdx#precision)). Faire avancer un fichier de scène chargé, parcourir une trajectoire en mode minimal ou charger un fichier dans une autre précision reproduit une exécution à la simple précision près environ. Les checkpoints exacts et les trajectoires exactes se restaurent bit pour bit. Initialisez avec `precision="64"` pour une concordance plus étroite dans les autres cas.
+
+## Voir aussi {/* #see-also */}
+
+- [Simulation parallèle](../get-started/parallel-simulation.mdx) : comment l'état est regroupé en lot sur les environnements.
+- [Simulation différentiable](../../concepts/differentiable-simulation.mdx) : réinitialiser une scène entre deux passes d'optimisation.
+- [Enregistrer des données](../sensing/recorders.mdx) : le cadre d'enregistrement qui écrit les trajectoires.

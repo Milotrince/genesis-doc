@@ -1,0 +1,22 @@
+---
+sidebar_position: 3
+---
+
+# FEMSolver
+
+The `FEMSolver` implements the Finite Element Method for simulating deformable solids on tetrahedral meshes. It supports several constitutive models (linear, stable Neo-Hookean, linear corotated), handles large deformations, and integrates explicitly unless `use_implicit_solver` selects the implicit solver, which stays stable at larger time steps. The materials it supports are listed in [FEM](../material/fem/index.mdx). For usage, see [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx) and, for muscle-driven bodies, [Muscle actuation](../../../guides/physics/muscle-actuation.mdx).
+
+## Options
+
+<ApiObject target="genesis.options.solvers.FEMOptions" />
+
+<ApiObject target="genesis.options.solvers.FEMVisOptions" />
+
+## FEMSolver
+
+<ApiObject target="genesis.engine.solvers.fem_solver.FEMSolver" members undocMembers showInheritance />
+
+## See also
+
+- [FEMEntity](../entity/fem-entity.mdx): FEMEntity.
+- [FEM](../material/fem/index.mdx): FEM materials.

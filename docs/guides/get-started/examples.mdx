@@ -1,0 +1,46 @@
+---
+sidebar_position: 4.5
+---
+
+# Examples
+
+The [`examples/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples) directory of the genesis-world repository holds a self-contained script for each feature. The [home page](/#examples) plays recordings of them.
+
+## Running an example
+
+Run an example from the root of the repository:
+
+```bash
+python examples/tutorials/hello_genesis.py
+```
+
+The examples run on the CPU by default, so they work on any machine, and those that can use a GPU take `-g/--gpu`. A script that needs a GPU, such as a training run with thousands of environments or the batch renderer, selects it itself and takes no backend flag. Most tutorials take no flags, and the other scripts share one set, each taking only the flags that apply to it:
+
+| Flag | Does |
+|---|---|
+| `-v/--vis` | opens the viewer |
+| `-b/--num-envs` | sets the number of parallel environments |
+| `-s/--steps`, `-t/--seconds` | bounds the length of the run |
+| `-r/--record` | saves a video |
+| `-o/--output-dir` | moves the output |
+
+A script writes its output under `out/`, relative to the directory you launched it from. The training scripts keep their checkpoints under `logs/<exp-name>/`, where the matching evaluation script reads them back.
+
+## Directories
+
+| Directory | Holds |
+|---|---|
+| [`tutorials/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/tutorials) | the scripts of Get started and the walkthroughs: a first scene, visualization, control, parallel simulation, inverse kinematics, soft bodies, and hybrid robots |
+| [`rigid/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rigid) | rigid-body control, grasping, inverse kinematics, domain randomization, terrain, multi-GPU, and collision geometry |
+| [`sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors) | IMU, contact and tactile, joint torque, LiDAR, depth and fisheye cameras, surface distance, and temperature |
+| [`deformable/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/deformable) | FEM and PBD soft bodies alone: an elastic mesh, vertex constraints, a liquid, and a differentiable rollout |
+| [`coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling), [`sap_coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sap_coupling), [`ipc/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc) | two-way coupling between rigid bodies, cloth, fluids, and deformables, with the legacy, SAP, and IPC couplers |
+| [`collision/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/collision) | contact-heavy stacks, and per-geom contact filtering |
+| [`kinematic/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/kinematic) | a kinematic entity showing the commanded pose next to the robot tracking it |
+| [`rendering/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rendering) | the renderers and surfaces, moving and following cameras, dynamic textures, and render speed |
+| [`drone/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/drone) | quadrotor flight, a PID controller, keyboard control, and a hover policy trained with RL |
+| [`locomotion/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/locomotion), [`manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation) | RL pipelines for a walking Go2 and a grasping Franka, the latter with behavior cloning |
+| [`usd/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/usd) | USD import, from one asset to a kitchen |
+| [`viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin) | viewer plugins for dragging bodies with the mouse, picking points on a mesh, and keyboard control |
+| [`gui/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/gui) | the GUI panel, with playback controls, joint sliders, an entity browser, and a custom panel |
+| [`speed_benchmark/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) | throughput benchmarks |

@@ -1,0 +1,194 @@
+---
+sidebar_position: 2
+source_hash: 00dff33ab04a
+---
+
+# Surfaces et textures
+
+<Figure src="/media/images/raytracing_demo.png" alt="Des sphères aux surfaces rugueuse, lisse, fer, or, verre, semi-transparente et texturée, rendues par lancer de rayons sur un sol en aluminium">
+  Les surfaces de <code>examples/rendering/demo.py</code>, rendues par le lanceur de rayons.
+</Figure>
+
+Une **surface** fixe l'apparence d'une entité (entity) au rendu : sa couleur, sa brillance, sa transparence et ses textures. C'est la troisième description que prend une entité, à côté de son [morph](../../api/engine/entity/morph/index.mdx) (géométrie et pose initiale) et de son [matériau](../../api/engine/material/index.mdx) (comportement physique). Une surface ne modifie que l'image rendue, jamais la façon dont l'entité se déplace ou entre en collision.
+
+Passez-la comme `surface=` à `scene.add_entity()`. Cet extrait vient de [`examples/rendering/demo.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/demo.py), qui effectue le rendu d'une sphère par type de surface :
+
+```python title="examples/rendering/demo.py"
+scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file="meshes/sphere.obj",
+        scale=0.5,
+        pos=(0.0, -0.6, 0.0),
+    ),
+    material=gs.materials.Kinematic(),
+    surface=gs.surfaces.Smooth(
+        color=(0.6, 0.8, 1.0),
+    ),
+)
+```
+
+Sans surface, Genesis World utilise [`gs.surfaces.Default`](api:genesis.options.surfaces.Default) et conserve tout matériau que définit le fichier de l'asset. Un `.glb` ou un `.obj` texturé apporte sa propre apparence : ne passez donc une surface que pour la remplacer.
+
+## Choisir une surface {/* #choosing-a-surface */}
+
+Chaque surface est un matériau de rendu à base physique (physically based rendering, PBR), et les classes diffèrent par leurs valeurs par défaut. Choisissez celle qui se rapproche le plus de ce que vous voulez, puis remplacez des propriétés isolées.
+
+| Surface | Ce qu'elle est |
+|---|---|
+| `gs.surfaces.Default` | fonction de distribution bidirectionnelle de diffusion (bidirectional scattering distribution function, BSDF) principled de Disney, à usage général, un alias de [`BSDF`](api:genesis.options.surfaces.BSDF) |
+| [`gs.surfaces.Rough`](api:genesis.options.surfaces.Rough) | plastique mat |
+| [`gs.surfaces.Smooth`](api:genesis.options.surfaces.Smooth) | plastique brillant |
+| [`gs.surfaces.Reflective`](api:genesis.options.surfaces.Reflective) | plastique presque miroir |
+| [`gs.surfaces.Metal`](api:genesis.options.surfaces.Metal) | conducteur teinté par son métal |
+| [`gs.surfaces.Glass`](api:genesis.options.surfaces.Glass) | réflexion et réfraction spéculaires |
+| [`gs.surfaces.Water`](api:genesis.options.surfaces.Water) | verre réglé pour l'eau |
+| [`gs.surfaces.Emission`](api:genesis.options.surfaces.Emission) | émet de la lumière, une source de lumière pour le lanceur de rayons |
+
+[`Iron`](api:genesis.options.surfaces.Iron), [`Gold`](api:genesis.options.surfaces.Gold), [`Copper`](api:genesis.options.surfaces.Copper) et [`Aluminium`](api:genesis.options.surfaces.Aluminium) sont des `Metal` avec le `metal_type` correspondant. `metal_type` accepte aussi `"brass"`, `"titanium"`, `"vanadium"` et `"lithium"`, chacun avec sa propre réflectance.
+
+```python
+# Both spheres are gold: the second spells out what the shortcut sets.
+scene.add_entity(morph=gold_sphere, surface=gs.surfaces.Gold())
+scene.add_entity(morph=gold_sphere, surface=gs.surfaces.Metal(metal_type="gold"))
+```
+
+## Définir la couleur et les propriétés PBR {/* #setting-color-and-pbr-properties */}
+
+Chaque canal PBR est une texture, et un canal qui contient une seule constante prend un argument raccourci au lieu d'un objet texture : `color`, `opacity`, `roughness`, `metallic`, `emissive` et `ior`.
+
+```python
+surface = gs.surfaces.Default(
+    color=(0.8, 0.2, 0.2),  # base color, RGB in [0, 1]
+    roughness=0.4,  # 0 is mirror-smooth, 1 is fully matte
+    metallic=0.0,  # 0 is dielectric, 1 is metal
+)
+```
+
+Une quatrième composante de couleur est l'opacité, si bien que `color=(r, g, b, a)` rend une surface semi-transparente :
+
+```python
+gs.surfaces.Smooth(color=(1.0, 1.0, 1.0, 0.5))  # 50% transparent glossy plastic
+```
+
+Les raccourcis suivent deux règles :
+
+- **Un raccourci et sa texture s'excluent.** `color` remplit `diffuse_texture` sur la plupart des surfaces, `specular_texture` sur `Glass` et `Water`, et `emissive_texture` sur `Emission`, et passer à la fois un raccourci et la texture qu'il remplit lève une erreur.
+- **Un raccourci ne s'applique qu'à un canal que possède la surface.** `metallic` agit sur `Default` et `BSDF`. Les autres surfaces n'ont pas de canal metallic et l'ignorent, car leur type fixe leur réflectance.
+
+## Textures {/* #textures */}
+
+Fournissez une texture quand une propriété varie sur la surface, comme le veinage du bois, un logo peint ou une carte de rugosité. Les textures se trouvent dans `gs.textures` :
+
+| Texture | Contient |
+|---|---|
+| [`ColorTexture(color=...)`](api:genesis.options.textures.ColorTexture) | une couleur uniforme, pour un argument qui exige un objet texture |
+| [`ImageTexture(image_path=..., encoding=...)`](api:genesis.options.textures.ImageTexture) | une image échantillonnée selon les coordonnées de texture du maillage |
+| [`BatchTexture`](api:genesis.options.textures.BatchTexture) | une texture par environnement, dessinée par le moteur de rendu par lot ([simulation parallèle](../get-started/parallel-simulation.mdx)) |
+| [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | une image qui change pendant la simulation ([ci-dessous](#changing-a-texture-at-runtime)) |
+
+Affectez chaque texture au canal qu'elle pilote : la couleur de base à `diffuse_texture`, et les cartes de données à `roughness_texture`, `normal_texture`, `occlusion_texture`, `opacity_texture`, etc.
+
+```python
+surface = gs.surfaces.Default(
+    diffuse_texture=gs.textures.ImageTexture(image_path="textures/checker.png"),
+    roughness_texture=gs.textures.ImageTexture(image_path="rough.png", encoding="linear"),
+    normal_texture=gs.textures.ImageTexture(image_path="normal.png", encoding="linear"),
+)
+```
+
+:::warning
+
+Définissez `encoding="linear"` pour chaque carte qui stocke des données plutôt qu'une couleur : cartes de rugosité, de métal, de normales, d'occlusion et d'opacité. La valeur par défaut [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) applique une correction gamma qui convient aux images couleur et corrompt les cartes de données. Les fichiers `.hdr` et `.exr` exigent `encoding="linear"`, et tout autre encodage lève une erreur.
+
+:::
+
+Genesis World résout un chemin d'image d'abord par rapport à votre répertoire de travail, puis par rapport au répertoire d'assets fourni avec le paquet (`genesis/assets`). C'est pourquoi `"textures/checker.png"` charge l'image en damier livrée avec Genesis World.
+
+### Changer une texture à l'exécution {/* #changing-a-texture-at-runtime */}
+
+Une `DynamicTexture` remplit la carte diffuse ou émissive avec une image qui change pendant la simulation, comme un écran ou un voyant lumineux. Déclarez la `resolution` de ses images et ses `variants`, les images entre lesquelles chaque environnement peut basculer. Après la construction, `set_texture(variant=...)` affiche une variante par environnement. Avec `is_batched=True`, chaque environnement contient aussi sa propre image, qu'écrit `set_texture(pixels)`. Pour un canard dans deux environnements :
+
+```python
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck/duck.obj", scale=0.0005, euler=(90.0, 0.0, 90.0), fixed=True),
+    surface=gs.surfaces.Default(
+        diffuse_texture=gs.textures.DynamicTexture(
+            resolution=(256, 256),  # (width, height), pixels
+            variants={
+                "asset": None,  # the texture the asset gives the map
+                "purple": gs.textures.ColorTexture(color=(0.71, 0.62, 0.86)),
+            },
+            is_batched=True,
+        ),
+    ),
+)
+scene.build(n_envs=2)
+
+duck.set_texture(variant="purple")  # every environment
+duck.set_texture(variant=["asset", "purple"])  # one variant per environment
+duck.set_texture(np.random.rand(2, 3))  # one RGB color per environment, written to the batched image
+```
+
+Chaque environnement affiche la première variante à la construction et après une réinitialisation. Le maillage doit avoir des coordonnées de texture, et seul le rastériseur dessine une texture dynamique. Le script complet, [`examples/rendering/dynamic_texture.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/dynamic_texture.py), peint aussi sur une texture à la souris.
+
+## Éclairer une scène en lancer de rayons {/* #lighting-a-ray-traced-scene */}
+
+Le lanceur de rayons Luisa (`gs.renderers.RayTracer`, voir [Caméras](./cameras.mdx#ray-tracing-with-luisa)) éclaire la scène avec de la géométrie émissive : les lumières sphériques listées dans `RayTracer(lights=...)`, les maillages ajoutés avec `scene.add_mesh_light()`, et chaque entité dotée d'une surface `Emission`. Une carte d'environnement applique la même idée à l'arrière-plan : une image émissive sur une sphère entourant la scène éclaire tout ce qui s'y trouve. Le lanceur de rayons résout aussi entièrement la réflexion, la réfraction et la transmission, que le rastériseur approxime.
+
+Cet extrait de `examples/rendering/demo.py` définit une carte d'environnement et une lumière sphérique :
+
+```python title="examples/rendering/demo.py"
+scene = gs.Scene(
+    # ...
+    renderer=gs.renderers.RayTracer(  # type: ignore
+        env_surface=gs.surfaces.Emission(
+            emissive_texture=gs.textures.ImageTexture(
+                image_path="textures/indoor_bright.png",
+            ),
+        ),
+        env_radius=15.0,
+        env_euler=(0, 0, 180),
+        lights=[
+            {"pos": (0.0, 0.0, 10.0), "radius": 3.0, "color": (15.0, 15.0, 15.0)},
+        ],
+    ),
+    # ...
+)
+```
+
+`env_radius` est le rayon de la sphère d'environnement en mètres, et `env_euler` fait tourner la carte, sous forme d'angles extrinsèques x-y-z en degrés.
+
+## Géométrie sur laquelle une surface est dessinée {/* #geometry-a-surface-is-drawn-on */}
+
+Le matériau d'une entité décide de la géométrie que couvre sa surface. Un solide dessine son maillage visuel, déplacé ou déformé pour suivre la simulation. Un liquide ou un matériau granulaire dessine une surface reconstruite à partir de ses particules. Pour voir plutôt la géométrie de collision, les particules ou les tétraèdres, passez à la [vue de débogage](../viewer/visualization.mdx#debug-view), qui conserve les réglages de surface tels quels.
+
+## Écume et embruns {/* #foam-and-spray */}
+
+Un fluide en mouvement rapide entraîne de l'air : l'eau blanche d'une vague qui déferle, les embruns projetés par une éclaboussure, les bulles entraînées sous la surface. Le lanceur de rayons les rend sous forme de particules d'écume secondaires autour d'un fluide à particules. L'écume est un effet de rendu : la physique reste donc la même, et le rastériseur n'en dessine pas.
+
+Activez-la sur la surface du fluide avec `generate_foam=True`, et réglez-la avec [`gs.options.FoamOptions`](api:genesis.options.misc.FoamOptions) :
+
+```python
+scene.add_entity(
+    material=gs.materials.SPH.Liquid(),
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.4, 0.4, 0.4)),
+    surface=gs.surfaces.Water(
+        generate_foam=True,
+        foam_options=gs.options.FoamOptions(
+            radius_scale=0.2,  # foam particle radius, relative to a fluid particle
+            k_foam=1000.0,  # foam particles generated per frame
+            spray_decay=2.0,
+            foam_decay=1.0,
+            bubble_decay=5.0,
+        ),
+    ),
+)
+```
+
+L'écume se divise en trois populations, chacune avec son propre taux de dissipation, et un taux plus grand fait disparaître cette population plus vite : `spray_decay` pour les embruns aériens, `foam_decay` pour l'écume qui flotte à la surface, et `bubble_decay` pour les bulles immergées. [`color`](api:genesis.options.misc.FoamOptions.color) teinte les particules d'écume, en RGBA.
+
+## Voir aussi {/* #see-also */}
+
+- [Caméras](./cameras.mdx) : effectuer le rendu d'images et choisir un moteur de rendu.
+- [Moteur de rendu Nyx](./nyx-renderer.mdx) : des images photoréalistes avec des matériaux PBR et un éclairage HDRI.
+- [Importer des assets USD](../assets/usd-import.mdx) : des assets qui portent leurs propres matériaux.

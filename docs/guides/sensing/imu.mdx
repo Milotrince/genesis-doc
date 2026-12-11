@@ -1,0 +1,99 @@
+---
+sidebar_position: 1
+---
+
+# IMU
+
+An **inertial measurement unit (IMU)** reports the motion of one link of a rigid entity as an onboard sensor would: the linear acceleration from an accelerometer, the angular velocity from a gyroscope, and the local magnetic field from a magnetometer. Use it to feed state estimators, to train policies on realistic proprioception, or to log the dynamics of a link.
+
+<Video src="/media/videos/imu.mp4" label="A Franka arm tracing a circle with an IMU on its hand, beside live plots of the ground-truth and measured accelerometer readings" />
+
+The complete script is [`examples/sensors/imu_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/imu_franka.py), which moves a Franka hand in a circle and plots its IMU readings live.
+
+## Minimal example
+
+Attach the IMU to a link with [`gs.sensors.IMU`](api:genesis.options.sensors.options.IMU), naming the entity by its `idx` and the link by its `idx_local`:
+
+```python
+end_effector = franka.get_link("hand")
+
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+    )
+)
+
+scene.build()
+
+for _ in range(1000):
+    scene.step()
+    data = imu.read()
+    acc = data.lin_acc  # m/s^2, shape ([n_envs,] 3)
+```
+
+`read()` returns an [`IMUReturnType`](api:genesis.engine.sensors.imu.IMUReturnType) named tuple with the fields `lin_acc` (m/s²), `ang_vel` (rad/s), and `mag`. Each field has shape `([n_envs,] 3)` and is expressed in the frame of the sensor.
+
+## What the IMU measures
+
+The frame of the sensor is the frame of its link, moved by `pos_offset` and rotated by `euler_offset`, so all three readings turn with the link.
+
+The accelerometer reports **specific force**: the acceleration of the sensor minus gravity. An IMU at rest therefore reads about `(0, 0, 9.81)` m/s² along its local up axis, as a real accelerometer does.
+
+When `pos_offset` moves the sensor away from the origin of the link, Genesis World adds the tangential and centripetal terms `α × r` and `ω × (ω × r)`, so a spinning link reads the acceleration an IMU at that offset would feel.
+
+The magnetometer reads a uniform field, [`magnetic_field`](api:genesis.options.sensors.options.IMU.magnetic_field), given in the world frame, and reports it in the frame of the sensor. Set it to the field of the site you model when a heading estimate depends on it.
+
+## Mounting the sensor
+
+`pos_offset` and `euler_offset` place the sensor relative to the frame of its link. With `draw_debug=True`, the viewer draws three arrows at the sensor: red for the acceleration, green for the angular velocity, and blue for the magnetic field.
+
+```python
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+        pos_offset=(0.0, 0.0, 0.15),  # meters, in the link frame
+        euler_offset=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        draw_debug=True,
+    )
+)
+```
+
+## Modeling sensor imperfections
+
+The IMU is ideal until you give it imperfections. Each of its three channels takes its own set of per-axis parameters, named with the prefix `acc_`, `gyro_`, or `mag_`, which you read off the datasheet of the IMU you model:
+
+- [`acc_noise`](api:genesis.options.sensors.options.IMU.acc_noise), `gyro_noise`, `mag_noise`: the white noise of each reading.
+- [`acc_bias`](api:genesis.options.sensors.options.IMU.acc_bias), `gyro_bias`, `mag_bias`: a constant offset, as a sensor shows before calibration.
+- [`acc_random_walk`](api:genesis.options.sensors.options.IMU.acc_random_walk), `gyro_random_walk`, `mag_random_walk`: a drift that accumulates over the steps, which an estimator has to track.
+- [`acc_resolution`](api:genesis.options.sensors.options.IMU.acc_resolution), `gyro_resolution`, `mag_resolution`: the quantization of a digital output.
+- [`acc_cross_axis_coupling`](api:genesis.options.sensors.options.IMU.acc_cross_axis_coupling), `gyro_cross_axis_coupling`, `mag_cross_axis_coupling`: the misalignment between the axes.
+
+The readout [`delay`](api:genesis.options.sensors.options.IMU.delay) and [`jitter`](api:genesis.options.sensors.options.IMU.jitter) apply to all three channels. This excerpt from the example sets noise, drift, and misalignment from a datasheet-style specification:
+
+```python title="examples/sensors/imu_franka.py"
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+        pos_offset=(0.0, 0.0, 0.15),
+        acc_cross_axis_coupling=(0.0, 0.01, 0.02),
+        gyro_cross_axis_coupling=(0.03, 0.04, 0.05),
+        acc_noise=(0.01, 0.01, 0.01),
+        gyro_noise=(0.01, 0.01, 0.01),
+        acc_random_walk=(0.001, 0.001, 0.001),
+        gyro_random_walk=(0.001, 0.001, 0.001),
+        delay=0.01,
+        jitter=0.01,
+        draw_debug=True,
+    )
+)
+```
+
+`read()` returns the readings with these imperfections, and `read_ground_truth()` returns them without, with the same shape. Both take an optional `envs_idx` to select environments. The [IMU reference](../../api/engine/sensors/imu.mdx) lists every parameter.
+
+## See also
+
+- [Recording data](./recorders.mdx): save the IMU readings to a file or plot them live, as the example does.
+- [Sensors](./index.mdx): history, batched reads with `scene.read_sensors()`, and how delay and noise combine.

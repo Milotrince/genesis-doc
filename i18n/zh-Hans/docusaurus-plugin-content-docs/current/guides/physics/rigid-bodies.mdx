@@ -1,0 +1,77 @@
+---
+sidebar_position: 1
+source_hash: 0f9160226080
+---
+
+# 刚体
+
+刚性实体（entity）是保持自身形状的固体，由刚体求解器仿真。它是 Genesis World 中默认的实体类型，覆盖了机器人学的大部分内容：机械臂、夹爪、移动底盘，以及它们操作的道具。它的材料 [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) 也是 [`scene.add_entity`](api:genesis.engine.scene.Scene.add_entity) 的默认 `material`，因此只传入一个 morph 就能添加一个刚性实体：
+
+```python
+box = scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+franka = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+```
+
+两次调用都返回一个 [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity)。箱子是单个物体，而 Franka 是**铰接的**：由**关节**连接的刚性**连杆**组成的一棵树。每个连杆带有碰撞 **geom**，即产生接触的形状；每个关节增加它所运动的**自由度**（**dof**）：
+
+<Diagram id="rigid-entity-tree" />
+
+## 实体的结构 {/* #structure-of-an-entity */}
+
+实体通过 `entity.links` 和 `entity.joints` 暴露其结构，数量分别为 `n_links` 和 `n_joints`，自由度数量为 `n_dofs`。自由物体有 6 个自由度，3 个平移、3 个旋转；固定物体没有自由度。用 `get_pos()` 和 `get_quat()` 读取基座位姿，后者返回 `(w, x, y, z)` 顺序的四元数；用 `get_dofs_position()` 读取关节位置。[控制你的机器人](../get-started/control-your-robot.mdx)用内置控制器驱动这些自由度。
+
+morph 决定实体的基座是固定在世界上还是自由浮动。MJCF 文件自己声明基座关节。URDF 的基座和基本几何体是自由的，除非向 morph 传入 `fixed=True`。[加载资产](../assets/loading-assets.mdx)介绍 morph 的选项。
+
+## 物理属性 {/* #physical-properties */}
+
+材料设置实体每个碰撞 geom 的密度和摩擦：
+
+```python
+box = scene.add_entity(
+    gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)),
+    material=gs.materials.Rigid(
+        rho=1000.0,  # density in kg/m^3, which sets the mass
+        friction=1.0,  # sliding (Coulomb) friction coefficient
+        friction_torsional=0.005,  # resists spin about the contact normal, in meters
+        friction_rolling=0.0001,  # resists rolling about the contact tangents, in meters
+    ),
+)
+```
+
+不设置 [`rho`](api:genesis.engine.materials.rigid.Rigid.rho) 时，Genesis World 使用一个典型密度，普通物体的密度低于铰接机器人的密度，所以只要质量重要就设置它。
+
+扭转摩擦和滚动摩擦都会增加每个接触上约束求解的计算量，因此在场景层面需要显式启用。用 [`gs.options.RigidOptions`](api:genesis.options.solvers.RigidOptions) 上的 [`enable_torsional_friction`](api:genesis.options.solvers.RigidOptions.enable_torsional_friction) 和 [`enable_rolling_friction`](api:genesis.options.solvers.RigidOptions.enable_rolling_friction) 启用它们；如果静止物体必须保持不动，同时启用椭圆摩擦锥（friction cone）：
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        friction_cone=gs.friction_cone.elliptic,  # exact isotropic cone
+        enable_torsional_friction=True,
+        enable_rolling_friction=True,  # requires enable_torsional_friction
+    ),
+)
+```
+
+棱锥 [`friction_cone`](api:genesis.options.solvers.RigidOptions.friction_cone) 更容易求解，但会让静止的堆叠缓慢蠕动。椭圆摩擦锥能让它保持不动。在 Newton [`constraint_solver`](api:genesis.options.solvers.RigidOptions.constraint_solver) 下，它还会选用 `signorini` 接触解算，用接触已建立的法向力限制摩擦力。于是在平坦地面上滑动的物体以 `friction` 乘以重力的加速度减速，而不会被抬离地面。自行设置 `contact_resolution` 可以覆盖这一选择。[约束模型](../../concepts/physics/rigid-solver/constraints.mdx)展示了两种摩擦锥。
+
+两个示例各自单独演示一个系数。[`examples/rigid/torsional_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/torsional_grasp.py) 用两块板夹住一个球并使其旋转，只有 `friction_torsional` 抵抗点接触的旋转。[`examples/rigid/rolling_coast.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/rolling_coast.py) 让两个球并排滚动，只有设置了 `friction_rolling` 系数的那个球会滑行至停止。
+
+## 选定连杆和 geom 的属性 {/* #properties-of-selected-links-and-geoms */}
+
+要让某些连杆或 geom 拥有自己的密度或摩擦，用实体规格（entity spec）[`gs.entities.Rigid`](api:genesis.options.entities.Rigid) 构造实体，并在添加之前在其上选中这些部分。下面让 Franka 的手指比机械臂其余部分抓得更紧：
+
+```python
+franka_spec = gs.entities.Rigid(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+franka_spec.select(gs.indices.Link.named("left_finger", "right_finger")).set_friction(1.5)
+franka = scene.add_entity(spec=franka_spec)
+```
+
+[`gs.indices.Link`](api:genesis.options.indices.Link) 按名称或 glob 模式选择连杆，[`gs.indices.Geom`](api:genesis.options.indices.Geom) 按名称或在资产中的顺序选择碰撞 geom。选择结果可以调用 `set_rho`、`set_friction`、`set_friction_torsional` 和 `set_friction_rolling`。最细的层级优先：在 geom 上设置的值覆盖其连杆上的值，而连杆上的值又覆盖材料。[`examples/rigid/franka_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/franka_cube.py) 把选择范围缩小到指尖垫片，[实体规格与部件选择](../../api/engine/entity/entity-spec.mdx)列出了所有选择器和设置方法。
+
+## 另请参阅 {/* #see-also */}
+
+- [关节与执行器](./joints-and-actuators.mdx)：每个自由度的阻尼、armature 和控制器增益。
+- [控制你的机器人](../get-started/control-your-robot.mdx)：刚体机器人的位置、速度和力控制。
+- [刚体求解器](../../concepts/physics/rigid-solver/index.mdx)：刚体动力学背后的接触与约束模型。

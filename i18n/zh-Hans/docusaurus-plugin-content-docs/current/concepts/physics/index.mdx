@@ -1,0 +1,20 @@
+---
+sidebar_position: 0
+sidebar_label: 概览
+pagination_label: "物理"
+source_hash: 4fdebbd50eb3
+---
+
+# 物理
+
+这些页面陈述 API 背后的模型，以及选择这些模型的选项。当结果出乎意料，或者需要调优一个棘手的接触或耦合问题时，请阅读这些页面。
+
+:::tip[学习理论]
+推导过程请参阅 [Physics-Based Simulation](https://phys-sim-book.github.io/)（Li、Jiang 等著），这是一本讲解相关理论与算法的免费在线书籍。
+:::
+
+<Diagram id="physics-substep" />
+
+一次 `scene.step()` 运行 `substeps` 个子步。在每个子步中，每个活动的求解器将它的实体（entity）推进 `dt / substeps`，耦合器（coupler）则在不同求解器的实体相互接触处交换力。实体的材料决定由哪个求解器管理它。
+
+[耦合](../../guides/physics/coupling/index.mdx)介绍如何选择耦合器，[可微分仿真](../differentiable-simulation.mdx)介绍梯度如何反向流过一步仿真。

@@ -1,0 +1,134 @@
+---
+sidebar_position: 5
+---
+
+# Drones
+
+A [`DroneEntity`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity) is a quadrotor driven by the speeds of its four propellers. You set each propeller's speed in revolutions per minute (**RPM**), and Genesis World turns each speed into a thrust and a yaw torque on that propeller. The figure below runs that model for the Crazyflie 2.X that ships with Genesis World:
+
+<DroneMixer />
+
+## How propeller RPM becomes motion
+
+At every step, Genesis World applies two loads to each propeller link, at its center of mass and along its local +Z axis:
+
+- **Thrust**, the force `F = KF * rpm²`.
+- **Reaction torque**, the yaw moment `tau = KM * rpm² * spin`, where `spin` is `+1` for a counter-clockwise propeller and `-1` for a clockwise one.
+
+The thrust coefficient `KF` and the moment coefficient `KM` come from the `<properties>` tag of the drone URDF, and the entity exposes them as [`KF`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KF) and [`KM`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.KM). For the shipped `cf2x.urdf`, `KF` is `3.16e-10` N/RPM² and `KM` is `7.94e-12` N·m/RPM². Thrust grows with the square of RPM, so doubling every propeller's speed quadruples the lift.
+
+The propellers sit at the corners of the body, so a difference in thrust between two sides tilts the drone, and a difference in speed between the clockwise and counter-clockwise pairs leaves a net yaw torque. The figure shows the three cases:
+
+- **Common RPM sets altitude.** Equal speeds produce pure vertical thrust, and the drone hovers at the RPM where `4 * KF * rpm²` equals its weight: `sqrt(m * g / (4 * KF))`, about 14476 RPM for the 27 g Crazyflie at 9.81 m/s².
+- **A difference between two sides sets attitude.** Speeding up the two propellers on the +y side lifts that side, so the thrust tilts toward -y and the drone accelerates that way.
+- **A difference between the spin pairs sets heading.** Speeding up the counter-clockwise pair (propellers 1 and 3) and slowing the clockwise pair turns the drone in place.
+
+:::note
+
+A drone is a rigid entity like any other: gravity pulls it, its propellers push it, and its collision geometry, a cylinder around the body of the shipped `cf2x.urdf`, makes it land on the ground and bump into other entities.
+
+:::
+
+## Hovering
+
+The smallest program that keeps a drone aloft sets every propeller to the hover RPM on each step:
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01))
+scene.add_entity(gs.morphs.Plane())
+drone = scene.add_entity(gs.morphs.Drone(file="urdf/drones/cf2x.urdf", pos=(0.0, 0.0, 0.5)))
+scene.build()
+
+hover_rpm = 14475.8  # sqrt(m * g / (4 * KF)) for the CF2X under the default 9.81 m/s2 gravity
+for _ in range(1000):
+    drone.set_propellers_rpm([hover_rpm] * 4)
+    scene.step()
+```
+
+The hover RPM depends on the model and on gravity. [`examples/drone/fly.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly.py) and `fly_route.py` use 14468.43 RPM, the hover speed under 9.8 m/s², which gives about 0.1% less thrust than the weight under the default [`gravity`](api:genesis.options.solvers.SimOptions.gravity) of 9.81 m/s².
+
+## Drone morph
+
+[`gs.morphs.Drone`](api:genesis.options.morphs.Drone) loads the URDF named by `file`, and its other options default to the Crazyflie 2.X. This call sets the options that describe the drone to their default values:
+
+```python
+drone = scene.add_entity(
+    gs.morphs.Drone(
+        file="urdf/drones/cf2x.urdf",
+        model="CF2X",  # "CF2X", "CF2P", or "RACE"
+        pos=(0.0, 0.0, 0.5),  # meters
+        euler=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        propellers_link_name=("prop0_link", "prop1_link", "prop2_link", "prop3_link"),
+        propellers_spin=(-1, 1, -1, 1),  # -1 clockwise, +1 counter-clockwise
+    ),
+)
+```
+
+`propellers_link_name` sets the order of the propellers, so `set_propellers_rpm` maps its values to these links by position. Genesis World keeps these links when it merges the fixed links of the URDF, since each one carries a force. `propellers_spin` sets the sign of each reaction torque, and the `RACE` model inverts all four.
+
+| `model` | `file` | Description |
+|---|---|---|
+| `CF2X` | `urdf/drones/cf2x.urdf` | Crazyflie 2.X, propellers on the diagonals |
+| `CF2P` | `urdf/drones/cf2p.urdf` | Crazyflie 2.X, propellers on the x and y axes |
+| `RACE` | `urdf/drones/racer.urdf` | Racing quadrotor |
+
+## Setting propeller RPM
+
+[`set_propellers_rpm`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.set_propellers_rpm) is the only actuation call. It takes one RPM per propeller, of shape `([n_envs,] n_propellers)`, and expects non-negative values without checking them.
+
+:::warning
+
+Call `set_propellers_rpm` once per step, before `scene.step()`. A second call in the same step raises, because each call also advances the angle at which the viewer draws each propeller.
+
+:::
+
+[`examples/drone/interactive_drone.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/interactive_drone.py) flies the drone from the keyboard by adding a per-propeller offset, clipped to `[-1, 1]`, to a common thrust:
+
+```python title="examples/drone/interactive_drone.py"
+clipped_dir = np.clip(self.cur_dir, -1.0, 1.0)
+rpms = self.thrust + clipped_dir * self.rotation_delta
+return np.clip(rpms, 0, 25000)
+```
+
+Its up arrow adds `(1, 1, -1, -1)`, which speeds up propellers 0 and 1 on the -y side, so the drone tilts toward +y and flies away from the camera. Its left and right arrows add `(-1, 1, -1, 1)` and its opposite, which change the speed of the spin pairs and turn the drone in place.
+
+## Closed-loop control
+
+An open-loop RPM schedule drifts. To fly to a target, close the loop on the state that `DroneEntity` inherits from the rigid entity getters:
+
+```python
+pos = drone.get_pos()  # shape ([n_envs,] 3), meters
+vel = drone.get_vel()  # shape ([n_envs,] 3), m/s
+quat = drone.get_quat()  # shape ([n_envs,] 4), (w, x, y, z)
+```
+
+[`examples/drone/quadcopter_controller.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/quadcopter_controller.py) cascades PID controllers from position to velocity to attitude, and its last stage mixes the corrections into four RPMs, as the figure does:
+
+```python title="examples/drone/quadcopter_controller.py"
+M1 = self.__base_rpm + (thrust - roll - pitch - yaw - x_vel + y_vel)
+M2 = self.__base_rpm + (thrust - roll + pitch + yaw + x_vel + y_vel)
+M3 = self.__base_rpm + (thrust + roll + pitch - yaw + x_vel - y_vel)
+M4 = self.__base_rpm + (thrust + roll - pitch + yaw - x_vel - y_vel)
+```
+
+[`examples/drone/fly_route.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/fly_route.py) runs this controller through a sequence of waypoints and clamps each RPM between 0.9 and 1.5 times the hover RPM before applying it.
+
+## Multiple environments
+
+RPM control batches across [parallel environments](../get-started/parallel-simulation.mdx). Build with `n_envs`, then pass one row of RPMs per environment:
+
+```python
+scene.build(n_envs=32)
+
+rpms = np.tile([hover_rpm] * drone.n_propellers, (32, 1))  # shape (n_envs, n_propellers)
+drone.set_propellers_rpm(rpms)
+```
+
+## See also
+
+- [Drone hovering](../policy-training/examples/drone-hover.mdx): a reinforcement-learning environment built on this entity.
+- [DroneEntity reference](../../api/engine/entity/drone-entity.mdx): the full class API.

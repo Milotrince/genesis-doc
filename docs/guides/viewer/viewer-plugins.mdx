@@ -1,0 +1,179 @@
+---
+sidebar_position: 3
+---
+
+# Viewer interaction and plugins
+
+<Video src="/media/videos/viewer_plugin_mouse_spring.mp4" label="Dragging boxes around the viewer with the mouse, through the MouseInteractionPlugin" />
+
+The viewer takes two kinds of extensions. A **keybinding** calls a function when a key is pressed, held, or released. A **viewer plugin** receives the mouse and keyboard events of the window, runs at every simulation step, and draws at every frame. Tools such as picking points on a mesh or dragging bodies with the mouse are plugins. The examples live in [`examples/viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin).
+
+## Minimal example
+
+This scene adds the built-in `MouseInteractionPlugin`, so you can drag the box, and binds `Esc` to quit:
+
+```python
+import genesis as gs
+from genesis.vis.keybindings import Key, KeyAction, Keybind
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+scene.viewer.add_plugin(gs.vis.viewer_plugins.MouseInteractionPlugin())
+scene.build()
+
+is_running = True
+
+
+def stop():
+    global is_running
+    is_running = False
+
+
+scene.viewer.register_keybinds(
+    Keybind("quit", Key.ESCAPE, KeyAction.RELEASE, callback=stop),
+)
+
+while is_running:
+    scene.step()
+```
+
+`scene.viewer.add_plugin()` works before and after `scene.build()`. `register_keybinds()` needs a built scene and raises before `scene.build()`.
+
+## Keybindings
+
+[`scene.viewer.register_keybinds()`](api:genesis.vis.viewer.Viewer.register_keybinds) takes one or more `Keybind` objects from `genesis.vis.keybindings`:
+
+```python
+from genesis.vis.keybindings import Key, KeyAction, Keybind, KeyMod
+
+scene.viewer.register_keybinds(
+    Keybind("greeting", Key.G, KeyAction.PRESS, callback=lambda: print("Hello!")),
+    Keybind("reset", Key.T, KeyAction.PRESS, key_mods=(KeyMod.CTRL,), callback=scene.reset),  # Ctrl+T
+)
+```
+
+A `Keybind` takes a unique `name`, a `key` from the `Key` enum, and a `key_action`, `KeyAction.RELEASE` by default:
+
+| `key_action` | Fires |
+|---|---|
+| `KeyAction.PRESS` | once, when the key goes down |
+| `KeyAction.HOLD` | repeatedly, while the key is held |
+| `KeyAction.RELEASE` | once, when the key comes up |
+
+`key_mods` requires modifier keys, and `args` and `kwargs` are passed on to the callback. A name already in use, or a key already bound to the same action, raises unless you pass `overwrite=True`. `scene.viewer.remap_keybind()` moves an existing keybinding to another key.
+
+<Figure src="/media/images/keybindings_instructions.png" alt="Viewer overlay listing the keyboard instructions, including custom keybindings" />
+
+The help text of the viewer lists every keybinding, yours included, so users find the controls without reading the code. To hide the help text, or to drop the default camera and recording shortcuts, set the matching [`ViewerOptions`](api:genesis.options.vis.ViewerOptions) fields:
+
+```python
+scene = gs.Scene(
+    viewer_options=gs.options.ViewerOptions(
+        enable_help_text=False,
+        enable_default_keybinds=False,
+    ),
+    show_viewer=True,
+)
+```
+
+## Viewer plugins
+
+The viewer passes each window event (mouse, keyboard, resize) to its plugins, and calls each plugin once per simulation step and once per rendered frame. A plugin therefore keeps its own state, reacts to input, and draws debug geometry, without touching the render loop. The viewer calls the `build()` hook of a plugin once the scene is built, or right away when you add the plugin to a built scene.
+
+Genesis World ships `MouseInteractionPlugin`, and the [GUI panel](./interactive-debugging.mdx#interactive-gui-panel) of `ViewerOptions(enable_gui=True)` is a plugin too. Write any other plugin by subclassing `genesis.vis.viewer_plugins.ViewerPlugin` and overriding the hooks you need:
+
+| Hook | Called |
+|---|---|
+| `build(viewer, camera, scene)` | once, after the scene is built; call `super().build(...)` first |
+| `on_mouse_motion(x, y, dx, dy)` | when the mouse moves |
+| `on_mouse_drag(x, y, dx, dy, buttons, modifiers)` | when the mouse moves with a button held |
+| `on_mouse_press(x, y, button, modifiers)` | when a mouse button goes down |
+| `on_mouse_release(x, y, button, modifiers)` | when a mouse button comes up |
+| `on_mouse_scroll(x, y, dx, dy)` | when the scroll wheel turns |
+| `on_key_press(symbol, modifiers)` | when a key goes down |
+| `on_key_release(symbol, modifiers)` | when a key comes up |
+| `on_resize(width, height)` | when the window is resized |
+| `update_on_sim_step()` | at every `scene.step()` |
+| `on_draw()` | at every rendered frame, for debug drawing |
+| `on_close()` | once, when the viewer closes |
+
+An event hook returns `EVENT_HANDLED` (`True`) to consume the event, so later plugins and the default viewer controls never see it, or `None` to pass it on. This is how a plugin claims the left click while the scroll wheel still moves the camera. After `build()`, `self.viewer`, `self.camera`, and `self.scene` are set, so a hook can read entity state or draw into the scene:
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLE_STATE, EVENT_HANDLED, ViewerPlugin
+
+
+class MyPlugin(ViewerPlugin):
+    def on_key_press(self, symbol: int, modifiers: int) -> EVENT_HANDLE_STATE:
+        if symbol == ord("x"):
+            # ... handle the key ...
+            return EVENT_HANDLED  # the viewer does not act on "x"
+        return None
+
+    def on_draw(self) -> None:
+        self.scene.clear_debug_objects()  # markers persist, so clear the previous frame first
+        self.scene.draw_debug_sphere((0.0, 0.0, 1.0), radius=0.05)
+```
+
+Register the keys of your plugin with `register_keybinds()` so they appear in the help text with the defaults.
+
+### Dragging bodies
+
+`gs.vis.viewer_plugins.MouseInteractionPlugin` drags rigid bodies with the mouse. With `use_force=True` it pulls the body toward the cursor with a spring force, and with `use_force=False` it sets the position of the body directly instead. The full script, with a `--use-force` flag and a batched build, is [`examples/viewer_plugin/mouse_interaction.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mouse_interaction.py):
+
+```python title="examples/viewer_plugin/mouse_interaction.py"
+scene.viewer.add_plugin(
+    gs.vis.viewer_plugins.MouseInteractionPlugin(
+        use_force=args.use_force,
+        color=(0.1, 0.6, 0.8, 0.6),
+        use_visual_geom=args.use_visual_geom,
+    )
+)
+```
+
+`color` is the RGBA of the drag marker, and `spring_slack` sets how far below the cursor the body hangs with `use_force=True`, in meters. `use_visual_geom` selects the geometry the cursor picks, as for the [picking plugins](#picking-with-screen-to-world-rays).
+
+### Picking with screen-to-world rays
+
+<Video src="/media/videos/viewer_plugin_mesh_point.mp4" label="Clicking points on a rigid mesh, which the MeshPointSelectorPlugin marks with spheres" />
+
+Clicking on an object and dragging in 3D both need a ray from the camera through the cursor. Subclass `RaycasterViewerPlugin` instead of `ViewerPlugin`. It builds a raycaster over the rigid collision geometry of the scene and keeps it in sync as bodies move in `update_on_sim_step()`. Its `_screen_position_to_ray(x, y)` returns a `Ray` (origin and direction, world frame). `self._raycaster.cast(*ray)` returns a `RayHit` with `distance`, `position`, and `normal` in the world frame, and the `geom` it struck, whose `geom.link` is the link that owns it:
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLED, RaycasterViewerPlugin
+
+
+class PickerPlugin(RaycasterViewerPlugin):
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if button != 1:  # left button only
+            return None
+        ray = self._screen_position_to_ray(x, y)
+        hit = self._raycaster.cast(*ray)
+        if hit is not None and hit.geom is not None:
+            link = hit.geom.link
+            world_pos = hit.position  # shape (3,), world frame
+            # ... use the hit ...
+            return EVENT_HANDLED
+        return None
+```
+
+Pass `use_visual_geom=True` to cast against the visual meshes instead, so picking follows what is drawn and reaches entities that have visual geometry only. A hit then holds a `RigidVisGeom`. This rescans every visual triangle at every step, which costs more than the collision meshes on detailed geometry. It sees only the entities whose spec sets `use_visual_raycasting=True`, such as `gs.entities.Rigid(..., use_visual_raycasting=True)`, the same opt-in as the [raycaster sensors](../sensing/raycaster.mdx).
+
+[`examples/viewer_plugin/mesh_point_selector.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mesh_point_selector.py) builds a complete plugin this way. Its `MeshPointSelectorPlugin`, defined in the script, selects points on a rigid mesh at each click and draws them as spheres in `on_draw()`. When the viewer closes, it writes them to a CSV file in link coordinates, which gives you the local positions at which to mount sensors. It converts each hit into the frame of the link, so a selected point moves with the body:
+
+```python title="examples/viewer_plugin/mesh_point_selector.py"
+link_pos = tensor_to_array(link.get_pos())
+link_quat = tensor_to_array(link.get_quat())
+
+local_pos = gu.inv_transform_by_trans_quat(world_pos, link_pos, link_quat)
+```
+
+`link.get_pos()` is the world position of the link, and `link.get_quat()` its orientation as `(w, x, y, z)`, scalar-first.
+
+## See also
+
+- [Interactive GUI and debugging](./interactive-debugging.mdx): the GUI panel and debug drawing.
+- [Raycaster sensors](../sensing/raycaster.mdx): the same raycasting, as a sensor.

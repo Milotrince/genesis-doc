@@ -1,0 +1,144 @@
+---
+sidebar_position: 3
+source_hash: 80f4de933a15
+---
+
+# 経路計画
+
+[`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) は、ロボットのジョイント空間の中で、現在のジョイント配置から目標のジョイント配置までの衝突のない経路を求めます。これは運動学的なプランナーです。どのジョイント配置がシーンと衝突するかを検査し、力とダイナミクスは無視します。
+
+<Diagram id="path-plan" />
+
+## 最小例 {/* #minimal-example */}
+
+目標姿勢について逆運動学（inverse kinematics）を解き、そのジョイント配置への経路を計画し、ロボットを経路に沿って動かします。
+
+```python
+end_effector = franka.get_link("hand")
+
+qpos_goal = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),  # m, world frame
+    quat=np.array([0, 1, 0, 0]),  # (w, x, y, z), the gripper points down
+)
+
+path = franka.plan_path(
+    qpos_goal=qpos_goal,
+    num_waypoints=200,  # 200 steps at dt = 0.01 s: 2 s of motion
+)
+
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+
+# Let the PD controller reach the last waypoint
+for i in range(100):
+    scene.step()
+```
+
+経由点をステップごとに 1 つ送ると、`num_waypoints * dt` 秒の動きになります。各経由点は完全なジョイント配置なので、並列環境のないシーンでは `path` の形状は `(num_waypoints, n_qs)` です。位置コントローラーは目標に遅れて追従します。そのため、ループは最後の経由点の後も、次のフェーズを始める前に少し長くステップを進めます。
+
+経路を実行する前に確認するには、ビューアーに描画してください。
+
+```python
+path_debug = scene.draw_debug_path(path, franka)
+# ... execute the path ...
+scene.clear_debug_object(path_debug)
+```
+
+## コンフィギュレーション空間（configuration space）での計画 {/* #planning-in-configuration-space */}
+
+プランナーは**コンフィギュレーション空間**で動作します。そこでの点は、ワールド内の姿勢ではなく、完全なジョイント配置 `qpos` です。プランナーは、始点から目標までのジョイント配置の列のうち、どのジョイント配置でもロボットが衝突しないものを探します。ここから 2 つのことが言えます。
+
+- **逆運動学が先です。** タスクは通常、ワールド内のエンドエフェクターの姿勢を与えますが、プランナーはジョイント配置を受け取ります。そのため、[逆運動学](./ik-and-motion-planning.mdx#solving-inverse-kinematics)の出力を `qpos_goal` として渡してください。
+- **計画しても何も動きません。** `plan_path()` は経由点を返すだけで、ロボットが動くのは、それをコントローラーに送ってシーンのステップを進めたときです。
+
+`plan_path()` の 2 つのプランナーは、どちらもサンプリングベースで乱択的です。十分なノード数と時間があれば、経路が存在する限りそれを見つけます。ただし、同じ問題でも 2 回の実行で異なる経路が返ることがあり、難しい問題ではノード数、時間、再試行の予算内で失敗することがあります。
+
+## プランナーとオプション {/* #planners-and-options */}
+
+[`planner`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) で 2 つのプランナーのどちらかを選びます。
+
+| プランナー | 探索方法 |
+|---|---|
+| `"RRTConnect"` | 始点と目標からそれぞれ木を 1 本ずつ伸ばし、それらをつなぎます。通常、より速く経路を見つけます。 |
+| `"RRT"` | 始点から目標に向かって木を 1 本伸ばします。 |
+
+その他のオプションは、探索と出力を制御します。
+
+| オプション | 意味 |
+|---|---|
+| `qpos_start` | 始点のジョイント配置。`None` の場合はロボットの現在のジョイント配置から始めます。 |
+| `resolution` | 検査するジョイント配置どうしのジョイント空間での刻み幅。回転ジョイントではラジアン単位です。刻みを小さくすると薄い障害物も見つかりますが、検査の回数が増えます。 |
+| `max_nodes` | 1 回の試行における木の最大サイズ。 |
+| `timeout` | 1 回の試行の実時間の予算（秒）。反復の合間に確認されます。 |
+| `max_retry` | 失敗した試行の後、失敗した環境について行う追加の試行の回数。 |
+| `smooth_path` | 見つかった経路を、再サンプリングの前に短縮します。 |
+| `num_waypoints` | 返される経路の経由点の数。 |
+| `ignore_collision` | 木を伸ばす間と、再サンプリングした経路の両方で、衝突の検査を省きます。 |
+
+デフォルト値は [`plan_path()` のリファレンス](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path)にあります。
+
+:::warning
+
+経路が有効に見えるのに障害物を横切る場合は、`resolution` を小さくしてください。プランナーは各区間に沿って `resolution` おきにジョイント配置を検査するため、ジョイント空間でその刻みより薄い障害物は 2 回の検査の間に入り込むことがあります。
+
+:::
+
+## 物体を運びながらの計画 {/* #planning-while-carrying-an-object */}
+
+ロボットが物体を保持すると、物体はハンドとともに空間を動くため、プランナーは物体についても衝突を検査しなければなりません。物体を保持するリンクを指定し、物体を渡してください。
+
+```python
+path = franka.plan_path(
+    qpos_goal=place_qpos,
+    ee_link_name="hand",
+    with_entity=cube,
+)
+```
+
+プランナーは探索中、物体をそのリンクと一体に動かし、シミュレーションには拘束を追加しません。物体はリンクを 1 つだけ持つエンティティ（entity）でなければなりません。シミュレーション自体でリンクどうしを固定するには、[動的な等式拘束](../physics/equality-constraints.mdx)を参照してください。
+
+## 計画が成功したかを確認する {/* #checking-whether-planning-succeeded */}
+
+`return_valid_mask=True` を渡すと、計画が成功したかどうかも返されます。並列環境のないシーンでは、このフラグは 1 つのブール値です。
+
+```python
+path, is_valid = franka.plan_path(qpos_goal=qpos_goal, return_valid_mask=True)
+if not is_valid:
+    print("no collision-free path found within the budget")
+```
+
+経由点を送る前にフラグを確認してください。計画が失敗しても経路と同じ形状のテンソルが返りますが、そのテンソルは使える経路ではありません。すべての環境が失敗した場合、テンソルはすべてゼロです。
+
+## 並列環境にわたる計画 {/* #planning-across-parallel-environments */}
+
+[バッチ化されたシーン](../get-started/parallel-simulation.mdx)では、`plan_path()` はすべての環境について一度に計画します。経路には、経由点の軸とジョイントの軸の間に環境の軸が加わります。
+
+```python
+scene.build(n_envs=16)
+
+path = franka.plan_path(qpos_goal=qpos_goal)
+path.shape  # (num_waypoints, 16, n_qs)
+```
+
+一部の環境について計画するには `envs_idx` を渡してください。このとき環境の軸は、インデックスごとに 1 つの要素を持ちます。乱択的なプランナーは、一部の環境では解けても他の環境では失敗することがあるため、`envs_idx` と `return_valid_mask` を組み合わせて、どの環境が成功したかを確認してください。
+
+```python
+path, valid = franka.plan_path(
+    qpos_goal=qpos_goal,
+    envs_idx=[0, 5, 10],
+    return_valid_mask=True,
+)  # path: (num_waypoints, 3, n_qs), valid: (3,)
+```
+
+## 制限事項 {/* #limitations */}
+
+- **自由ジョイントと球面ジョイント:** プランナーは、自由ジョイントまたは球面ジョイントを持つエンティティに対して例外を発生させます。そのため、自由ジョイントとしてモデル化した移動ベースについては計画できません。
+- **衝突なしでの計画:** `ignore_collision=True` でも乱択的な木を伸ばすため、経路はジョイント空間での直線にはなりません。空間に障害物がないとわかっている場合にだけ使ってください。
+
+## 関連項目 {/* #see-also */}
+
+- [逆運動学と動作計画（motion planning）](./ik-and-motion-planning.mdx): 1 つのピックアンドプレースのタスクにおける逆運動学、計画、グリッパーの制御。[`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py)。
+- [高度な IK と並列 IK](./advanced-ik.mdx): 複数のリンクや全環境についての目標のジョイント配置。
+- [ロボットを制御する](../get-started/control-your-robot.mdx): 経由点を実行するコントローラー。

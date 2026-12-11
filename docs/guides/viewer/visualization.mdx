@@ -1,0 +1,138 @@
+---
+sidebar_position: 1
+---
+
+# Visualization
+
+The **viewer** is the interactive window that shows a Genesis World scene as it runs, and the `gs` command opens it on an asset without a script. Both are for development on a machine with a display. To render images off-screen, or to record video, use [Cameras](../rendering/cameras.mdx).
+
+Every scene owns a visualizer, `scene.visualizer`, which drives the viewer and every camera added with `scene.add_camera()`. Each `scene.step()` hands the new state to it:
+
+<Diagram id="visualizer-step" />
+
+## Opening the viewer
+
+Pass `show_viewer=True` to the scene. `viewer_options` configures the window, and `vis_options` configures what the viewer and every camera draw, such as frame markers, lighting, and reflections:
+
+```python title="examples/tutorials/visualization.py"
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(
+        show_world_frame=True,
+        world_frame_size=1.0,
+        show_cameras=False,
+        plane_reflection=True,
+        ambient_light=(0.1, 0.1, 0.1),
+    ),
+    viewer_options=gs.options.ViewerOptions(
+        res=(1280, 960) if "PYTEST_VERSION" not in os.environ else (64, 64),
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    renderer=gs.renderers.Rasterizer(),
+    show_viewer=True,
+)
+```
+
+This excerpt is from [`examples/tutorials/visualization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/visualization.py). [`res`](api:genesis.options.vis.ViewerOptions.res) is the size of the window in pixels, `camera_pos` and `camera_lookat` are in meters in the world frame, and `camera_fov` is the vertical field of view in degrees. `show_world_frame` draws the world axes at the origin, `world_frame_size` meters long. The viewer always renders with the rasterizer, whatever [renderer](../rendering/cameras.mdx#rendering-backends) the cameras of the scene use. It runs in a background thread, except on macOS, where the stepping loop drives it from the main thread.
+
+Once the scene is built, `scene.viewer` reads and sets the viewpoint:
+
+```python
+pose = scene.viewer.camera_pose  # 4x4 transform
+scene.viewer.set_camera_pose(pos=(3.5, 0.0, 2.5), lookat=(0, 0, 0.5))
+```
+
+## Pacing and refresh
+
+[`ViewerOptions.realtime_factor`](api:genesis.options.vis.ViewerOptions.realtime_factor) sets the pace of the simulation: how many seconds of simulated time pass per second of wall-clock time, 1.0 for real time and 2.0 for twice as fast. While the viewer is shown, Genesis World throttles each step to that pace, and lets the simulation fall behind when it cannot keep up. Set it to `None` to run as fast as possible. `scene.viewer.realtime_factor` changes it while the scene runs. The same value sets the playback speed of the videos that [cameras](../rendering/cameras.mdx#recording-a-video) record, viewer or not.
+
+[`refresh_rate`](api:genesis.options.vis.ViewerOptions.refresh_rate) caps how often the window repaints, in frames per second, independently of the timestep.
+
+Genesis World paces steps alone. [`update_on_setters`](api:genesis.options.vis.ViewerOptions.update_on_setters) decides whether the viewer shows the change of a setter such as `entity.set_qpos()` right away, without a step. Set it to `False` to defer those changes to the next refresh, which speeds up a loop that calls setters at every step. `scene.reset()` redraws the viewer at once. While you pause the simulation from the viewer, the stepping loop waits on the refresh of the viewer instead.
+
+`scene.step(update_visualizer=False)` leaves the viewer untouched and skips the pacing. Call `scene.visualizer.update(force=False)` after such a step to show and pace it like any other, or `scene.visualizer.update()` to redraw everything at once.
+
+## Debug view {/* #debug-view */}
+
+The debug view shows the scene as the simulation sees it rather than as it looks: the collision geometry of a rigid entity, the particles of an MPM, SPH, or PBD entity, and the tetrahedra of an FEM entity. Use it to check that collision meshes match the visual ones (see [Mesh processing](../assets/mesh-processing.mdx)), or to see how a deformable entity is discretized. Enable it with `VisOptions(debug=True)`, or toggle the "Debug View" checkbox of the [GUI panel](./interactive-debugging.mdx#interactive-gui-panel).
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(debug=True),
+)
+```
+
+A camera added with `scene.add_camera(debug=True)` shows what the viewer shows, debug view included, so it records the debug view headless.
+
+To inspect a few entities while the rest keeps its looks, set `vis` on the spec of each one with [`gs.options.EntityVisOptions`](api:genesis.options.vis.EntityVisOptions). With `debug=True`, the entity shows its debug representation whatever `VisOptions.debug` says:
+
+```python
+duck = scene.add_entity(
+    spec=gs.entities.Rigid(
+        morph=gs.morphs.Mesh(file="meshes/duck/duck.obj", scale=0.05),
+        vis=gs.options.EntityVisOptions(debug=True),
+    ),
+)
+```
+
+### Solver markers
+
+Each solver configures the markers it draws over the scene, in the viewer and the debug cameras, through its own options. [`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) draws link frames and contact-force arrows, and each particle solver draws the box bounding its domain, such as [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions) for MPM. Pass them as the `vis` of the solver options:
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        vis=gs.options.RigidVisOptions(link_frames=True),
+    ),
+    mpm_options=gs.options.MPMOptions(
+        vis=gs.options.MPMVisOptions(boundary=True),
+    ),
+)
+```
+
+`RigidVisOptions` also colors the links in the debug view, so you can watch [contact islands](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands) form and fall asleep. With `islands=True`, the links the solver solves together share one hue. With `hibernation=True`, sleeping links fade toward grey, which requires `use_hibernation=True`. The "Islands" and "Hibernation" checkboxes of the GUI panel toggle the same colors at runtime.
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        use_hibernation=True,
+        vis=gs.options.RigidVisOptions(
+            islands=True,
+            hibernation=True,
+        ),
+    ),
+    vis_options=gs.options.VisOptions(debug=True),
+)
+```
+
+## Command-line tools
+
+Installing Genesis World adds a `gs` command that opens the viewer without a script. Run `gs` alone to list its subcommands. Every subcommand runs on the CPU by default, which compiles faster and suits a few environments. Pass `-b gpu`, `cuda`, `amdgpu`, or `metal` to simulate many environments faster on a GPU, where `gpu` picks the first GPU backend available and falls back to the CPU.
+
+| Command | Does | Flags |
+|---|---|---|
+| `gs launch [file]` | opens an asset paused in the viewer, with the [GUI panel](./interactive-debugging.mdx#interactive-gui-panel) for per-joint sliders and play, pause, step and reset | `-c` collision geometry, `-r` rotate, `-s SCALE`, `-l` link frames |
+| `gs play [file]` | opens an asset and simulates it, so it moves under gravity and contact | `-c`, `-s SCALE` |
+| `gs replay file.gstraj` | replays a recorded trajectory in the viewer, in a loop | `-e` indices of the environments to draw |
+| `gs animate 'pattern'` | combines every image matching a glob into `video.mp4` | `--fps` |
+
+`gs launch` takes a Mesh, URDF, MJCF, or USD file, and loads every rigid entity of a USD stage. It also opens a `.gscene` file written by `scene.export`, with every entity and physics option of the exported scene (see [Checkpoints and simulation state](../using-the-api/checkpoints.mdx)). Without a file, it opens an empty scene to which the GUI panel adds entities. `gs play` without a file loads a Franka arm on a ground plane.
+
+```bash
+gs launch xml/franka_emika_panda/panda.xml
+```
+
+`gs replay` opens the scene a trajectory was recorded from and plays the recording at the pace the simulation would run, honoring `realtime_factor`. Drawing a few environments with `-e` replays a recording of many environments faster:
+
+```bash
+gs replay run.gstraj -b gpu -e 0 3
+```
+
+`gs view` is a deprecated alias of `gs launch`.
+
+## See also
+
+- [Interactive GUI and debugging](./interactive-debugging.mdx): inspecting objects, drawing debug geometry, and the GUI panel.
+- [Viewer interaction and plugins](./viewer-plugins.mdx): keybindings and viewer plugins.
+- [Cameras](../rendering/cameras.mdx): off-screen images, video, lighting, and renderers.

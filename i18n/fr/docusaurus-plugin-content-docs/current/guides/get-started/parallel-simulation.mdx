@@ -1,0 +1,80 @@
+---
+sidebar_position: 4
+source_hash: b968e7ac1bcb
+---
+
+# Simulation parallèle
+
+<Figure src="/media/images/parallel_sim.png" alt="Une grille de bras Franka, chacun dans un environnement simulé distinct qui s'exécute en parallèle." />
+
+Ce tutoriel exécute 20 copies de la scène Franka et les fait toutes avancer avec un seul appel à `scene.step()`. Le script exécutable est [`examples/tutorials/parallel_simulation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/parallel_simulation.py).
+
+L'entraînement d'une politique demande des millions de pas d'interaction. Un GPU possède des milliers de cœurs, et faire avancer un seul bras Franka en laisse presque tous inactifs. Genesis World fait donc avancer de nombreuses copies identiques d'une scène dans le même passage de ses noyaux physiques. Nous appelons une copie un **environnement** (**env**), et `n_envs` en donne le nombre.
+
+## Construire des environnements parallèles {/* #build-parallel-environments */}
+
+Initialisez sur un backend GPU, pour que les environnements disposent de cœurs sur lesquels s'exécuter. Le script initialise plutôt sur le CPU, pour fonctionner sur n'importe quelle machine :
+
+```python
+gs.init(backend=gs.gpu)
+```
+
+Décrivez le plan et le bras exactement comme dans [Bonjour, Genesis World](./hello-genesis-world.mdx). Les entités (entity) sont les mêmes dans chaque environnement, et vous choisissez donc le nombre de copies quand vous construisez la scène :
+
+```python
+# create 20 parallel environments
+B = 20
+scene.build(n_envs=B, env_spacing=(1.0, 1.0))
+```
+
+[`n_envs`](api:gs.Scene.build) est le nombre d'environnements. Avec `n_envs=0`, la scène n'a aucune dimension de lot. `env_spacing` dispose les environnements sur une grille dans la visionneuse, en mètres selon x et y. Il ne change que ce que vous voyez : chaque environnement simule à la même position dans le monde, à partir du même état initial.
+
+Les environnements sont indépendants. Chacun possède sa propre copie de l'état de chaque entité, et `scene.step()` les fait tous avancer ensemble.
+
+## Formes des tenseurs en lot {/* #batched-tensor-shapes */}
+
+Dès que la scène a `n_envs > 0`, chaque valeur propre à un environnement gagne une dimension de lot en tête. Ces pages écrivent les formes `([n_envs,] ...)`, où la dimension entre crochets n'existe que si la scène est en lot :
+
+```python
+q = franka.get_dofs_position()  # shape ([n_envs,] n_dofs) -> (20, 9) here
+```
+
+Sélectionnez ci-dessous des degrés de liberté (degree of freedom, dof) et des environnements pour voir quelles valeurs un getter lit et la forme qu'il renvoie :
+
+<BatchShapes />
+
+Les commandes suivent la même règle. [`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) prend une cible de forme `([n_envs,] n_dofs)`. Pour envoyer les 20 bras vers une même configuration, répétez donc une pose unique à 9 degrés de liberté sur tout le lot :
+
+```python
+# control all the robots
+franka.control_dofs_position(
+    torch.tile(torch.tensor([0, 0, 0, -1.0, 0, 1.0, 0, 0.02, 0.02], device=gs.device), (B, 1)),
+)
+```
+
+`gs.device` est le périphérique PyTorch que `gs.init()` a choisi. Créez vos tenseurs dessus, car Genesis World copie vers le GPU, à chaque appel, un tableau NumPy ou un tenseur placé sur un autre périphérique, et cette copie domine le coût d'un pas pour les grandes tailles de lot.
+
+## Commander une partie des environnements {/* #control-a-subset-of-environments */}
+
+Passez `envs_idx` pour n'agir que sur certains environnements. La dimension de lot de la commande correspond alors au nombre d'environnements sélectionnés, et les autres environnements gardent leur cible précédente :
+
+```python
+franka.control_dofs_position(
+    torch.zeros(3, 9, device=gs.device),
+    envs_idx=torch.tensor([1, 5, 7], device=gs.device),
+)
+```
+
+Toutes les méthodes `get_dofs_*`, `set_dofs_*` et `control_dofs_*` prennent `envs_idx`. Pendant l'entraînement, les environnements terminent leurs épisodes à des moments différents, et `envs_idx` vous permet de réinitialiser seulement ceux qui ont terminé.
+
+## Passer à l'échelle {/* #scale-up */}
+
+Fermez la visionneuse et augmentez `n_envs` pour le débit : un seul GPU exécute des dizaines de milliers d'environnements. La mémoire croît avec `n_envs`, donc diminuez-le si le GPU manque de mémoire. Pour mesurer le débit sur votre matériel, exécutez les scripts de [`examples/speed_benchmark`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) et lisez [Profilage des performances de simulation](../performance/profiling.mdx).
+
+Genesis World journalise la vitesse de simulation en pas par seconde (FPS), sommée sur les environnements et par environnement. Pour la masquer, passez `profiling_options=gs.options.ProfilingOptions(show_FPS=False)` à `gs.Scene`.
+
+## Voir aussi {/* #see-also */}
+
+- [Dépannage](./troubleshooting.mdx) : les erreurs que rencontre une première scène, et comment signaler un bug.
+- [Environnements efficaces](../performance/efficient-environments.mdx) : garder une boucle d'entraînement sur le GPU.
+- [Entraînement de politiques](../policy-training/index.mdx) : entraîner une politique sur des environnements parallèles.

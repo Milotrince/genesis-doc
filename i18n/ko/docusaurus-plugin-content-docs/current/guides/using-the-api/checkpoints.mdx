@@ -1,0 +1,203 @@
+---
+sidebar_position: 4
+source_hash: b0651197d355
+---
+
+# 체크포인트와 시뮬레이션 상태
+
+Genesis World는 시뮬레이션을 네 가지 방식으로 보존하며, 이들은 담는 내용과 저장 위치가 다릅니다. **상태**는 솔버가 매 스텝 진행시키는 수의 집합으로, 조인트 위치, 속도, 입자 필드 등이 있습니다. **씬 파일**은 씬 자체, 즉 엔티티(entity), 그 형상, 씬을 만들 때 사용한 모든 옵션을 담습니다. **체크포인트**는 둘 다 담고, **궤적**은 스텝마다 체크포인트 하나씩을 담습니다.
+
+| 방식 | 담는 내용 | 위치 | 용도 |
+|---|---|---|---|
+| [상태](#snapshot-and-restore-in-memory) | 상태 | 메모리 | 에피소드 사이에 환경 리셋, 롤아웃 되감기 |
+| [체크포인트](#checkpointing-a-built-scene) | 씬과 스텝이 읽는 모든 것 | 메모리 또는 pickle | 씬을 비트 단위로 복원, 다른 프로세스에 씬 넘기기 |
+| [씬 파일](#sharing-a-scene-as-a-file) | 씬 | 디스크, `.gscene` | 씬 공유, 버그 보고서에 씬 첨부 |
+| [체크포인트 파일과 궤적 파일](#checkpoint-and-trajectory-files) | 씬과 그 체크포인트 | 디스크, `.gstraj` | 어떤 머신에서든 실행을 재개, 탐색, 재생 |
+
+## 메모리에서 스냅샷과 복원 {/* #snapshot-and-restore-in-memory */}
+
+[`scene.get_state()`](api:genesis.engine.scene.Scene.get_state)는 현재 상태를 [`SimState`](api:genesis.engine.states.solvers.SimState)로 복사하고, [`scene.reset(state=...)`](api:genesis.engine.scene.Scene.reset)는 이를 다시 씁니다. 인수 없는 `scene.reset()`은 씬을 초기 상태로 되돌립니다.
+
+```python
+scene.build()
+
+for _ in range(100):
+    scene.step()
+
+state = scene.get_state()  # the state at step 100
+
+for _ in range(50):
+    scene.step()
+
+scene.reset(state=state)  # back to step 100, and the physics continue from there
+```
+
+리셋은 어떤 상태를 복원하든 해당 환경의 시뮬레이션 시간을 0으로 되돌리므로, [`scene.get_time()`](api:genesis.engine.scene.Scene.get_time)은 마지막 리셋부터 셉니다.
+
+:::warning
+
+`reset()`에 `state`를 전달하면 이 상태가 씬의 초기 상태로도 등록되므로, 이후 인수 없는 `scene.reset()`은 빌드 시점의 상태가 아니라 이 상태로 돌아갑니다. 둘 다 필요하면 빌드 시점의 상태에 대한 참조를 보관합니다.
+
+:::
+
+상태는 동적인 양만 담습니다. 엔티티, 그 morph, 솔버 옵션, 환경 수, 그리고 질량과 게인 같은 모델 매개변수는 모두 상태 밖에 있습니다. 따라서 상태는 그것이 나온 씬이나 같은 방식으로 빌드한 씬에만 복원됩니다. Genesis World는 복원 시 아무것도 검사하지 않으며, 다른 씬의 상태는 실패하거나 시뮬레이션을 조용히 손상시킵니다.
+
+`SimState`는 [미분 가능 롤아웃](../../concepts/differentiable-simulation.mdx)의 autograd 그래프 밖에 있는 복사본입니다. 손실을 계산하려면 엔티티와 솔버의 getter로 상태를 읽습니다. getter는 그래디언트를 전달하는 텐서를 반환합니다.
+
+```python
+qpos = robot.get_qpos()  # shape ([n_envs,] n_qs)
+particles_pos = scene.mpm_solver.get_particles_pos()  # shape ([n_envs,] n_particles, 3)
+```
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py)가 이 패턴을 따릅니다. 각 최적화 패스를 같은 초기 상태에서 시작하도록 `scene.reset()`을 호출하고, `get_particles_pos()`로 손실을 계산합니다.
+
+### 일부 환경만 리셋하기 {/* #resetting-a-subset-of-environments */}
+
+[병렬 시뮬레이션](../get-started/parallel-simulation.mdx)에서 상태는 환경에 걸쳐 배치되며, `reset()`은 `envs_idx`를 받아 나머지 환경이 계속 실행되는 동안 일부 환경만 리셋합니다. 강화 학습(reinforcement learning)은 각 환경의 에피소드가 끝날 때 이 방식으로 리셋합니다.
+
+```python
+scene.build(n_envs=4096)
+
+init_state = scene.get_state()  # the state every environment resets to
+
+for step in range(episode_length):
+    scene.step()
+    obs, reward, done = get_observations()
+
+    if done.any():
+        scene.reset(state=init_state, envs_idx=torch.where(done)[0])
+```
+
+[`scene.reset()`](api:genesis.engine.scene.Scene.reset)의 `envs_idx`는 환경 인덱스의 어떤 배열 형태든 받으며, `None`은 모든 환경을 선택합니다. 환경 없이 빌드한 씬은 `envs_idx`를 받지 않으며, 전달하면 오류를 발생시킵니다.
+
+### 상태에 담긴 내용 {/* #what-a-state-contains */}
+
+`SimState.solvers`는 활성화된 솔버마다 [`SolverCheckpoint`](api:genesis.engine.states.solvers.SolverCheckpoint) 하나를 그 클래스 이름 아래에 담고, 그 `arrays` 딕셔너리는 해당 솔버의 배열을 내부 이름 아래에 담습니다. 솔버가 무엇을 저장하는지 보려면 이 배열들을 나열합니다.
+
+```python
+state = scene.get_state()
+print(list(state.solvers))  # e.g. ['RigidSolver', 'MPMSolver', 'LegacyCoupler']
+print(list(state.solvers["RigidSolver"].arrays))
+```
+
+배열은 다음 스텝이 쓰기 전에 읽는 것들입니다. 구성, 속도, 제어 입력, 그리고 충돌 감지와 구속 조건 풀이의 웜 스타트입니다. 레거시 커플러나 Semi-Analytic Primal(SAP) 커플러처럼 자체 상태를 가진 커플러도 자신의 배열을 추가합니다.
+
+## 빌드된 씬의 체크포인트 {/* #checkpointing-a-built-scene */}
+
+체크포인트는 한 스텝에서 다음 스텝으로 넘어갈 때 스텝이 읽는 모든 것을 담습니다. 상태, setter가 쓰는 모델 매개변수, 그리고 접촉, 구속력, 링크와 geom의 자세처럼 마지막 스텝이 도출한 값입니다. 따라서 체크포인트에서 복원한 씬은 모든 백엔드에서 원래 씬과 비트 단위로 똑같이 스텝을 진행합니다.
+
+체크포인트는 씬의 pickle 프로토콜입니다. `scene.__getstate__()`는 [`SceneCheckpoint`](api:genesis.engine.scene.SceneCheckpoint)를 반환합니다. 이는 씬의 기술, 빌드에 사용한 환경 레이아웃, 모든 솔버의 배열을 담습니다. 각 배열은 자신이 있는 장치 위에서 복사되므로, 한 프로세스 안에서의 저장과 복원은 장치 위에 머뭅니다. `scene.__setstate__(checkpoint)`는 같은 기술과 레이아웃으로 빌드한 씬을 복원하고, 다른 빌드의 체크포인트는 무엇이 다른지 밝히며 거부합니다. 씬을 pickle하면 같은 기록이 쓰이고, unpickle하면 씬을 만들고 빌드한 뒤 복원합니다.
+
+```python
+import pickle
+
+scene.build(n_envs=16)
+for _ in range(100):
+    scene.step()
+
+checkpoint = scene.__getstate__()  # a copy of the scene at step 100, kept on the device
+twin = pickle.loads(pickle.dumps(scene))  # a second built scene, standing at step 100
+
+for _ in range(50):
+    scene.step()
+scene.__setstate__(checkpoint)  # back to step 100, and the next 50 steps land where they did
+```
+
+복원은 리셋과 마찬가지로 상태를 둘러싼 것들을 다시 시작합니다. 롤아웃의 autograd 그래프, 센서, 레코더는 그 지점까지 이어진 실행을 잊고, 뷰어는 다시 그립니다. 리셋과 달리 복원은 각 환경의 시뮬레이션 시간을 복원하는데, 시간이 체크포인트의 일부이기 때문입니다. 미분 가능한 씬은 배열의 그래디언트도 복원합니다. 모든 솔버가 체크포인트를 지원하며, 증분 퍼텐셜 접촉(incremental potential contact, IPC) 커플러로 결합한 씬은 체크포인트하면 오류를 발생시킵니다.
+
+## 씬을 파일로 공유하기 {/* #sharing-a-scene-as-a-file */}
+
+[`scene.export(path)`](api:genesis.engine.scene.Scene.export)는 씬을 작성할 때 쓴 내용과 빌드가 확정한 내용을 담은 `.gscene` 파일을 씁니다. 즉, 모든 엔티티의 기술(형상, 텍스처, 물리 계수 포함)과 씬을 만들 때 사용한 모든 옵션입니다. 파일에는 파일 시스템 경로가 없으므로, 씬이 사용한 메시, 모델 파일, 텍스처가 하나도 없는 머신에서도 열립니다. [`gs.Scene.load(path)`](api:genesis.engine.scene.Scene.load)는 빌드할 준비가 된 씬을 만듭니다.
+
+```python
+# Wherever the scene was authored.
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+scene.export("franka.gscene")
+```
+
+```python
+# Anywhere else, with no asset on disk.
+scene = gs.Scene.load("franka.gscene")
+scene.build(n_envs=16)
+scene.step()
+```
+
+엔티티를 추가할 때 그 기술이 확정되므로, 씬은 빌드 전이나 후에 내보낼 수 있으며, 불러온 씬을 빌드하는 사람이 환경 수를 정합니다. 버그 보고서에는 씬 파일을 첨부합니다. 관리자는 스크립트나 에셋 없이도 정확히 같은 씬으로 스텝을 진행할 수 있습니다.
+
+파일은 담고 있는 것의 이름을 밝히며 실행할 코드를 담지 않습니다. Genesis World는 파일이 선언한 옵션, 기술, 메시만 만들고, 선언된 타입과 모순되는 값은 거부하므로, 모르는 사람이 보낸 씬 파일도 안전하게 열 수 있습니다. 불러올 때는 파일에 있는 모든 클래스의 레이아웃을 현재 레이아웃과 비교하여, 클래스가 다른 필드를 가졌을 때 쓰인 파일은 해당 클래스 이름을 밝히며 거부합니다. 다른 버전의 Genesis World가 썼지만 클래스가 여전히 일치하는 파일은, 시뮬레이션이 다르게 실행될 수 있다는 경고와 함께 불러옵니다.
+
+씬을 만들 때 사용한 모든 옵션은 하나의 [`SceneOptions`](api:genesis.options.scene.SceneOptions)로 전달되며, 어떤 씬에서든 `scene.options`가 이를 반환하고, `gs.Scene(options=other.options)`는 다른 씬의 옵션으로 씬을 만듭니다. 불러온 씬의 물리 옵션은 기록된 그대로 유지되는데, 기록된 상태가 채우는 배열의 크기를 이 옵션이 정하기 때문입니다. `load`에 전달하는 뷰어와 시각화 옵션은 설정한 필드에 대해 기록된 값을 덮어쓰고, 전달한 렌더러는 기록된 렌더러를 대체합니다. 그래서 헤드리스로 기록한 씬도 뷰어에서 열립니다.
+
+```python
+scene = gs.Scene.load(
+    "franka.gscene",
+    show_viewer=True,
+    viewer_options=gs.options.ViewerOptions(camera_pos=(2.0, 1.5, 1.0), camera_lookat=(0.0, 0.0, 0.3)),
+)
+```
+
+기술은 시뮬레이션을 형성하는 것을 담으며, `export`는 제외하는 것을 알려 줍니다.
+
+- **거부되며, 내보낼 때 오류 발생:** 이미터와 힘장. 둘 다 물리를 바꾸므로, 이들이 없는 파일은 다른 시뮬레이션을 복원하게 됩니다.
+- **제외되며, 이름을 밝히는 경고 출력:** 카메라, 센서, Genesis World가 매 스텝 호출하는 콜백, HDR 또는 EXR 파일에서 읽은 텍스처, 그리고 런타임에 엔티티에 주어진 시각 정점. 이들은 시뮬레이션을 관찰하거나 그리므로, 불러온 씬에 다시 추가합니다. 레코더는 경고 없이 제외됩니다.
+
+## 체크포인트 파일과 궤적 파일 {/* #checkpoint-and-trajectory-files */}
+
+[`scene.save_checkpoint(path)`](api:genesis.engine.scene.Scene.save_checkpoint)는 `export`가 쓰는 형태의 씬과, 스크래치 버퍼를 포함한 시뮬레이션의 모든 배열을 담은 `.gstraj` 파일을 쓰므로, 실패한 실행의 정확한 상태를 조사용으로 보존합니다. [`gs.Scene.load_checkpoint(path)`](api:genesis.engine.scene.Scene.load_checkpoint)는 씬을 만들고 빌드한 뒤 그 상태를 복원합니다.
+
+```python
+scene.save_checkpoint("failing.gstraj")
+```
+
+```python
+scene = gs.Scene.load_checkpoint("failing.gstraj", show_viewer=True)
+scene.step()  # continues from the saved state
+```
+
+궤적은 스텝마다 체크포인트 하나씩입니다. 빌드 전에 [`scene.start_recording()`](api:genesis.engine.scene.Scene.start_recording)으로 [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile)을 등록하면, `scene.stop_recording()`까지 매 스텝이 프레임을 추가하며, `scene.stop_recording()`은 실행이 멈춘 상태도 기록합니다.
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+모든 프레임이 보존됩니다. 백그라운드 스레드가 프레임을 압축하고 쓰므로, 기록은 디스크가 따라가지 못할 때만 시뮬레이션을 느리게 합니다. `mode`는 파일 크기와 정확성 사이에서 선택합니다.
+
+- **`"exact"`:** 재생이 비트 단위로 일치하며, 시뮬레이션은 어느 프레임에서든 실행된 그대로 정확히 재개되지만, 기록이 큰 배치를 느리게 합니다.
+- **`"minimal"`:** 프레임은 최소한의 상태만 담으며 더 작습니다. 프레임을 탐색하면 나머지를 전체 시뮬레이션 스텝 하나로 다시 계산하는데, 이는 마지막 몇 비트에서 다를 수 있으며, 휴면(hibernation) 상태인 링크의 접촉은 탐색 직전의 씬에서 가져옵니다. 새로 불러온 씬에서 첫 프레임부터 모든 프레임을 순서대로 재생하면 기록과 일치합니다.
+
+[`mode=None`](api:gs.recorders.TrajectoryFile.mode)이면 레코더는 프레임이 4 MiB 이내일 때 exact 모드를, 그 이상이면 minimal 모드를 선택합니다. [`hz`](api:gs.recorders.TrajectoryFile.hz)는 더 낮은 빈도로 스텝을 샘플링합니다. [`chunk_size`](api:gs.recorders.TrajectoryFile.chunk_size)는 청크당 프레임 수를 설정합니다. 청크가 클수록 압축은 잘 되고 탐색은 느려집니다. [`max_size`](api:gs.recorders.TrajectoryFile.max_size)는 파일 크기를 제한합니다. 한도에 이르면 레코더는 파일을 유효한 로그로 닫고 다음 스텝이 오류를 발생시키므로, 기록을 켜 둔 실행이 디스크를 가득 채울 수 없습니다.
+
+[`gs.Scene.load_trajectory(path)`](api:genesis.engine.scene.Scene.load_trajectory)는 기록된 씬을 만들고 빌드한 뒤, 그 씬에서 재생되는 [`Trajectory`](api:genesis.recorders.trajectory.Trajectory)를 반환합니다. 프레임 `i`는 `i` 스텝 후의 상태이며, 음수 인덱스는 끝에서부터 셉니다.
+
+```python
+trajectory = gs.Scene.load_trajectory("run.gstraj", show_viewer=True)
+trajectory.seek(500)
+trajectory.scene.step()  # steps on from frame 500 as the recorded run did
+trajectory.play(loop=True)  # replays until the viewer is closed
+```
+
+- <strong>`seek(i)`</strong>는 모델 매개변수를 포함하여 씬을 프레임 `i`의 상태로 둡니다.
+- <strong>`play()`</strong>는 모든 프레임을 차례로 탐색하며, 기록이 실행된 속도로 뷰어를 다시 그립니다.
+- <strong>`frame(i)`</strong>는 프레임의 배열을 이름별로 반환하고, <strong>`time(i)`</strong>는 각 환경의 시뮬레이션 시간을, <strong>`timings(i)`</strong>는 프레임 `i`에 이르는 스텝의 각 단계에 걸린 실제 시간을 `scene.timings`와 같은 이름으로 반환합니다.
+
+마지막 프레임은 체크포인트 파일과 마찬가지로 정적 구성과 상수를 제외한 모든 배열(솔버 스크래치 포함)을 담으므로, 플랫폼에 따라 달라지는 실패를 더 이상 재현되지 않게 된 뒤에도 조사할 수 있습니다. 궤적은 다른 머신, 백엔드, 정밀도에서도 재생되는데, 옵션, 기술, 환경 수가 프레임의 형태를 정하고 값은 세션의 정밀도로 변환되기 때문입니다. 이전 버전의 형식으로 쓰인 파일은 그 버전을 밝히며 거부됩니다.
+
+명령줄에서 `gs replay run.gstraj`는 기록된 씬을 뷰어에서 열고 반복 재생합니다.
+
+## 재현성 {/* #reproducibility */}
+
+체크포인트나 궤적 프레임은 모든 배열의 형상을 검사하고, 씬 기술, 엔티티, 물리 옵션의 다이제스트를 담습니다. 뷰어, 시각화, 렌더러 옵션과 관계없이 그 다이제스트를 공유하는 씬에만 복원됩니다.
+
+정밀도는 정확성을 제한합니다. Genesis World는 기본적으로 단정밀도로 실행됩니다([초기화와 백엔드](./initialization.mdx#precision) 참고). 불러온 씬 파일로 스텝을 진행하거나, minimal 모드 궤적을 탐색하거나, 다른 정밀도에서 파일을 불러오면 실행이 대략 단정밀도 수준까지 재현됩니다. exact 체크포인트와 exact 궤적은 비트 단위로 복원됩니다. 다른 경우에 더 밀접하게 일치시키려면 `precision="64"`로 초기화합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [병렬 시뮬레이션](../get-started/parallel-simulation.mdx): 상태가 환경에 걸쳐 배치되는 방식입니다.
+- [미분 가능 시뮬레이션](../../concepts/differentiable-simulation.mdx): 최적화 패스 사이에 씬을 리셋합니다.
+- [데이터 기록](../sensing/recorders.mdx): 궤적을 쓰는 레코더 프레임워크입니다.

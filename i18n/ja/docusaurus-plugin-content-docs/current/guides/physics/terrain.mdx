@@ -1,0 +1,152 @@
+---
+sidebar_position: 4
+source_hash: 17d69d997865
+---
+
+# 地形
+
+[`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain) は、**ハイトフィールド**（標高の 2D グリッド）で定義される固定された剛体の地面を追加します。これにより、ロボットは平らな [`Plane`](api:genesis.options.morphs.Plane) の代わりに、斜面、階段、障害物の上を歩けます。Genesis World は、手続き的な**サブ地形**のグリッドからハイトフィールドを生成するか、与えられたハイトフィールドを使います。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),  # meters per tile
+        subterrain_types="pyramid_stairs_terrain",
+    ),
+)
+scene.build()
+for _ in range(1000):
+    scene.step()
+```
+
+地形を作る 3 つの方法に対応して、実行可能な例が 3 つあります。[`terrain_subterrain.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_subterrain.py) はサブ地形を生成し、[`terrain_height_field.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_height_field.py) は NumPy 配列を受け取り、[`terrain_from_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_from_mesh.py) は三角形メッシュをサンプリングします。
+
+## 地形が作られる仕組み {/* #how-a-terrain-is-built */}
+
+<Diagram id="terrain-build" />
+
+ハイトフィールドは、規則的なグリッド上の高さを並べた配列 `height_field[i, j]` です。2 つのスケールが、これをシーンの Z-up 座標系でのメートルに変換します。
+
+- [`horizontal_scale`](api:genesis.options.morphs.Terrain.horizontal_scale): 隣り合うグリッド点の間隔（メートル）、つまりセルの大きさです。
+- [`vertical_scale`](api:genesis.options.morphs.Terrain.vertical_scale): ハイトフィールドの 1 単位あたりのメートル数です。
+
+グリッド点 `(i, j)` は `(i * horizontal_scale, j * horizontal_scale, height_field[i, j] * vertical_scale)` に位置し、morph の `pos` だけオフセットされます。ビルド時に、Genesis World はグリッドを衝突ジオメトリと描画用のメッシュに変換します。衝突用の符号付き距離場の解像度は Genesis World が自ら計算し、`gs.materials.Rigid` に設定された値は無視します。
+
+## 手続き的なサブ地形 {/* #procedural-sub-terrains */}
+
+地面をサブ地形のタイルで敷き詰め、各タイルを名前付きのジェネレーターで埋めます。グリッドは 3 つのオプションで設定します。
+
+- [`n_subterrains=(nx, ny)`](api:genesis.options.morphs.Terrain.n_subterrains): x 方向と y 方向のタイル数です。
+- [`subterrain_size=(sx, sy)`](api:genesis.options.morphs.Terrain.subterrain_size): 各タイルの大きさ（メートル）で、`horizontal_scale` の倍数である必要があります。
+- [`subterrain_types`](api:genesis.options.morphs.Terrain.subterrain_types): 全タイル共通の 1 つのジェネレーター名、または `n_subterrains` の形状をもつ 2D リストです。
+
+```python
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),
+        horizontal_scale=0.25,
+        vertical_scale=0.005,
+        subterrain_types=[
+            ["flat_terrain", "random_uniform_terrain"],
+            ["pyramid_sloped_terrain", "discrete_obstacles_terrain"],
+        ],
+    ),
+)
+```
+
+| ジェネレーター | 生成されるもの |
+|---|---|
+| `flat_terrain` | 平らなタイル |
+| `random_uniform_terrain` | 一様乱数による凹凸 |
+| `sloped_terrain` | 一定の傾きの単一斜面 |
+| `pyramid_sloped_terrain` | 中央の頂点に向かって上る斜面 |
+| `discrete_obstacles_terrain` | 散在する、盛り上がったブロックと沈んだブロック |
+| `wave_terrain` | 正弦波状の起伏 |
+| `stairs_terrain` | 平行な段差 |
+| `pyramid_stairs_terrain` | 中央の台に向かって上る段差 |
+| `stepping_stones_terrain` | 間に隙間のある孤立した飛び石 |
+| `fractal_terrain` | フラクタルノイズ |
+
+乱数を使うジェネレーターは固定のシードを使うため、地形はビルドのたびに同じになります。ビルドごとに新しいパラメーターを引くには、`randomize=True` を設定します。`random_uniform_terrain` の高さの範囲など、ジェネレーターのパラメーターを上書きするには、ジェネレーター名をキーとする辞書 `subterrain_parameters` を使います。デフォルト値は [`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain) に載っています。
+
+## カスタムのハイトフィールド {/* #custom-height-field */}
+
+数値標高モデルなど、独自のデータから地形を作るには `height_field` を渡します。これはサブ地形のオプションをすべて上書きします。
+
+```python
+horizontal_scale = 0.25
+vertical_scale = 0.005
+height_field = np.zeros([40, 40])
+heights_range = np.arange(-10, 20, 10)
+height_field[5:35, 5:35] = 200 + np.random.choice(heights_range, (30, 30))
+
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=vertical_scale,
+        height_field=height_field,
+        name="example",
+    ),
+)
+```
+
+値はハイトフィールドの単位です。`vertical_scale=0.005` のとき、`200` の要素は 1.0 m の高さになります。ビルド後、地形が使うハイトフィールドは `terrain.geoms[0].metadata["height_field"]` で、例ではこれを読んで各グリッド点にデバッグ用の球を描いています。
+
+## メッシュからのハイトフィールド {/* #height-field-from-a-mesh */}
+
+`genesis.utils.terrain.mesh_to_heightfield` は三角形メッシュに鉛直方向のレイを投げ、`Terrain` 用のハイトフィールドを返します。地形はハイトフィールドとして衝突するので、メッシュにあったオーバーハングや垂直な壁は失われます。
+
+```python
+from genesis.utils.terrain import mesh_to_heightfield
+
+horizontal_scale = 2.0  # grid spacing, in the units of the mesh
+hf_terrain, xs, ys = mesh_to_heightfield(path_terrain, spacing=horizontal_scale, oversample=1)
+
+# The height field starts at the origin, so shift it under the mesh
+translation = np.array([np.nanmin(xs), np.nanmin(ys), 0.0])
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=1.0,  # heights are already in mesh units
+        height_field=hf_terrain,
+        pos=translation,
+    ),
+)
+```
+
+`hf_terrain` の形状は `(nx, ny)` で、`xs` と `ys` はグリッド線の座標を保持します。`oversample` はセルあたりに追加のレイを投げ、セル内部のピークを取りこぼさないようにします。メモリ使用量はその 2 乗で増えます。glTF のように Y-up で作られたメッシュには `up_axis="y"` を渡すと、関数がサンプリング前に Z-up へ回転させます。どのレイも当たらなかったセルは `NaN` になります。
+
+## 表面の高さの取得 {/* #querying-the-surface-height */}
+
+地形の morph に対して、`scene.add_entity` は [`TerrainEntity`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity) を返します。その [`get_terrain_height`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity.get_terrain_height) は、ワールド座標系の x-y 位置における表面の高さを返します。この表面は物体が接地する区分的平面の表面と同じなので、歩行の方策は各足の下の地面を読み取れます。
+
+```python
+positions = torch.tensor([[1.0, 1.0], [2.0, 3.5]], device=gs.device)  # x-y, meters
+heights = terrain.get_terrain_height(positions)  # shape ([n_envs,] n_points), meters
+```
+
+このクエリは地形の並進とヨーを適用するので、ワールド座標を渡します。`positions` の形状がバッチの扱いを決めます。
+
+| `positions` の形状 | 意味 |
+|---|---|
+| `(2,)` | 1 点で、結果から点の次元が落ちます。 |
+| `(n_points, 2)` | すべての環境で共有する点です。 |
+| `(n_envs, n_points, 2)` | 環境ごとの点です。 |
+
+環境の一部だけを問い合わせるには `envs_idx` を渡します。地形の外側でもグリッド 1 セル以内の位置は、地形の端にクランプされます。それより遠い位置、`NaN` や無限大を含む位置、およびワールドの鉛直方向から 0.001 rad を超えて傾いた地形上のすべての位置に対して、クエリは `NaN` を返します。
+
+## 生成した地形のキャッシュ {/* #caching-generated-terrains */}
+
+Genesis World は、ハイトフィールドと 2 つのメッシュをビルドのたびに生成します。`name` を渡すと、同じオプションの組に対して一度だけ生成し、以降のビルドではキャッシュから読み込みます。キャッシュは `randomize=True` でも有効なので、名前付きの地形はランダム化された地形を実行間で正確に再現します。
+
+## 関連項目 {/* #see-also */}
+
+- [歩行の学習](../policy-training/examples/locomotion.mdx): 地形上で学習する歩行方策。
+- [gs.morphs.Terrain](../../api/engine/entity/morph/file-morph/terrain.mdx) と [TerrainEntity](../../api/engine/entity/terrain-entity.mdx): morph のすべてのオプションと、`add_entity` が返すエンティティ（entity）。

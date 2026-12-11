@@ -1,0 +1,51 @@
+---
+sidebar_position: 8
+---
+
+# Sensors
+
+Sensors read information out of a scene without changing its physics. Attach a sensor to a link, step the simulation, and read back a tensor each step. For the attach-and-read model, imperfections, history, and batched reads, see [the sensors guide](../../../guides/sensing/index.mdx).
+
+## Sensor types
+
+Create a sensor with `scene.add_sensor()`, passing an options object from `gs.sensors`. The call returns a handle whose `read()` gives the measured value and `read_ground_truth()` the noiseless one, both with the same shape. `scene.add_camera()` creates a visualization camera instead, which lives outside the sensor pipeline; the [Camera sensor](./camera.mdx) page draws the distinction.
+
+Shapes use the batched-optional notation `([n_envs,] ...)`: the leading `n_envs` axis is present when the scene is built with multiple environments and absent otherwise.
+
+| `gs.sensors.*` | `read()` returns | Shape |
+|---|---|---|
+| `RasterizerCameraOptions`, `RaytracerCameraOptions`, `BatchRendererCameraOptions` | `CameraReturnType(rgb)`, `rgb` uint8 | `([n_envs,] height, width, 3)` |
+| `Contact` | `torch.Tensor` (`gs.tc_bool`) | `([n_envs,] 1)` |
+| `ContactForce` | `torch.Tensor` (`gs.tc_float`) | `([n_envs,] 3)` |
+| `IMU` | `IMUReturnType(lin_acc, ang_vel, mag)` (`gs.tc_float`) | each `([n_envs,] 3)` |
+| `Raycaster` (alias `Lidar`), `DepthCamera` | `RaycasterReturnType(points, distances)` (`gs.tc_float`) | `points` `([n_envs,] *pattern_shape, 3)`, `distances` `([n_envs,] *pattern_shape)` |
+| `SurfaceDistanceProbe` | `torch.Tensor` (`gs.tc_float`) distances | `([n_envs,] *probe_shape)` |
+| `ContactProbe` | `torch.Tensor` (`gs.tc_bool`) | `([n_envs,] *probe_shape)` |
+| `ContactDepthProbe` | `torch.Tensor` (`gs.tc_float`) penetration depth | `([n_envs,] *probe_shape)` |
+| `KinematicTaxel` | `KinematicTaxelReturnType(force, torque)` (`gs.tc_float`) | each `([n_envs,] *probe_shape, 3)` |
+| `ElastomerTaxel` | `torch.Tensor` (`gs.tc_float`) marker displacement | `([n_envs,] *probe_shape, 3)` |
+| `ProximityTaxel` | `ProximityTaxelReturnType(force, torque)` (`gs.tc_float`) | each `([n_envs,] *probe_shape, 3)` |
+| `TemperatureGrid` | `torch.Tensor` (`gs.tc_float`) | `([n_envs,] grid_x, grid_y, grid_z)` |
+| `JointTorque` | `torch.Tensor` (`gs.tc_float`) | `([n_envs,] n_dofs)` |
+
+Notes on the return types:
+
+- **Dtypes:** `gs.tc_float` follows the precision of the simulation: `torch.float32`, or `torch.float64` with `gs.init(precision="64")` (see [Precision](../../../guides/using-the-api/initialization.mdx#precision)). `gs.tc_bool` is `torch.bool`, except on the Metal backend, where it is `torch.int32`.
+- **Probe sensors:** `probe_shape` follows the layout of `probe_local_pos`: `(n_probes,)` for an `(N, 3)` set, `(M, N)` for an `(M, N, 3)` grid.
+- **Camera sensors:** `read()` returns `CameraReturnType`, which carries a single `rgb` field. Depth, segmentation, and surface normals come from `scene.add_camera(...).render(...)`.
+- **`SurfaceDistanceProbe`:** `read()` returns the probe-to-surface distances; the corresponding nearest points are available as `sensor.nearest_points`, shape `([n_envs,] n_probes, 3)`.
+- **`Raycaster` patterns:** `pattern_shape` follows the ray pattern: for example `(n_horizontal, n_vertical)` for a spherical pattern and `(height, width)` for `DepthCamera`.
+
+## Custom sensor options
+
+The options classes a custom sensor derives from. [Writing a custom sensor](../../../guides/sensing/custom-sensors/writing-a-sensor.mdx) shows how to use them.
+
+<ApiObject target="genesis.options.sensors.options.SensorOptions" />
+
+<ApiObject target="genesis.options.sensors.options.SimpleSensorOptions" />
+
+## See also
+
+- [Sensors](../../../guides/sensing/index.mdx): the attach-and-read model, imperfections, history, and batched reads.
+- [Visualization and rendering](../../visualization/index.mdx): the rendering and camera system.
+- [Entity](../entity/index.mdx): entities and links that sensors attach to.

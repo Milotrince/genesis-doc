@@ -1,0 +1,242 @@
+{
+  "width": 650,
+  "height": 570,
+  "alt": {
+    "en": "The sensor pipeline of one step. _update_raw_data feeds two branches. The ground-truth branch runs _apply_transform with is_measured=False. The measured branch runs _apply_physics_imperfections, _apply_transform with is_measured=True, then _apply_hardware_imperfections. _post_process writes each branch to its return-space ring. read_ground_truth() reads the ground-truth ring. read() reads the measured ring through _apply_delay, and history_length stacks past snapshots of it.",
+    "ja": "1 ステップのセンサーパイプライン。_update_raw_data が 2 つの分岐に渡ります。真値の分岐は is_measured=False で _apply_transform を実行します。測定値の分岐は _apply_physics_imperfections、is_measured=True の _apply_transform、_apply_hardware_imperfections を順に実行します。_post_process が各分岐を返却空間リングに書き込みます。read_ground_truth() は真値のリングを読みます。read() は _apply_delay を通して測定値のリングを読み、history_length は過去のスナップショットを重ねます。",
+    "ko": "한 스텝의 센서 파이프라인입니다. _update_raw_data가 두 갈래에 데이터를 넣습니다. 참값 갈래는 is_measured=False로 _apply_transform을 실행합니다. 측정 갈래는 _apply_physics_imperfections, is_measured=True인 _apply_transform, 그리고 _apply_hardware_imperfections를 실행합니다. _post_process가 각 갈래를 반환 공간 링에 씁니다. read_ground_truth()는 참값 링을 읽습니다. read()는 _apply_delay를 거쳐 측정 링을 읽으며, history_length가 그 과거 스냅샷을 쌓습니다.",
+    "fr": "Le pipeline d'un capteur sur un pas. _update_raw_data alimente deux branches. La branche vérité terrain exécute _apply_transform avec is_measured=False. La branche mesurée exécute _apply_physics_imperfections, _apply_transform avec is_measured=True, puis _apply_hardware_imperfections. _post_process écrit chaque branche dans son anneau de l'espace de retour. read_ground_truth() lit l'anneau vérité terrain. read() lit l'anneau mesuré à travers _apply_delay, et history_length en empile des instantanés passés.",
+    "zh-Hans": "一步之内的传感器流水线。_update_raw_data 输入两个分支。真值分支以 is_measured=False 运行 _apply_transform。测量值分支依次运行 _apply_physics_imperfections、is_measured=True 的 _apply_transform 和 _apply_hardware_imperfections。_post_process 将每个分支写入其返回空间环形缓冲区。read_ground_truth() 读取真值环形缓冲区。read() 经由 _apply_delay 读取测量值环形缓冲区，history_length 堆叠其过去的快照。"
+  },
+  "nodes": [
+    {
+      "id": "raw",
+      "x": 290,
+      "y": 44,
+      "w": 220,
+      "tone": "accent",
+      "label": {
+        "en": "Raw data",
+        "ja": "生データ",
+        "ko": "원시 데이터",
+        "fr": "Données brutes",
+        "zh-Hans": "原始数据"
+      },
+      "code": "_update_raw_data",
+      "href": "/guides/sensing/custom-sensors/writing-a-sensor/#required-overrides"
+    },
+    {
+      "id": "gt",
+      "x": 150,
+      "y": 142.5,
+      "w": 256,
+      "label": {
+        "en": "Transform",
+        "ja": "変換",
+        "ko": "변환",
+        "fr": "Transformation",
+        "zh-Hans": "变换"
+      },
+      "detail": {
+        "en": "is_measured=False",
+        "ja": "is_measured=False",
+        "ko": "is_measured=False",
+        "fr": "is_measured=False",
+        "zh-Hans": "is_measured=False"
+      },
+      "code": "_apply_transform",
+      "href": "/guides/sensing/custom-sensors/writing-a-sensor/#optional-pipeline-hooks"
+    },
+    {
+      "id": "phys",
+      "x": 434,
+      "y": 142.5,
+      "w": 272,
+      "label": {
+        "en": "Physics imperfections",
+        "ja": "物理的な不完全性",
+        "ko": "물리적 불완전성",
+        "fr": "Imperfections physiques",
+        "zh-Hans": "物理缺陷"
+      },
+      "code": "_apply_physics_imperfections",
+      "href": "/guides/sensing/custom-sensors/writing-a-sensor/#optional-pipeline-hooks"
+    },
+    {
+      "id": "mt",
+      "x": 434,
+      "y": 239,
+      "w": 272,
+      "label": {
+        "en": "Transform",
+        "ja": "変換",
+        "ko": "변환",
+        "fr": "Transformation",
+        "zh-Hans": "变换"
+      },
+      "detail": {
+        "en": "is_measured=True",
+        "ja": "is_measured=True",
+        "ko": "is_measured=True",
+        "fr": "is_measured=True",
+        "zh-Hans": "is_measured=True"
+      },
+      "code": "_apply_transform",
+      "href": "/guides/sensing/custom-sensors/writing-a-sensor/#optional-pipeline-hooks"
+    },
+    {
+      "id": "hw",
+      "x": 434,
+      "y": 335.5,
+      "w": 272,
+      "label": {
+        "en": "Hardware imperfections",
+        "ja": "ハードウェアの不完全性",
+        "ko": "하드웨어 불완전성",
+        "fr": "Imperfections matérielles",
+        "zh-Hans": "硬件缺陷"
+      },
+      "code": "_apply_hardware_imperfections",
+      "href": "/guides/sensing/custom-sensors/writing-a-sensor/#optional-pipeline-hooks"
+    },
+    {
+      "id": "gtring",
+      "x": 150,
+      "y": 430.5,
+      "w": 256,
+      "tone": "quiet",
+      "label": {
+        "en": "Ground-truth return-space ring",
+        "ja": "真値の返却空間リング",
+        "ko": "참값 반환 공간 링",
+        "fr": "Anneau de l'espace de retour,\nvérité terrain",
+        "zh-Hans": "真值返回空间环形缓冲区"
+      }
+    },
+    {
+      "id": "mring",
+      "x": 434,
+      "y": 430.5,
+      "w": 272,
+      "tone": "quiet",
+      "label": {
+        "en": "Measured return-space ring",
+        "ja": "測定値の返却空間リング",
+        "ko": "측정값 반환 공간 링",
+        "fr": "Anneau de l'espace de retour,\nmesuré",
+        "zh-Hans": "测量值返回空间环形缓冲区"
+      }
+    },
+    {
+      "id": "readgt",
+      "x": 150,
+      "y": 525.5,
+      "w": 256,
+      "tone": "quiet",
+      "shape": "pill",
+      "label": {
+        "en": "Ground truth",
+        "ja": "真値",
+        "ko": "참값",
+        "fr": "Vérité terrain",
+        "zh-Hans": "真值"
+      },
+      "code": "read_ground_truth()"
+    },
+    {
+      "id": "read",
+      "x": 434,
+      "y": 525.5,
+      "w": 272,
+      "tone": "quiet",
+      "shape": "pill",
+      "label": {
+        "en": "Measured",
+        "ja": "測定値",
+        "ko": "측정값",
+        "fr": "Mesuré",
+        "zh-Hans": "测量值"
+      },
+      "code": "read()"
+    }
+  ],
+  "edges": [
+    {
+      "from": "raw",
+      "to": "gt"
+    },
+    {
+      "from": "raw",
+      "to": "phys"
+    },
+    {
+      "from": "phys",
+      "to": "mt"
+    },
+    {
+      "from": "mt",
+      "to": "hw"
+    },
+    {
+      "from": "gt",
+      "to": "gtring",
+      "label": {
+        "en": "_post_process",
+        "ja": "_post_process",
+        "ko": "_post_process",
+        "fr": "_post_process",
+        "zh-Hans": "_post_process"
+      }
+    },
+    {
+      "from": "hw",
+      "to": "mring",
+      "label": {
+        "en": "_post_process",
+        "ja": "_post_process",
+        "ko": "_post_process",
+        "fr": "_post_process",
+        "zh-Hans": "_post_process"
+      }
+    },
+    {
+      "from": "gtring",
+      "to": "readgt"
+    },
+    {
+      "from": "mring",
+      "to": "read",
+      "label": {
+        "en": "_apply_delay",
+        "ja": "_apply_delay",
+        "ko": "_apply_delay",
+        "fr": "_apply_delay",
+        "zh-Hans": "_apply_delay"
+      }
+    },
+    {
+      "from": "mring",
+      "to": "read",
+      "fromSide": "right",
+      "toSide": "right",
+      "via": [
+        [
+          604,
+          430.5
+        ],
+        [
+          604,
+          525.5
+        ]
+      ],
+      "dashed": true,
+      "label": {
+        "en": "history_length",
+        "ja": "history_length",
+        "ko": "history_length",
+        "fr": "history_length",
+        "zh-Hans": "history_length"
+      }
+    }
+  ]
+}

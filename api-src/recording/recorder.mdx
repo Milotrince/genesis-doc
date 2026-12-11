@@ -1,0 +1,21 @@
+---
+sidebar_position: 1
+---
+
+# Recorder
+
+The base class for all recorders: it captures and processes sampled simulation data over a build/process/cleanup/reset lifecycle. Subclass it to record data in a custom way; see [Extending Genesis World](../../guides/extending.mdx).
+
+<ApiObject target="genesis.recorders.base_recorder.Recorder" members undocMembers showInheritance />
+
+## Registering a recorder
+
+A recorder of your own becomes available to `scene.add_recorder` once its class is registered for its options class. [Extending Genesis World](../../guides/extending.mdx) walks through it.
+
+<ApiObject target="genesis.recorders.recorder_manager.register_recording" />
+
+## See also
+
+- [Extending Genesis World](../../guides/extending.mdx): writing a custom recorder.
+- [RecorderManager](./recorder-manager.mdx): the per-scene coordinator that drives recorders.
+- [File writers](./file-writers.mdx) and [Plotters](./plotters.mdx): the built-in recorders.

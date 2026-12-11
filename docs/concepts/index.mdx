@@ -1,0 +1,94 @@
+---
+sidebar_label: Anatomy of the engine
+sidebar_position: 0
+---
+
+# Anatomy of the engine
+
+<Diagram id="architecture" />
+
+You write Python against the **simulation interface**. A [`gs.Scene`](api:gs.Scene) holds the entities, which Genesis World parses from robot descriptions and meshes, along with the sensors and the viewer. It runs one environment or thousands in parallel, and the environments may hold different variants of a robot.
+
+The **physics** layer advances the scene. Each entity belongs to one solver, picked by its material: rigid bodies and articulated robots, the Material Point Method (MPM), the Finite Element Method (FEM), Position-Based Dynamics (PBD), or Smoothed-Particle Hydrodynamics (SPH). Where entities of different solvers touch, a coupler exchanges the forces between them, so all of them share one scene and one state. [Physics](./physics/index.mdx) describes the solvers.
+
+The **rendering** layer turns the scene into pixels for cameras and sensors. The [rasterizer](api:gs.renderers.Rasterizer) is faster than the ray tracers. The batch renderer, built on Madrona, renders many environments at once. [Nyx](../guides/rendering/nyx-renderer.mdx), our path tracer, installs as the `gs-nyx` plugin and produces photorealistic frames, and the older LuisaCompute ray tracer remains available.
+
+The **Quadrants compiler** translates the kernels of the solvers, written in Python, to code for the device that `gs.init()` selected. It also carries the automatic differentiation, so gradients flow back through the physics.
+
+## Scenes and entities
+
+<Diagram id="scene-anatomy" />
+
+A **scene** ([`gs.Scene`](api:gs.Scene)) is the top-level container, and the figure shows what it owns. The simulator advances the physics, and the visualizer draws the entities you add. Hover a box to trace its connections, or click it for its API reference.
+
+An **entity** is one object in the scene: a robot, a rigid box, a body of fluid. You control and read it through its own methods. Three descriptions make an entity, and you pass them to [`scene.add_entity()`](api:gs.Scene.add_entity):
+
+- **Morph:** the geometry and the initial pose, from a shape primitive or a model file. A model file, such as a URDF or MJCF robot, becomes the links of a rigid entity, joined by joints that carry its dofs.
+- **Material:** the physical model. It also selects the solver that simulates the entity, which is the dashed arrow in the figure. A liquid exists as an MPM material and as an SPH material, for example, and the two behave differently.
+- **Surface:** how the entity looks, such as its color, texture, and roughness. It has no effect on the physics.
+
+The **simulator** ([Simulator](../api/engine/simulator.mdx)) holds two kinds of component:
+
+- **Solver:** the physics of one class of material. A solver is active only when it holds an entity.
+- **Coupler:** the exchange of forces between entities of different solvers, so that an MPM fluid pushes the rigid body it lands on. A scene has one coupler. [Coupling](../guides/physics/coupling/index.mdx) explains how to choose it.
+
+## Build and step
+
+Genesis World separates describing a simulation from running it, and `scene.build()` is the boundary:
+
+```python
+scene.build(n_envs=0)
+for i in range(1000):
+    scene.step()
+```
+
+Before the build, the scene is a description: adding an entity records its morph, material, and surface, and no simulation data exists yet. [`scene.build()`](api:gs.Scene.build) lays out that data, allocates device memory, and compiles the kernels for this exact layout. The compiled kernels depend on the layout, so the description is fixed from then on, and you cannot add an entity to a built scene.
+
+`n_envs` sets the number of parallel **environments** (**envs**). With `n_envs=0`, the scene runs one environment and its tensors have no batch dimension. With `n_envs > 0`, Genesis World replicates the scene that many times, and every input and output gains a leading batch dimension. That is why shapes in these pages read `([n_envs,] ...)`. [Parallel simulation](../guides/get-started/parallel-simulation.mdx) shows it in use.
+
+Each [`scene.step()`](api:gs.Scene.step) advances the simulation by `dt`, through the stages below. Drag the `substeps` slider to see the physics stages repeat within one step, or switch the view to one substep of the rigid solver.
+
+<StepPipeline />
+
+The figure states the order that matters when you write a control loop:
+
+1. Pre-step callbacks run first, and any of them can skip the step.
+2. Recorders read the state the step starts from.
+3. Errors that the solvers flagged during the previous step raise now, between steps.
+4. The physics runs `substeps` times. In each substep, every active solver advances, and the coupler exchanges forces between them.
+5. Sensors compute their readings once, so every `read()` until the next step returns the same value.
+6. The viewer and the cameras update to the new state.
+
+Between steps, [`scene.get_state()`](api:gs.Scene.get_state) returns the whole simulation state as a [`SimState`](api:gs.states.SimState), and [`scene.reset(state)`](api:gs.Scene.reset) restores it.
+
+## Local and global indexing
+
+A scene often holds several entities of one kind, and their solver stores all of them in one flat array per quantity. An entity reaches its own part of that array through an offset, which the getters and setters of the entity apply.
+
+A solver keeps one element per particle, dof, link, or other item, for every entity it simulates and every environment. The particle arrays of the MPM solver span the particles of all MPM entities, for example. Genesis World stores the items of each entity contiguously and records where each entity starts, which costs nothing per item: no item carries the index of its entity.
+
+So there are two ways to count the same items:
+
+- **Local index:** counts from zero within one entity, such as the first joint of a robot, or the 30th particle of a body of fluid.
+- **Global index:** counts across every entity of the solver, and addresses its arrays directly.
+
+Hover a dof below to see the global index that its local index maps to. The rigid solver numbers the dofs in the order the entities were added, and an entity without a movable joint, such as a plane, has none.
+
+<IndexingExplorer />
+
+The methods of an entity take local indices and add the start offset of the entity. For a rigid entity, an argument named `*_idx_local` is local. Reading the third dof of an entity takes local index 2:
+
+```python
+pos = rigid_entity.get_dofs_position(dofs_idx_local=[2])  # shape ([n_envs,] 1)
+```
+
+Genesis World reads global index `2 + rigid_entity.dof_start`. A particle entity works the same way, from `particle_start`: its `set_velocity(vels)` takes velocities for its own particles and writes them at their offset in the shared array.
+
+Getters and setters are available at the entity, link, and joint level, such as [`RigidEntity.get_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_position) and [`RigidLink.get_pos`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.get_pos). They apply the offset, return batch-first tensors, and keep working when the internal layout changes. For a value that no method exposes yet, read the arrays of the solver, which `entity.solver` exposes.
+
+## See also
+
+- [Conventions](./conventions.mdx): the axes, rotations, units, and tensor shapes that every page assumes.
+- [Physics](./physics/index.mdx): how each solver works.
+- [Naming and indexing](../guides/using-the-api/naming-and-indexing.mdx): entity names, the `*_idx_local` arguments, and the naming in the solver source.
+- [Parallel simulation](../guides/get-started/parallel-simulation.mdx): many environments at once.

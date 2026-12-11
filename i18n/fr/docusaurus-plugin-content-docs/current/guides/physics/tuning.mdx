@@ -1,0 +1,95 @@
+---
+sidebar_position: 1.5
+source_hash: a3031ff62bee
+---
+
+# Réglage des paramètres de simulation
+
+Un objet qui explose, tremble, glisse ou en traverse un autre dans une scène rigide trouve sa cause dans le modèle, dans les commandes ou dans un réglage de Genesis World. Vérifiez d'abord le modèle et les commandes, puis changez un réglage à la fois dans l'ordre ci-dessous, car un réglage ultérieur ne peut pas corriger ce qu'un réglage antérieur a faussé. Pour les messages d'erreur et la capture d'une exécution qui échoue, consultez [Dépannage](../get-started/troubleshooting.mdx).
+
+## Trouver votre symptôme {/* #find-your-symptom */}
+
+| Symptôme | Par où commencer |
+|---|---|
+| Des NaN, ou des objets qui s'éparpillent | L'[état initial et la géométrie de collision](#before-changing-solver-settings), puis un [intervalle d'intégration](#time-step-and-substeps) plus petit. |
+| Des objets fins ou rapides qui se traversent | L'épaisseur de collision comparée au déplacement par sous-pas, dans [Pas de temps et sous-pas](#time-step-and-substeps). |
+| Des objets au repos qui tremblent ou glissent lentement | La [géométrie de contact et le modèle de frottement](#contact-behavior), puis la [convergence du solveur](#solver-convergence-and-precision). |
+| Un objet saisi qui glisse ou pivote | Le [frottement et la géométrie de contact](#contact-behavior), et la [plage de force](#joint-and-controller-behavior) de la pince. |
+| Un robot qui suit sa consigne lentement ou oscille | Les [propriétés des articulations, les gains et les commandes](#joint-and-controller-behavior). |
+| Une erreur sur la capacité d'un tampon de contacts | Les instructions propres à ce tampon dans [Dépannage](../get-started/troubleshooting.mdx). |
+| Trop de temps par pas | Une mesure avec le [Profilage](../performance/profiling.mdx), avant de réduire les sous-pas ou les itérations. |
+
+## Avant de changer les réglages du solveur {/* #before-changing-solver-settings */}
+
+1. Réduisez la scène au plus petit script qui montre encore le problème.
+2. Vérifiez les unités, les masses, les inerties, les axes et les limites des articulations par rapport au modèle voulu.
+3. Affichez la géométrie de collision avec `vis_options=gs.options.VisOptions(debug=True)`, et cherchez les chevauchements initiaux et les auto-collisions indésirables.
+4. Vérifiez les cibles et les limites de force du contrôleur, y compris les changements brusques de cible et les cibles au-delà des limites des articulations.
+
+Choisissez une mesure de réussite avant de changer quoi que ce soit, comme la profondeur de pénétration, la dérive, l'erreur de suivi, la réussite de la tâche ou le temps par pas. Après chaque changement, relancez le script depuis le même état initial avec la même séquence de commandes. Un [enregistrement](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files) `.gstraj` montre l'échec d'origine, mais le rejouer ne permet pas d'évaluer de nouveaux réglages, car se placer sur une image restaure aussi les paramètres du modèle avec lesquels elle a été enregistrée.
+
+Les options de scène, de solveur et de matériau prennent effet à `scene.build()` : comparez-les donc entre des scènes reconstruites. Les paramètres des articulations peuvent aussi changer après la construction, grâce aux méthodes `set_dofs_*` décrites dans [Articulations et actionneurs](./joints-and-actuators.mdx).
+
+## Pas de temps et sous-pas {/* #time-step-and-substeps */}
+
+`SimOptions.dt` fixe le temps simulé dont avance un `scene.step()`, en secondes, et `SimOptions.substeps` divise ce pas en intervalles d'intégration plus petits de `dt / substeps`. Augmentez `substeps` pour donner aux solveurs un intervalle plus petit pendant que votre boucle de commande continue d'émettre une commande par `scene.step()`. Un `dt` plus petit réduit aussi l'intervalle, mais il change la fréquence de vos commandes, sauf si la boucle compense.
+
+Un intervalle plus petit améliore la stabilité et la précision, et coûte plus de travail au solveur par seconde simulée. Pour un objet fin ou rapide, comparez la distance qu'il parcourt en un sous-pas avec l'épaisseur de sa géométrie de collision. S'il peut franchir cette épaisseur entre deux tests de collision, réduisez l'intervalle ou épaississez la forme de collision.
+
+[`examples/rigid/bolt_nut_self_screw.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/bolt_nut_self_screw.py) engage un filetage par le seul contact, avec un pas de 0,02 s divisé en 20 sous-pas et une réponse de contact raidie :
+
+```python title="examples/rigid/bolt_nut_self_screw.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.02,
+        substeps=20,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        # ...
+        constraint_timeconst=4e-3,
+    ),
+    # ...
+)
+```
+
+L'exemple choisit ensemble sa raideur de contact et son intervalle d'intégration : prenez-les donc comme des réglages pour un contact sur filetage fin plutôt que comme un préréglage général.
+
+Les solveurs de corps mous (soft body) et de particules ont en général besoin d'un intervalle plus petit que les corps rigides, et tous les solveurs à pas de temps d'une scène avancent au même intervalle de sous-pas. Un `dt` de solveur fixé explicitement sur ses options fixe cet intervalle. Il doit diviser le pas de la scène en un nombre entier de sous-pas et s'accorder avec toute autre fréquence que vous fixez, `SimOptions.substeps` compris. Sinon, la scène lève une exception. [Système d'options](../using-the-api/options-system.mdx) donne les règles. Pour une scène couplée, partez d'un exemple avec les matériaux et le coupleur (coupler) voulus, comme [`examples/coupling/grasp_soft_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/grasp_soft_cube.py), puis vérifiez la stabilité à votre raideur et à votre résolution.
+
+## Comportement des contacts {/* #contact-behavior */}
+
+Vérifiez d'abord la géométrie de collision, car la surface que vous voyez peut différer de celle qui entre en contact. Les options `convexify` et `decimate` du morph contrôlent la façon dont Genesis World simplifie un maillage de collision. Un contact qu'une forme de collision grossière manque demande un changement de géométrie, et aucun réglage de frottement ou de solveur ne le compense.
+
+Le matériau et les options du solveur agissent sur des parties différentes du contact :
+
+- **Frottement de glissement.** Le coefficient `friction` de [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) le fixe. Pour une prise qui glisse, vérifiez aussi où tombent les points de contact et la plage de force de la pince.
+- **Cône de frottement (friction cone).** [`RigidOptions.friction_cone`](api:gs.options.RigidOptions.friction_cone) sélectionne l'approximation pyramidale ou le cône elliptique. Le cône elliptique est le cône isotrope exact. Associé à l'[`impratio`](api:gs.options.RigidOptions.impratio) élevé auquel il se résout, il maintient les piles au repos et les prises sans glissement lent, et la résolution prend plus de temps. Mesurez à la fois la dérive et le temps par pas dans votre scène. Le cône elliptique ne peut pas fonctionner avec `noslip_iterations` ni dans une scène différentiable.
+- **Frottements de torsion et de roulement.** Ils s'opposent à la torsion et au roulement en un contact. Activez-les avec `enable_torsional_friction` et `enable_rolling_friction` sur `RigidOptions`, le second exigeant le premier, et fixez leur intensité avec `friction_torsional` et `friction_rolling` sur le matériau. [`examples/rigid/torsional_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/torsional_grasp.py) les combine avec le cône elliptique.
+
+`RigidOptions.constraint_timeconst` est la constante de temps, en secondes, à laquelle les contraintes corrigent leurs erreurs. Une valeur plus petite donne une réponse plus raide, jusqu'à un plancher de deux fois l'intervalle d'intégration, en dessous duquel la résolution devient instable. Vérifiez ensemble la pénétration et l'oscillation quand vous la changez.
+
+`use_gjk_collision=True` remplace le détecteur de collisions MPR par GJK, plus stable et beaucoup plus lent. Comparez les deux quand les contacts sont faux pour votre géométrie, et mesurez le temps d'exécution. Cette option change les contacts que le détecteur signale, et laisse inchangée la façon dont le solveur de contraintes y répond.
+
+Pour un glissement qui persiste après la résolution principale, `noslip_iterations` ajoute une passe de correction. La passe est expérimentale et ajoute du travail à chaque pas : ne l'essayez donc qu'une fois le modèle de contact et les commandes vérifiés. [Corps rigides](./rigid-bodies.mdx) couvre les réglages de frottement, et [`RigidOptions`](api:genesis.options.solvers.RigidOptions) documente chaque option.
+
+## Comportement des articulations et du contrôleur {/* #joint-and-controller-behavior */}
+
+Pour un suivi lent ou des oscillations, examinez les commandes et les propriétés des articulations avant tout paramètre de contact. Gardez les cibles dans les limites des articulations, et évitez les sauts brusques de la position ou de la vitesse commandée.
+
+L'amortissement passif et le gain en vitesse `kv` réduisent tous deux les oscillations, et ils modélisent des choses différentes. L'amortissement est la résistance de l'articulation au mouvement, que le contrôleur soit actif ou non, et `kv` est la réponse du contrôleur à une erreur de vitesse : réglez donc chacun d'après ce qu'il représente. L'armature est une inertie en coordonnées articulaires, comme l'inertie d'un moteur ramenée à travers son réducteur : ajoutez-la pour cette inertie manquante plutôt que de changer la masse d'un segment. Quand un segment léger oscille sous commande en position, vérifiez ensemble `kp` et l'intervalle d'intégration, et fixez les limites de force de l'actionneur avec `set_dofs_force_range`.
+
+[Articulations et actionneurs](./joints-and-actuators.mdx) relie ces choix aux champs des fichiers de modèle et aux setters. [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) fixe les gains et les commandes dans un environnement piloté par une politique.
+
+## Convergence et précision du solveur {/* #solver-convergence-and-precision */}
+
+[`RigidOptions.iterations`](api:gs.options.RigidOptions.iterations) plafonne les itérations du solveur de contraintes, et le solveur s'arrête plus tôt dès qu'il atteint [`tolerance`](api:gs.options.RigidOptions.tolerance). Relevez le plafond quand la résolution n'a pas convergé, et arrêtez-vous dès qu'une nouvelle hausse ne change plus le résultat. Un lot d'environnements attend le plus lent d'entre eux à chaque pas : davantage d'itérations ralentissent donc tout le lot, et elles ne peuvent pas corriger un modèle faux. [Modèle de contraintes](../../concepts/physics/rigid-solver/constraints.mdx) explique la résolution.
+
+[`constraint_solver`](api:gs.options.RigidOptions.constraint_solver) sélectionne la méthode de Newton ou le gradient conjugué, et [`integrator`](api:gs.options.RigidOptions.integrator) sélectionne le schéma d'intégration du solveur de corps rigides. Vérifiez d'abord l'intervalle d'intégration quand vous diagnostiquez une instabilité, puis comparez ces choix sur la même scène et les mêmes commandes.
+
+Pour tester si l'erreur d'arrondi cause le problème, relancez avec `gs.init(precision="64")`. La précision est fixée à l'[initialisation](../using-the-api/initialization.mdx#precision) : la comparaison demande donc un nouveau processus. Mesurez le temps d'exécution et la mémoire en même temps que le comportement que vous cherchez à améliorer.
+
+## Voir aussi {/* #see-also */}
+
+- [Articulations et actionneurs](./joints-and-actuators.mdx) : les paramètres des articulations et du contrôleur, et leurs setters.
+- [Dépannage](../get-started/troubleshooting.mdx) : les messages d'erreur, les capacités des tampons et la capture d'une exécution qui échoue.
+- [Profilage](../performance/profiling.mdx) : trouver où passe le temps d'un pas.

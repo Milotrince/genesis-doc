@@ -1,0 +1,16 @@
+---
+source_hash: d477822e913e
+---
+
+# 渲染
+
+先根据像素的用途选择接口，再选择接口背后的渲染器。
+
+| 任务 | 接口 | 指南 |
+|---|---|---|
+| 观察正在运行的场景并与之交互 | `gs.Scene(show_viewer=True)` | [可视化](../viewer/visualization.mdx) |
+| 按需渲染 RGB、深度、分割或法线图像，或录制视频 | `scene.add_camera(...)`，然后调用 `render()` 或 `start_recording()` | [相机](./cameras.mdx) |
+| 通过传感器流水线读取 RGB 图像，例如从安装在机器人上的相机读取 | `scene.add_sensor(...)`，然后调用 `read()` | [相机传感器](../sensing/camera-sensors.mdx) |
+| 渲染照片级真实感的画面 | `scene.add_sensor(NyxCameraOptions(...))`，然后调用 `read()` | [Nyx 渲染器](./nyx-renderer.mdx) |
+
+[相机](./cameras.mdx)也介绍作用于整个场景的渲染器：光栅化器、批量渲染器和 Luisa 光线追踪器。

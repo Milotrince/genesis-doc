@@ -1,0 +1,160 @@
+---
+sidebar_position: 3
+source_hash: a1c50d4dfbad
+---
+
+# PBD
+
+La dynamique basée sur les positions (position-based dynamics, PBD) simule les tissus, les solides mous et les liquides particulaires sous forme de particules qu'elle déplace directement pour satisfaire des contraintes, puis donne à chaque particule la vitesse qui correspond à son déplacement.
+
+PBD ne calcule aucune contrainte mécanique. Là où [MPM et FEM](./index.mdx#deformation-and-stress) déduisent les forces d'une énergie de déformation, PBD exprime chaque propriété du matériau comme une contrainte $C(\mathbf x) = 0$ sur les positions des particules, et corrige les positions jusqu'à ce que les contraintes soient satisfaites. La raideur intervient par son inverse, une **compliance** : une compliance de `0.0` demande une contrainte qui ne cède jamais. PBD est ainsi rapide et stable avec de grands sous-pas, au prix de la précision physique : la raideur apparente d'un matériau dépend du nombre d'itérations et du sous-pas autant que de sa compliance.
+
+## Un sous-pas {/* #one-substep */}
+
+Le sous-pas part des positions $\mathbf x_0$ et des vitesses des particules, et les fait avancer sur $\Delta t$, qui vaut `dt / substeps` de [`SimOptions`](api:gs.options.SimOptions) sauf si [`PBDOptions`](api:gs.options.PBDOptions) fixe son propre [`dt`](api:genesis.options.solvers.PBDOptions.dt).
+
+1. **Prédire.** Chaque particule libre subit la gravité, les champs de force de la scène et, pour les tissus, une traînée aérodynamique quadratique $-c_\text{air}\lVert\mathbf v\rVert\mathbf v / m$, où `air_resistance` fixe $c_\text{air}$. Chaque particule se déplace ensuite de $\Delta t\,\mathbf v$.
+2. **Projeter les contraintes de la topologie.** Les contraintes d'étirement, de flexion et de volume rapprochent les particules de leurs longueurs au repos, de leurs angles plats et de leurs volumes au repos. Elles relient des ensembles fixes de particules et n'ont donc besoin d'aucune recherche de voisines.
+3. **Projeter les contraintes du voisinage.** Le solveur trie les particules dans une grille de hachage spatiale, puis projette la densité et la viscosité des liquides ainsi que les collisions entre particules.
+4. **Mettre à jour la vitesse.** Chaque particule prend $\mathbf v = (\mathbf x - \mathbf x_0)/\Delta t$ : une correction de position devient ainsi un changement de vitesse au sous-pas suivant. Cette étape remplace l'intégration des forces des autres solveurs.
+
+Le coupleur (coupler) résout ensuite le contact avec les autres solveurs. Une boîte entre [`lower_bound`](api:genesis.options.solvers.PBDOptions.lower_bound) et [`upper_bound`](api:genesis.options.solvers.PBDOptions.upper_bound) de `PBDOptions` maintient chaque particule à l'intérieur et arrête la vitesse d'une particule qui appuie contre une paroi.
+
+Une particule que vous fixez avec [`fix_particles`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.fix_particles) prend une masse inverse nulle : les projections ne la déplacent jamais, et les autres particules de chaque contrainte prennent toute la correction. [`fix_particles_to_link`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.fix_particles_to_link) la fixe à un segment rigide qui l'entraîne, et [`release_particles`](api:genesis.engine.entities.pbd_entity.PBD2DEntity.release_particles) la libère à nouveau.
+
+## Projection des contraintes {/* #constraint-projection */}
+
+Chaque contrainte de la topologie suit la même projection. Pour une contrainte $C$ sur les particules $j$, chaque particule $i$ de la contrainte se déplace de
+
+$$
+\Delta\mathbf x_i = -\,s\,\frac{C}{\sum_j w_j \lVert\nabla_j C\rVert^2 + \alpha}\,w_i\,\nabla_i C,
+\qquad
+\alpha = \frac{\text{compliance}}{\Delta t^2},
+$$
+
+où $w_i = 1/m_i$ est la masse inverse, nulle pour une particule fixe, et $s$ la **relaxation** de la contrainte. La compliance mise à l'échelle du temps $\alpha$ est celle de la dynamique basée sur les positions étendue (extended position-based dynamics, XPBD) : avec $\alpha = 0$ et une relaxation de 1, la correction annule la violation linéarisée d'une contrainte, et un $\alpha$ plus grand en annule une plus petite part.
+
+Genesis World résout ensemble les contraintes d'un même type, sous forme d'une itération de Jacobi : il additionne les corrections de chaque contrainte, puis applique la somme, une fois par itération. Une particule partagée par plusieurs contraintes reçoit plusieurs corrections qui supposent chacune les autres absentes : leur somme dépasse donc la cible, et une relaxation inférieure à 1 la réduit pour garder l'itération stable. Chaque itération calcule ses corrections à partir de la seule violation actuelle, sans multiplicateur reporté de l'itération précédente : davantage d'itérations rendent donc chaque contrainte plus raide, qu'elle ait une compliance ou non.
+
+La figure ci-dessous exécute cette projection sur un tissu réduit à la 2D. Faites glisser une particule pour tirer le tissu. Dans la vue de face, fixez `stretch_compliance` à son minimum, `0`, et l'arête la plus longue s'étire encore d'environ 1,3 % à 4 itérations et 10 sous-pas, et d'environ 6 % à 1 itération, car l'itération de Jacobi n'a pas convergé. Davantage d'itérations ou de sous-pas ramènent cet étirement vers zéro, et une compliance supérieure à environ `1e-4` laisse les arêtes s'étirer davantage. Dans la vue de côté, la feuille vue par la tranche et encastrée à une extrémité, `bending_compliance` et les sous-pas fixent son affaissement.
+
+<PbdCloth />
+
+## Types de contraintes {/* #constraint-types */}
+
+### Étirement {/* #stretch */}
+
+Une contrainte d'étirement maintient chaque arête à sa longueur au repos $L$ :
+
+$$
+C = \lVert\mathbf x_1 - \mathbf x_2\rVert - L,
+$$
+
+et déplace les deux particules le long de l'arête. Un tissu en place une sur chaque arête de son maillage triangulaire, et un solide élastique sur chaque arête de ses tétraèdres. `stretch_compliance`, en m/N, et `stretch_relaxation` la règlent par matériau, et [`max_stretch_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_stretch_solver_iterations) fixe combien de fois le solveur la projette par sous-pas.
+
+### Flexion {/* #bending */}
+
+Une contrainte de flexion agit sur deux triangles qui partagent une arête, les quatre particules d'une **arête intérieure** : les deux extrémités de l'arête partagée et les deux sommets qui lui font face. Elle maintient l'angle dièdre $\theta$ entre les deux faces à $\pi$, l'angle d'une feuille plane :
+
+$$
+C = \theta - \pi, \qquad \theta = \arccos(\mathbf n_1 \cdot \mathbf n_2),
+$$
+
+où $\mathbf n_1$ et $\mathbf n_2$ sont les normales des deux faces. L'angle au repos est plat quelle que soit la forme du maillage au repos : un tissu construit à partir d'un maillage courbe tend donc à s'aplatir. La projection suit la contrainte de flexion de Müller et al., avec $\alpha$ ajouté à son dénominateur : $\alpha$ entre en concurrence avec la somme $\sum_j w_j \lVert\nabla_j(\mathbf n_1\cdot\mathbf n_2)\rVert^2$, qui s'annule quand la feuille s'aplatit, si bien qu'une feuille souple résiste faiblement aux petites flexions et davantage aux grandes. `bending_compliance`, en rad/N, et `bending_relaxation` la règlent, et [`max_bending_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_bending_solver_iterations) fixe ses itérations.
+
+### Volume {/* #volume */}
+
+Une contrainte de volume maintient chaque tétraèdre d'un solide élastique à son volume au repos $V_0$ :
+
+$$
+C = V(\mathbf x_1, \mathbf x_2, \mathbf x_3, \mathbf x_4) - V_0,
+$$
+
+en déplaçant chaque sommet selon le gradient du volume, qui est normal à la face opposée. Elle empêche un solide de s'effondrer ou de gonfler là où les arêtes seules le laisseraient se cisailler jusqu'à une forme plate. `volume_compliance`, en m³/N, et `volume_relaxation` la règlent, et [`max_volume_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_volume_solver_iterations) fixe ses itérations.
+
+### Densité et viscosité {/* #density-and-viscosity */}
+
+Un liquide n'a pas de topologie : ses contraintes agissent donc sur les voisines de chaque particule situées à moins d'un rayon de noyau de 1,25 [`particle_size`](api:genesis.options.solvers.PBDOptions.particle_size). La contrainte de densité suit les fluides basés sur les positions : elle estime la densité $\rho_i$ de chaque particule avec le noyau poly6 et la maintient à la densité au repos,
+
+$$
+C_i = \frac{\rho_i}{\rho_0} - 1,
+$$
+
+avec une régularisation dans le dénominateur de sa projection à la place d'une compliance, et un terme de pression artificielle qui empêche les particules de s'agglutiner à la surface libre. `density_relaxation` met sa correction à l'échelle. La passe de viscosité rapproche ensuite le déplacement de chaque particule sur le sous-pas des déplacements de ses voisines, pondérés par le noyau poly6 et mis à l'échelle par `viscosity_relaxation`. [`max_density_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_density_solver_iterations) et [`max_viscosity_solver_iterations`](api:genesis.options.solvers.PBDOptions.max_viscosity_solver_iterations) fixent leurs itérations.
+
+### Collisions entre particules {/* #collisions-between-particles */}
+
+Deux particules plus proches que `particle_size` s'écartent jusqu'à se toucher, la plus légère prenant la plus grande part de la correction. Le solveur saute une paire dont les particules sont plus proches que `particle_size` au repos, ce qui exclut la plupart des voisines le long du maillage d'une entité (entity) : les tissus et les solides mous entrent ainsi en collision avec eux-mêmes et entre eux. Deux particules de liquide n'entrent jamais en collision, car la contrainte de densité les espace déjà. Le frottement suit les déplacements des deux particules sur le sous-pas : un glissement tangentiel plus court que le coefficient de frottement statique multiplié par la profondeur de pénétration est annulé, et un glissement plus long est réduit du coefficient de frottement cinétique multiplié par cette profondeur. La paire prend le plus grand des coefficients de ses deux matériaux.
+
+## Matériaux {/* #materials */}
+
+Le matériau d'une entité sélectionne quelles contraintes agissent sur ses particules :
+
+| Matériau | Entité | Particules | Contraintes |
+|---|---|---|---|
+| [`PBD.Cloth`](api:genesis.engine.materials.PBD.cloth.Cloth) | `PBD2DEntity` | Sommets du maillage de surface | Étirement, flexion, collisions |
+| [`PBD.Elastic`](api:genesis.engine.materials.PBD.elastic.Elastic) | `PBD3DEntity` | Sommets du volume tétraédrisé | Étirement, volume, collisions |
+| [`PBD.Liquid`](api:genesis.engine.materials.PBD.liquid.Liquid) | `PBDParticleEntity` | Échantillonnées dans le morph | Densité, viscosité, collisions avec les particules non liquides |
+| [`PBD.Particle`](api:genesis.engine.materials.PBD.particle.Particle) | `PBDFreeParticleEntity` | Échantillonnées dans le morph | Aucune |
+
+**Tissu.** Genesis World remaille la surface du morph pour que ses arêtes mesurent `particle_size`, et place une particule sur chaque sommet. Son [`rho`](api:genesis.engine.materials.PBD.cloth.Cloth.rho) est une masse surfacique en kg/m² : la masse de l'entité vaut donc `rho` fois l'aire du maillage, répartie également entre ses particules. [`air_resistance`](api:genesis.engine.materials.PBD.cloth.Cloth.air_resistance) fixe la traînée quadratique de l'étape de prédiction.
+
+**Élastique.** Genesis World remaille la surface à `particle_size`, la remplit de tétraèdres et place une particule sur chaque sommet. Son [`rho`](api:genesis.engine.materials.PBD.elastic.Elastic.rho) est une masse volumique en kg/m³. Une entité élastique a des contraintes d'étirement et de volume et aucune contrainte de flexion : ses [`bending_compliance`](api:genesis.engine.materials.PBD.elastic.Elastic.bending_compliance) et [`bending_relaxation`](api:genesis.engine.materials.PBD.elastic.Elastic.bending_relaxation) ne changent donc rien à la simulation. Avec chaque compliance à sa valeur par défaut nulle, le solide est aussi raide que le permettent les itérations et les sous-pas, et une compliance supérieure à zéro l'assouplit.
+
+**Liquide.** Genesis World échantillonne des particules dans le morph avec la méthode que choisit [`sampler`](api:genesis.engine.materials.PBD.liquid.Liquid.sampler), et les maintient à la densité au repos [`rho`](api:genesis.engine.materials.PBD.liquid.Liquid.rho) avec la contrainte de densité, sans résolution de pression. Un `density_relaxation` plus grand rend le liquide moins compressible par itération, et un `viscosity_relaxation` plus grand le rend plus épais.
+
+**Particule.** Les particules subissent la gravité et les champs de force et aucune correction de contrainte : rien ne les pousse, tandis que les particules des autres matériaux PBD entrent quand même en collision avec elles. Utilisez-les pour des animations à base de particules.
+
+## Options du solveur {/* #solver-options */}
+
+[`gs.options.PBDOptions`](api:gs.options.PBDOptions), passé à `gs.Scene` sous le nom `pbd_options`, contient les réglages que partagent toutes les entités PBD de la scène :
+
+```python
+# ... gs.init() as in examples/tutorials/pbd_cloth.py ...
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=4e-3,
+        substeps=10,
+    ),
+    pbd_options=gs.options.PBDOptions(
+        particle_size=1e-2,  # meters
+        max_stretch_solver_iterations=8,
+    ),
+)
+cloth = scene.add_entity(
+    material=gs.materials.PBD.Cloth(
+        stretch_compliance=1e-7,  # m/N
+        bending_compliance=1e-5,  # rad/N
+    ),
+    morph=gs.morphs.Mesh(file="meshes/cloth.obj"),
+)
+```
+
+- **Itérations :** `max_stretch_solver_iterations` vaut 4 par défaut, et les itérations de flexion, de volume, de densité et de viscosité 1. Les noyaux déroulent les itérations à la compilation, si bien qu'un changement de nombre les recompile.
+- **`particle_size` :** le diamètre d'une particule, en mètres. Il fixe la longueur des arêtes des maillages remaillés de tissus et de solides élastiques, et donc le nombre de particules, ainsi que la distance de contact entre particules et le rayon de noyau des liquides. Le diviser par deux multiplie les particules d'un tissu par environ quatre, et celles d'un solide ou d'un liquide par environ huit.
+- **Grille de hachage :** [`hash_grid_cell_size`](api:genesis.options.solvers.PBDOptions.hash_grid_cell_size) doit valoir au moins 1,25 `particle_size`, sa valeur par défaut, pour que la recherche de voisines trouve chaque particule située dans le rayon de noyau. [`hash_grid_res`](api:genesis.options.solvers.PBDOptions.hash_grid_res) vaut par défaut le domaine divisé par la taille de cellule, plafonné à 150 cellules par axe.
+- **Domaine :** `lower_bound` et `upper_bound` délimitent la boîte qui maintient les particules.
+
+Pour rendre un tissu ou un solide plus raide, augmentez d'abord les sous-pas, car cela raidit chaque contrainte : l'étirement que l'itération laisse non convergé diminue avec le carré du sous-pas, comme le montre la figure. Augmentez les itérations d'un type de contrainte quand seul ce type est trop souple, et ne baissez une compliance qu'une fois les itérations convergées, car une compliance bien inférieure à l'étirement non convergé ne change rien. Le coût d'un sous-pas croît linéairement avec les itérations de chaque type.
+
+## Références {/* #references */}
+
+- Müller, M., Heidelberger, B., Hennix, M., Ratcliff, J. "Position Based Dynamics." Journal of Visual Communication and Image Representation, 2007.
+- Macklin, M., Müller, M., Chentanez, N. "XPBD: Position-Based Simulation of Compliant Constrained Dynamics." Motion in Games (MIG), 2016.
+- Macklin, M., Müller, M. "Position Based Fluids." ACM Transactions on Graphics (SIGGRAPH), 2013.
+- Macklin, M., Müller, M., Chentanez, N., Kim, T.-Y. "Unified Particle Physics for Real-Time Applications." ACM Transactions on Graphics (SIGGRAPH), 2014.
+
+## Pour aller plus loin {/* #further-reading */}
+
+Le livre gratuit [Physics-Based Simulation](https://phys-sim-book.github.io/) couvre les méthodes basées sur les positions en quatre chapitres :
+
+- [Position Based Dynamics](https://phys-sim-book.github.io/position-based-simulations/position-based-dynamics-pbd/position_based_dynamics.html), la boucle de projection, et sa section sur [la raideur et l'amortissement](https://phys-sim-book.github.io/position-based-simulations/position-based-dynamics-pbd/stiffness_damping.html).
+- [Étude de cas : simulation de tissu](https://phys-sim-book.github.io/position-based-simulations/case-study-cloth-simulation/cloth_pbd.html), avec ses [contraintes de flexion](https://phys-sim-book.github.io/position-based-simulations/case-study-cloth-simulation/bending_constraints.html).
+- [Étude de cas : simulation de maillage](https://phys-sim-book.github.io/position-based-simulations/case-study-mesh-simulation/mesh_pbd.html), sur les contraintes de volume et d'arêtes d'un solide.
+- [Étude de cas : fluides basés sur les positions](https://phys-sim-book.github.io/position-based-simulations/case-study-position-based-fluids/fluids_pbd.html), sur la contrainte de densité.
+
+## Voir aussi {/* #see-also */}
+
+- [Déformables et fluides](../../../guides/physics/deformables-and-fluids.mdx#pbd-cloth-and-topology-preserving-deformables) : construire une scène de tissu PBD et épingler ses coins.
+- [Couplage](../../../guides/physics/coupling/index.mdx) : comment les entités PBD touchent les entités rigides et MPM.
+- [PBDSolver](../../../api/engine/solvers/pbd-solver.mdx) : `PBDOptions` et l'API du solveur.

@@ -1,0 +1,166 @@
+---
+sidebar_position: 2
+source_hash: 00d448fb5c1b
+---
+
+# 2 段階学習によるマニピュレーション
+
+<Video src="/media/videos/manipulation_rl.mp4" label="ランダムに置かれた箱の上にグリッパーを合わせ、箱をつかんで持ち上げる Franka アーム" />
+
+この例では、ランダムに置かれた箱の上の把持可能な姿勢までグリッパーを運ぶよう Franka アームを学習させ、その後スクリプト化された動作でグリッパーを閉じて持ち上げます。マニピュレーションでよく使われる 2 段階の手順に従います。まず**教師**方策が、シミュレーターだけが知る特権的な状態から、強化学習（reinforcement learning、RL）で学習します。次に**生徒**方策が、実機でも得られるステレオカメラの画像から、教師を模倣するよう学習します。
+
+<Diagram id="teacher-student" />
+
+教師は正確な姿勢を見られるため、すばやく学習します。生徒は報酬を読みません。ピクセルから教師の行動を再現し、デプロイするのはこの生徒の方策です。コードは [`examples/manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation) にあります。
+
+- [`grasp_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_env.py): 両方の段階で共有する環境。
+- [`grasp_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_train.py): 設定と、両方の段階の学習。
+- [`behavior_cloning.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/behavior_cloning.py): 生徒のネットワークとその学習ループ。
+- [`grasp_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_eval.py): どちらかの方策の実行。
+
+## 環境 {/* #environment */}
+
+`GraspEnv` は、[歩行](./locomotion.mdx)や[ドローン](./drone-hover.mdx)の環境と同じ形をしています。`reset()` は観測を返し、`step(actions)` は観測、報酬、リセット、追加情報を返します。シーンには、地面、7 **自由度**（degree of freedom）と平行グリッパーを持つ Franka アーム、赤い箱があります。リセットのたびに、ロボットの前方の領域から箱の新しい位置を引き、ヨーも乱すため、方策は 1 つの目標を丸暗記できません。位置の単位はメートル、ヨーの単位はラジアンです。
+
+```python title="examples/manipulation/grasp_env.py"
+random_x = torch.rand(self.num_envs, device=self.device) * 0.4 + 0.2
+random_y = (torch.rand(self.num_envs, device=self.device) - 0.5) * 0.5
+# ...
+random_yaw = (torch.rand(self.num_envs, device=self.device) * 2 * math.pi - math.pi) * 0.25
+```
+
+### 特権的な観測 {/* #privileged-observations */}
+
+教師は、`"policy"` というキーの下で、正確な状態の 14 個の値を観測します。箱に対するグリッパーの位置（3）とグリッパーの向き（4）、続いて把持の目標である箱の位置（3）と向き（4）です。
+
+```python title="examples/manipulation/grasp_env.py"
+obs_components = [
+    finger_pos - obj_pos,  # 3D position difference
+    finger_quat,  # current orientation (w, x, y, z)
+    obj_pos,  # goal position
+    obj_quat,  # goal orientation (w, x, y, z)
+]
+```
+
+### 視覚の観測 {/* #vision-observations */}
+
+生徒は、作業空間の左右に置いた 2 台の RGB [カメラセンサー](../../sensing/camera-sensors.mdx)を読み取ります。`get_stereo_rgb_images()` は 2 つの画像をチャンネル軸に沿って積み重ね、`[0, 1]` にスケールします。
+
+```python
+rgb = env.get_stereo_rgb_images(normalize=True)  # shape (n_envs, 6, 64, 64), left then right
+```
+
+オプションの gs-madrona パッケージを CUDA バックエンドで使う場合、カメラは[バッチレンダラー](../../rendering/cameras.mdx#batch-rendering-with-gs-madrona)を使い、すべての環境を 1 回でレンダリングします。それ以外の場合は、ラスタライザーにフォールバックします。
+
+```python title="examples/manipulation/grasp_env.py"
+if _ENABLE_MADRONA and gs.backend == gs.cuda:
+    CameraOptions = BatchRendererCameraOptions
+    cam_kwargs = dict(use_rasterizer=True)
+else:
+    CameraOptions = RasterizerCameraOptions
+    cam_kwargs = {}
+```
+
+### 行動と制御 {/* #actions-and-control */}
+
+行動は 6 次元ベクトルで、エンドエフェクターの位置と向きの変化を表します。それぞれ 1 ステップあたり 0.05 でスケールされます。減衰最小二乗法による逆運動学（inverse kinematics）がこれをジョイントの目標に変換し、位置制御がその目標に追従します。
+
+```python title="examples/manipulation/grasp_env.py"
+q_pos = self._dls_ik(action)
+# ...
+q_pos[:, self._fingers_dof] = self._gripper_open_dof
+# ...
+self._robot_entity.control_dofs_position(position=q_pos)
+```
+
+方策が行動している間、グリッパーは開いたままです。方策はグリッパーを箱の上に合わせるだけで、その後の把持と持ち上げは `grasp_and_lift_demo()` がスクリプトで行います。
+
+### 報酬 {/* #reward */}
+
+学習を駆動するのは 1 つの項です。環境はグリッパーにキーポイントの組を、箱に同じ組を取り付けます。報酬は 2 つの組が一致するほど大きくなり、0 から、揃ったときの 1 に近づきます。
+
+```python title="examples/manipulation/grasp_env.py"
+def _reward_keypoints(self) -> torch.Tensor:
+    # ... keypoints of the gripper and of the box, in the world frame ...
+    dist = torch.norm(finger_pos_keypoints - object_pos_keypoints, p=2, dim=-1).sum(-1)
+    return torch.exp(-dist)
+```
+
+キーポイントを合わせると位置と向きを同時に拘束できるため、このタスクにはほかの整形項は必要ありません。
+
+## 段階 1: 教師の学習 {/* #stage-1-training-the-teacher */}
+
+教師は、ほかの例と同じく、[rsl-rl](https://github.com/leggedrobotics/rsl_rl) の Proximal Policy Optimization（PPO）で学習します。アクターとクリティックは、隠れ層 `[256, 256, 128]` と ReLU 活性化を持つ MLP です。依存パッケージをインストールします。
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+次に、学習します。
+
+```bash
+python examples/manipulation/grasp_train.py --stage=rl
+```
+
+デフォルトでは、GPU 上で 2048 個の環境（`-b/--num-envs`）を 300 イテレーション（`--max-iterations`）実行し、チェックポイント `model_<iter>.pt` を `logs/grasp_rl/` に書き出します。環境を増やすと、GPU のメモリが許す限り、PPO の更新ごとのサンプル数が増えます。学習の様子は TensorBoard で確認します。
+
+```bash
+tensorboard --logdir=logs
+```
+
+<Figure src="/media/images/manipulation_curve.png" alt="学習イテレーションとともに上昇して横ばいになる、教師方策の TensorBoard の報酬曲線" />
+
+## 段階 2: 生徒の学習 {/* #stage-2-training-the-student */}
+
+生徒は `behavior_cloning.py` の `Policy` ネットワークで、3 つの部分からなります。
+
+- **ステレオエンコーダー:** 両方の画像に 1 つの CNN を適用し、その特徴を線形層で融合します。視点間で重みを共有すると、エンコーダーを小さく保てます。
+- **行動ヘッド:** 融合した特徴とエンドエフェクターの 7 次元の姿勢から、6 次元の行動を予測する MLP です。
+- **姿勢ヘッド:** 画像から箱の姿勢（位置とクォータニオン）を予測する MLP です。学習のためだけに存在し、エンコーダーに箱の幾何を表現させます。
+
+損失は、教師の行動に対して測った行動の誤差と、予測した姿勢の誤差（位置の誤差とクォータニオン間の距離の和）を足したものです。
+
+```python title="examples/manipulation/behavior_cloning.py"
+action_loss = F.mse_loss(pred_action, batch["actions"])
+# ...
+pose_loss = pose_left_loss + pose_right_loss
+# ...
+total_loss = action_loss + pose_loss
+```
+
+生徒は教師からオンラインで学習し、DAgger 風の仕組みで誤差の累積を防ぎます。各ステップで、環境は生徒の行動が教師の行動に近ければ生徒の行動を、そうでなければ教師の行動を実行します。そのため、ロールアウトは教師がうまく扱える状態の近くにとどまり、生徒には自分の誤りの結果も示されます。
+
+```python title="examples/manipulation/behavior_cloning.py"
+action_diff = torch.norm(student_action - teacher_action, dim=-1)
+condition = (action_diff < 1.0).unsqueeze(-1).expand_as(student_action)
+action = torch.where(condition, student_action, teacher_action)
+```
+
+生徒は、教師のチェックポイントができてから学習させます。この段階は `logs/grasp_rl/` から最新のチェックポイントを読み込むためです。
+
+```bash
+python examples/manipulation/grasp_train.py --stage=bc
+```
+
+この段階では 10 個の環境を実行します。この段階で速度を制限するのは、シミュレーションではなくカメラのレンダリングだからです。損失と `checkpoint_<iter>.pt` ファイルは `logs/grasp_bc/` に書き出します。
+
+## 評価 {/* #evaluation */}
+
+`grasp_eval.py` は、どちらかの方策をビューアーで実行し、その後スクリプト化された把持と持ち上げを行います。学習時の設定（`logs/grasp_<stage>/cfgs.pkl`）を読み込み直すため、環境は方策が学習した環境と一致します。また、学習中は固定されていた箱を解放し、アームが持ち上げられるようにします。教師を実行します。
+
+```bash
+python examples/manipulation/grasp_eval.py --stage=rl
+```
+
+ステレオカメラだけを読む生徒を実行します。`--record` は、メインビューと両方のカメラの映像を、`out/grasp_bc/` に `video.mp4`、`left_cam.mp4`、`right_cam.mp4` として保存します。
+
+```bash
+python examples/manipulation/grasp_eval.py --stage=bc --record
+```
+
+<Video src="/media/videos/manipulation_stereo.mp4" label="視覚ベースの生徒方策がグリッパーを合わせる間に読み取るステレオカメラの映像" />
+
+## 関連項目 {/* #see-also */}
+
+- [カメラセンサー](../../sensing/camera-sensors.mdx): ステレオ観測の元になるカメラ。
+- [逆運動学と動作計画（motion planning）](../../robot-control/ik-and-motion-planning.mdx): Genesis World の逆運動学。`GraspEnv` も `ik_method="gs_ik"` でこれに対応しています。

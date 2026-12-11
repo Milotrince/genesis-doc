@@ -1,0 +1,145 @@
+---
+sidebar_position: 4
+---
+
+# SPH
+
+The SPH solver simulates a liquid with particles alone, by Smoothed-Particle Hydrodynamics (SPH): every quantity at a particle, its density first, is a weighted sum over the neighbors within a fixed distance. Genesis World keeps the liquid incompressible with divergence-free SPH (DFSPH), which solves for the pressure that holds each particle at its rest density. An entity joins this solver when you give it the material [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid), and [`gs.options.SPHOptions`](api:gs.options.SPHOptions) configures the solver. One substep runs these stages:
+
+<Diagram id="sph-substep" />
+
+The two solves correct the velocity of the particles and leave their positions in place, so a substep sorts the particles into the hash grid once and every later stage walks the same cells. The coupler runs between the density solve and the advection, which moves each particle by its corrected velocity. [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx#sph-free-surface-liquids) builds and runs an SPH scene.
+
+## Kernel and support radius
+
+The **kernel** $W$ weights a neighbor by its distance $r$, and drops to zero at the **support radius** $h$, which Genesis World sets to twice [`particle_size`](api:genesis.options.solvers.SPHOptions.particle_size). The kernel is the cubic spline, with $q = r/h$:
+
+$$
+W(r) = \frac{8}{\pi h^3}
+\begin{cases}
+6q^3 - 6q^2 + 1 & 0 \le q \le \tfrac12 \\
+2(1-q)^3 & \tfrac12 < q \le 1 \\
+0 & q > 1 .
+\end{cases}
+$$
+
+The sampler of the material places one particle per cube of `particle_size`, so each particle stands for the rest volume $V = \texttt{particle\_size}^3$ and carries the mass $V \rho_0$, with $\rho_0$ the rest density [`rho`](api:genesis.engine.materials.SPH.liquid.Liquid.rho). Over that lattice the kernel sums to one: a particle deep in a liquid at rest counts 26 neighbors and sits at its rest density. [`SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid.sampler) defaults to the `"regular"` sampler, which places the particles on that lattice. A smaller `particle_size` resolves thinner sheets and smaller drops, and multiplies the number of particles by 8 each time you halve it.
+
+## Density
+
+The density of particle $i$ sums the kernel over its neighbors $j$, the particle itself included through $W(0)$:
+
+$$
+\rho_i = \rho_0 \Big( V\,W(0) + \sum_j V\,W(\lVert \mathbf x_i - \mathbf x_j \rVert) + V_i^{\text{wall}} \Big).
+$$
+
+Each neighbor counts by its rest volume $V$, so $\rho_i / \rho_0$ is the relative density: above 1 the liquid around $i$ is compressed. A particle near a wall of the domain has fewer neighbors, and without a correction it would read as under-dense, so the liquid would pack against the wall. The term $V_i^{\text{wall}}$ adds the walls as **ghost particles**: liquid at rest on the lattice continued beyond each wall, which [Walls and moving boundaries](#walls-and-moving-boundaries) describes.
+
+The same walk over the neighbors gives the **color gradient** $\mathbf n_i = \sum_j V\,\nabla W_{ij}$, plus the gradient of the wall term. It is near zero inside the liquid and points into the liquid across its free surface, where the surface tension acts.
+
+## Pressure: divergence-free SPH
+
+DFSPH runs two solves per substep, each a series of Jacobi iterations on the velocities:
+
+- **Divergence solve:** before the other forces act, it cancels the rate at which the density of each particle grows, $\dot\rho_i = \sum_j V\,(\mathbf v_i - \mathbf v_j)\cdot\nabla W_{ij}$. It corrects only a positive rate, since a liquid is free to expand. It leaves out a particle away from the walls with fewer than 20 neighbors, such as a particle in a splash.
+- **Density solve:** after gravity, viscosity, and surface tension have updated the velocities, it cancels the density error that the particles would reach at the end of the substep, $\rho_i/\rho_0 + \Delta t\,\dot\rho_i - 1$.
+
+Both solves turn the error of each particle into a **stiffness** $\kappa_i$, through a factor computed once per substep from the kernel gradients:
+
+$$
+\alpha_i = \frac{-1}{\big\lVert \sum_j V\,\nabla W_{ij} \big\rVert^2 + \sum_j \big\lVert V\,\nabla W_{ij} \big\rVert^2},
+\qquad
+\Delta \mathbf v_i = \sum_j (\kappa_i + \kappa_j)\, V\,\nabla W_{ij} .
+$$
+
+The divergence solve applies $\Delta\mathbf v_i$ directly, and the density solve applies it over the substep, scaled by $\Delta t$, with $\alpha_i$ divided by $\Delta t^2$. Each iteration of the density solve moves the stiffness by half of $\alpha_i$ times the error. A full step leaves a mode that alternates from one particle to the next undamped, and that step overshoots when the liquid compresses abruptly. The stiffness summed over the iterations, times $-\rho_0$, is the pressure $p_i$, which Genesis World clamps to zero or above, so the pressure only pushes particles apart. A particle under pressure counts its expansion as an error, which the iterations correct by taking pressure back, and a particle free of pressure counts only its compression.
+
+The density solve starts from half of the pressure of the previous substep, a **warm start** that saves iterations. After a warm start, the average error can meet the tolerance while some particles overshoot, so the solve runs at least one iteration after the warm start. Each environment then stops on its own:
+
+- **Density solve:** once the density error averaged over the active particles falls to [`max_density_error_percent`](api:genesis.options.solvers.SPHOptions.max_density_error_percent) percent of $\rho_0$, or after [`max_density_solver_iterations`](api:genesis.options.solvers.SPHOptions.max_density_solver_iterations).
+- **Divergence solve:** once the average rate falls to [`max_divergence_error`](api:genesis.options.solvers.SPHOptions.max_divergence_error) percent of $\rho_0$ per substep, or after [`max_divergence_solver_iterations`](api:genesis.options.solvers.SPHOptions.max_divergence_solver_iterations). A velocity field that already meets this tolerance skips the solve.
+
+DFSPH is the only pressure solver of the SPH solver, so the liquid has no stiffness constant or speed of sound to tune: the tolerance sets how incompressible it is. A tighter tolerance keeps the liquid closer to incompressible and its pressure steadier from one substep to the next, at the cost of more iterations. A looser one saves iterations, but lets the pressure swing between substeps, which can shake a liquid at rest and the bodies floating in it. When Genesis World runs with deterministic algorithms, it sums the errors in a fixed order, so the solve runs the same number of iterations on every run.
+
+The liquid is a single phase, with no air to cushion its impacts, so the pressure it exerts on a wall it strikes exceeds measured values. The `SPHOptions` reference gives the figures for a dam break, and the remedy: read wall pressures and forces averaged over the timescale of interest.
+
+## Viscosity and surface tension
+
+Gravity, viscosity, surface tension, and the [force fields](../../../guides/physics/force-fields.mdx) of the scene make up the acceleration that the density solve corrects. Gravity is [`gravity`](api:genesis.options.solvers.SPHOptions.gravity) on `SPHOptions`, or that of [`SimOptions`](api:gs.options.SimOptions) when unset.
+
+The viscosity adds, for each neighbor $j$ at the offset $\mathbf x_{ij} = \mathbf x_i - \mathbf x_j$:
+
+$$
+\mathbf a_i \mathrel{+}= 2(d+2)\, \bar\mu_{ij}\, \frac{V \rho_0}{\bar\rho_{ij}}\, \frac{\mathbf v_{ij}\cdot\mathbf x_{ij}}{\lVert\mathbf x_{ij}\rVert^2 + 0.01\,h^2}\, \nabla W_{ij},
+$$
+
+with $d = 3$ the dimension, and $\bar\mu_{ij}$ and $\bar\rho_{ij}$ the means of the viscosities and densities of the pair. The pair takes the same mean on both sides, so the forces between two particles cancel and the viscosity conserves momentum. The term is an acceleration, so [`mu`](api:genesis.engine.materials.SPH.liquid.Liquid.mu) is a kinematic viscosity in m²/s, and its default of 0.005 m²/s is far above the 1e-6 m²/s of water. The viscosity is explicit, and the build logs a warning when the substep $\Delta t$ and the largest `mu` give $\Delta t\,\mu > 0.01\,h^2$. Past that limit the viscosity can add energy instead of removing it: reduce the substep or `mu`, or raise `particle_size`.
+
+The surface tension is a continuum surface force. A particle lies at the free surface when $\lVert\mathbf n\rVert > 0.2/h$, and for such a particle the curvature of the surface, summed over the neighbors also at the surface, and the acceleration it gives are
+
+$$
+C_i = -\sum_j \frac{m_j}{\rho_j}\,(\hat{\mathbf n}_j - \hat{\mathbf n}_i)\cdot\nabla W_{ij},
+\qquad
+\mathbf a_i \mathrel{+}= \frac{\sigma\,C_i}{\rho_i}\,\mathbf n_i ,
+$$
+
+with $\hat{\mathbf n} = \mathbf n / \lVert\mathbf n\rVert$, $m_j = V\rho_0$, and $\sigma$ the [`surface_tension`](api:genesis.engine.materials.SPH.liquid.Liquid.surface_tension) in N/m. Particles deeper than the first two layers are left out, because their color gradient is noise whose direction would corrupt the curvature. The force pulls a curved free surface toward its center of curvature, so drops round up and jets break into drops. Its default, 0.0728 N/m, is the surface tension of water at 20 °C. A higher value holds the liquid together more firmly, at the cost of a smaller stable timestep for small drops, and 0 turns the surface tension off.
+
+## Neighbor search
+
+The solver finds the neighbors of each particle in a spatial hash grid. At the start of every substep it sorts the particles by the cell they lie in, so that the particles of one cell are contiguous in memory. Each particle then visits the 3 × 3 × 3 block of cells around its own, skipping those beyond the support radius.
+
+The cell edge is [`hash_grid_cell_size`](api:genesis.options.solvers.SPHOptions.hash_grid_cell_size), which defaults to the support radius, and Genesis World raises an exception when it is smaller than that. The grid repeats in space: its size in cells is the domain divided by the cell edge, capped at 150 cells per axis, or [`hash_grid_res`](api:genesis.options.solvers.SPHOptions.hash_grid_res), in meters, divided by the cell edge. Beyond the cap, distant regions of the domain share cells, which costs time on the cells a particle visits, and never a wrong neighbor, since the solver checks the distance to each one.
+
+## Walls and moving boundaries
+
+The liquid stays inside the box from [`lower_bound`](api:genesis.options.solvers.SPHOptions.lower_bound) to [`upper_bound`](api:genesis.options.solvers.SPHOptions.upper_bound). The walls of that box enter the density as the ghost particles of [Density](#density), and they enter the solves too. There the ghosts take the stiffness of the liquid around each particle, weighted by the kernel, plus the hydrostatic pressure of gravity between them at the warm start. A particle within a quarter of `particle_size` of a wall stops approaching it, and the advection clamps the particles inside the box.
+
+The surfaces of rigid and FEM entities are moving boundaries of the liquid. The [legacy coupler](api:genesis.options.solvers.LegacyCouplerOptions) splits them into triangles and adds the kernel volume of the solid behind each triangle to the density and the solves, the same way as the walls. The body takes the opposite of the impulse it gives the liquid. Liquid sampled inside a coupled body, or within half a particle size of its surface, is removed when the scene is built. The flags [`rigid_sph`](api:genesis.options.solvers.LegacyCouplerOptions.rigid_sph) and [`fem_sph`](api:genesis.options.solvers.LegacyCouplerOptions.fem_sph) enable each pair, and [Coupling](../../../guides/physics/coupling/index.mdx) covers the couplers.
+
+## Options and timestep
+
+| Option | Effect |
+|---|---|
+| [`particle_size`](api:genesis.options.solvers.SPHOptions.particle_size) | The spacing of the particles, in meters, and half the support radius. It sets the finest detail and the cost. |
+| `lower_bound`, `upper_bound` | The walls of the domain, in meters. A tight box also keeps the hash grid below its cap. |
+| `max_density_error_percent` | The incompressibility the density solve reaches. A lower value costs more iterations. |
+| `max_density_solver_iterations` | The bound on those iterations, which a hard impact can reach before the tolerance. |
+| `max_divergence_error`, `max_divergence_solver_iterations` | The same pair for the divergence solve. |
+| `hash_grid_cell_size`, `hash_grid_res` | The neighbor grid, described in [Neighbor search](#neighbor-search). |
+
+The solver advances by the substep `dt / substeps` of [`SimOptions`](api:genesis.options.solvers.SimOptions.dt), or by its own [`dt`](api:genesis.options.solvers.SPHOptions.dt), and adapts nothing to the flow. Choose [`substeps`](api:genesis.options.solvers.SimOptions.substeps) so that the fastest particle moves a fraction of `particle_size` per substep. A liquid falling from 1 m reaches about 4.4 m/s, so a substep of 0.5 ms moves it 2.2 mm, a fifth of the `particle_size` of 0.01 m below.
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=4e-3, substeps=8),  # 0.5 ms per substep
+    sph_options=gs.options.SPHOptions(
+        particle_size=0.01,  # meters
+        lower_bound=(-0.5, -0.5, 0.0),
+        upper_bound=(0.5, 0.5, 1.0),
+        max_density_error_percent=0.05,
+    ),
+)
+liquid = scene.add_entity(
+    material=gs.materials.SPH.Liquid(mu=0.002, surface_tension=0.0728),
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.3), size=(0.3, 0.3, 0.3)),
+)
+```
+
+The figure below runs the same model in 2D: the kernel normalized in two dimensions, the walls as ghost particles, the two DFSPH solves, the viscosity, and the surface tension. Raise `mu` and the liquid settles sooner, with lower splashes, and well past the warning limit it stays agitated and sprays. Tighten the density tolerance and the density solve takes more iterations to reach it, while a loose one ends after the single iteration that follows the warm start. At this particle size the surface tension of water is too weak to see, and a value 100 times larger pulls on the corners of the column about as hard as gravity.
+
+<SphDamBreak />
+
+## Further reading
+
+- [Physics-Based Simulation](https://phys-sim-book.github.io/), a free book. Its chapter on position-based fluids builds the same kernel density estimate, in [Density Constraints](https://phys-sim-book.github.io/position-based-simulations/case-study-position-based-fluids/density_constraints.html), and its chapter on linear systems covers the Jacobi method of the solves, in [Basic Iterative Methods](https://phys-sim-book.github.io/special-topics/linear-system/basic_iterative_methods.html).
+- Bender, J., Koschier, D. "Divergence-Free Smoothed Particle Hydrodynamics." SCA 2015.
+- Bender, J., Koschier, D. "Divergence-Free SPH for Incompressible and Viscous Fluids." IEEE TVCG 2017.
+- Koschier, D., Bender, J., Solenthaler, B., Teschner, M. "Smoothed Particle Hydrodynamics Techniques for the Physics Based Simulation of Fluids and Solids." Eurographics 2019 Tutorials.
+- Brackbill, J. U., Kothe, D. B., Zemach, C. "A Continuum Method for Modeling Surface Tension." Journal of Computational Physics, 1992.
+
+## See also
+
+- [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx#sph-free-surface-liquids): an SPH scene, from setup to reading the particle positions.
+- [Particle emitters](../../../guides/physics/emitters.mdx): streaming SPH liquid into a running scene.
+- [Soft solvers](./index.mdx): the other solvers for materials that deform or flow.

@@ -1,0 +1,52 @@
+---
+sidebar_position: 2
+source_hash: 8ac53b6e54c6
+---
+
+# 软体求解器
+
+除了[刚体求解器](../rigid-solver/index.mdx)，Genesis World 还有四个用于变形或流动材料的求解器：物质点法（Material Point Method，MPM）、有限元法（Finite Element Method，FEM）、基于位置的动力学（Position-Based Dynamics，PBD）和光滑粒子流体动力学（Smoothed-Particle Hydrodynamics，SPH）。你为实体（entity）指定的材料，同时决定推进它的求解器和它的**本构模型**，即把变形转化为应力的规则。MPM 和 FEM 材料从变形推导出力，而 PBD 和 SPH 对粒子的位置和密度施加约束。
+
+## 求解器 {/* #solvers */}
+
+| 求解器 | 模拟对象 | 表示方式 |
+|---|---|---|
+| [**MPM**](./mpm.mdx)（物质点法） | 弹性固体、塑性体、沙、雪、液体 | 粒子携带状态，背景网格求解力。 |
+| [**FEM**](./fem.mdx)（有限元法） | 刚度较大的弹性固体、体积肌肉、薄壳 | 四面体网格。 |
+| [**PBD**](./pbd.mdx)（基于位置的动力学） | 布料、绳索、保持拓扑不变的可变形体 | 由约束相连的粒子。 |
+| [**SPH**](./sph.mdx)（光滑粒子流体动力学） | 带自由表面的液体 | 粒子。 |
+
+只有当某个求解器至少包含一个实体时，仿真器才激活它。第五种材料 [`gs.materials.Kinematic`](api:gs.materials.Kinematic) 生成的实体只被绘制，不参与物理计算。要用受驱动的工具推动或搅动软体（soft body），改用刚体实体，[旧版耦合器（legacy coupler）](api:genesis.options.solvers.LegacyCouplerOptions)会把它与 MPM、SPH、PBD 和 FEM 实体耦合起来。
+
+## 变形与应力 {/* #deformation-and-stress */}
+
+每种连续介质材料都跟踪**变形梯度** $\mathbf F$，即从一个小邻域的静止形状到其变形后形状的局部映射。其行列式 $J = \det \mathbf F$ 是局部体积比：$J = 1$ 体积不变，$J < 1$ 压缩，$J > 1$ 膨胀。本构模型把 $\mathbf F$ 转化为应力，通常借助应变能密度 $\psi(\mathbf F)$，其导数给出力。
+
+大多数固体使用三个参数：
+
+- **`E`：** 杨氏模量，单位 Pa。`E` 越大，物体越硬，系统也越刚，需要更短的子步。
+- **`nu`：** 泊松比。取值接近 `0.5` 时，材料几乎不可压缩。
+- **`rho`：** 密度，单位 kg/m³，对于 PBD 布料，单位为 kg/m²。
+
+Genesis World 由它们推出拉梅系数，$\mu$ 表示抵抗剪切的能力，$\lambda$ 表示抵抗体积变化的能力：
+
+$$\mu = \frac{E}{2(1+\nu)}, \qquad \lambda = \frac{E\,\nu}{(1+\nu)(1-2\nu)}.$$
+
+有几种模型会先分解 $\mathbf F$。极分解 $\mathbf F = \mathbf R \mathbf S$ 把它拆成一个旋转和一个对称的拉伸。奇异值分解 $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$ 把主伸长放在 $\boldsymbol\Sigma$ 的对角线上，塑性模型正是在这里起作用。
+
+## 选择模型 {/* #choosing-a-model */}
+
+| 行为 | 材料 | 主要参数 |
+|---|---|---|
+| 恢复原有形状 | `MPM.Elastic`, `FEM.Elastic`, `PBD.Elastic` | `model`，PBD 则为各柔度 |
+| 产生凹痕并保留 | `MPM.ElastoPlastic` | `use_von_mises`, `von_mises_yield_stress` |
+| 像颗粒一样流动 | `MPM.Sand` | `friction_angle` |
+| 像雪一样压实 | `MPM.Snow` | `yield_lower`, `yield_higher` |
+| 像液体一样流动 | `MPM.Liquid`, `SPH.Liquid`, `PBD.Liquid` | MPM 为 `viscous`，SPH 为 `mu` 和 `surface_tension` |
+| 按指令收缩 | `MPM.Muscle`, `FEM.Muscle` | `n_groups` |
+| 布料与薄壳 | `PBD.Cloth`, `FEM.Cloth` | 各柔度，FEM 则为 `thickness` |
+
+## 另请参阅 {/* #see-also */}
+
+- [可变形体与流体](../../../guides/physics/deformables-and-fluids.mdx)：用这些求解器逐一构建并运行场景。
+- [耦合](../../../guides/physics/coupling/index.mdx)：力如何从一个求解器传递到另一个求解器。

@@ -1,0 +1,160 @@
+---
+sidebar_position: 1
+source_hash: 4b5cb4ee7b77
+---
+
+# Cinématique inverse et planification de mouvement
+
+Ce tutoriel fait saisir un cube à un bras Franka. Il résout la **cinématique inverse** (inverse kinematics, IK) pour une pose cible de la main, planifie un chemin sans collision jusqu'à la configuration articulaire obtenue, puis ferme la pince et soulève le cube.
+
+<Figure src="/media/images/IK_mp_grasp.png" alt="Un bras Franka dans sa pose de départ sur le plan au sol, avec devant lui le petit cube qu'il saisit" />
+
+Le script complet est [`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py). La tâche se déroule en quatre phases, chacune associant une cible pour la main et un contrôleur pour le bras et les doigts :
+
+<Diagram id="grasp-phases" />
+
+Les planificateurs sont intégrés à Genesis World, si bien que l'exemple ne demande aucune dépendance supplémentaire.
+
+## Mise en place de la scène et du robot {/* #scene-and-robot-setup */}
+
+La scène contient un plan au sol, un cube de 4 cm à saisir et le bras Franka. Le cube repose sur le sol, son centre à 2 cm au-dessus :
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+cube = scene.add_entity(
+    gs.morphs.Box(
+        size=(0.04, 0.04, 0.04),
+        pos=(0.65, 0.0, 0.02),
+    )
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+scene.build()
+```
+
+Le Franka a neuf degrés de liberté (degrees of freedom, **dofs**) : sept articulations du bras et deux doigts de pince. Deux tableaux d'indices permettent de commander séparément le bras et les doigts :
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+motors_dof = np.arange(7)
+fingers_dof = np.arange(7, 9)
+```
+
+Le contrôle en position est un contrôleur proportionnel-dérivé (PD) : il demande donc un gain de raideur `kp` et un gain d'amortissement `kv` par degré de liberté, ainsi qu'une plage de forces qui borne sa sortie. Les valeurs ci-dessous conviennent au Franka, et un autre robot demande les siennes :
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+franka.set_dofs_kp(
+    np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 100, 100]),
+)
+franka.set_dofs_kv(
+    np.array([450, 450, 350, 350, 200, 200, 200, 10, 10]),
+)
+franka.set_dofs_force_range(
+    np.array([-87, -87, -87, -87, -12, -12, -12, -100, -100]),
+    np.array([87, 87, 87, 87, 12, 12, 12, 100, 100]),
+)
+```
+
+## Résoudre la cinématique inverse {/* #solving-inverse-kinematics */}
+
+L'IK trouve les positions articulaires qui placent un segment dans une pose donnée. [`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics) est une méthode du robot : nommez le segment qui sert d'effecteur terminal, donnez sa pose cible, et elle renvoie une configuration `qpos` pour chaque degré de liberté du robot.
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+end_effector = franka.get_link("hand")
+
+# move to pre-grasp pose
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),
+    quat=np.array([0, 1, 0, 0]),
+)
+```
+
+`pos` est en mètres, et `pos` comme `quat` sont exprimés dans le repère du monde, direct avec Z vers le haut. Les quaternions ont le scalaire en premier : `(w, x, y, z)`. `(0, 1, 0, 0)` est une rotation de 180 degrés autour de l'axe X du monde, qui oriente la pince droit vers le bas, vers le cube.
+
+Le `qpos` renvoyé inclut les deux degrés de liberté des doigts. Les fixer à 0,04 m par doigt ouvre la pince pour l'approche :
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# gripper open pos
+qpos[-2:] = 0.04
+```
+
+## Planifier un chemin jusqu'à la configuration {/* #planning-a-path-to-the-configuration */}
+
+L'IK donne la configuration but, sans le moyen de l'atteindre. [`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) trouve un chemin sans collision de la configuration actuelle jusqu'à `qpos_goal` et renvoie ses points de passage, que la boucle envoie au contrôleur PD, un par pas. Ses 200 points de passage à `dt = 0.01` s font 2 s de mouvement :
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+path = franka.plan_path(
+    qpos_goal=qpos,
+    num_waypoints=200 if "PYTEST_VERSION" not in os.environ else 10,  # 2s duration
+)
+# ...
+# execute the planned path
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+# ...
+# allow robot to reach the last waypoint
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+`PYTEST_VERSION` raccourcit l'exécution quand la suite de tests exécute l'exemple.
+
+Les 100 pas supplémentaires comptent, car un contrôleur PD est en retard sur sa consigne : quand le dernier point de passage est envoyé, le bras ne l'a pas encore atteint, et la phase suivante partirait de la mauvaise pose. Consultez [Planification de chemin](./path-planning.mdx) pour les planificateurs et leurs options.
+
+:::tip
+
+`scene.draw_debug_path(path, franka)` dessine le chemin planifié dans la visionneuse, et `scene.clear_debug_object()` l'efface. L'exemple dessine le chemin pendant que le bras le suit.
+
+:::
+
+## Saisir et soulever {/* #grasping-and-lifting */}
+
+Le reste de la tâche alterne résolutions d'IK et commandes de contrôle. Pour descendre jusqu'au cube, résolvez l'IK pour une cible plus basse, et pilotez seulement les sept degrés de liberté du bras en contrôle en position, pendant que les doigts gardent leur commande :
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# reach
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.130]),
+    quat=np.array([0, 1, 0, 0]),
+)
+# ...
+franka.control_dofs_position(qpos[:-2], motors_dof)
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+Pour saisir, faites passer les doigts du contrôle en position au **contrôle en force**. Une consigne de position pour les doigts dépendrait de la largeur exacte du cube et de la capacité des doigts à l'atteindre. Une consigne de force serre plutôt le cube avec une force constante, et les doigts s'arrêtent là où le cube les arrête. Chaque doigt se ferme avec 0,5 N :
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# grasp
+franka.control_dofs_position(qpos[:-2], motors_dof)
+franka.control_dofs_force(np.array([-0.5, -0.5]), fingers_dof)
+
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+Enfin, résolvez l'IK pour une cible plus haute et déplacez le bras pendant que les doigts continuent de serrer :
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# lift
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.28]),
+    quat=np.array([0, 1, 0, 0]),
+)
+# ...
+franka.control_dofs_position(qpos[:-2], motors_dof)
+for i in range(200 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+Les doigts restent en contrôle en force à partir de la saisie, si bien que le cube monte avec la pince.
+
+## Voir aussi {/* #see-also */}
+
+- [IK avancée et parallèle](./advanced-ik.mdx) : l'IK pour plusieurs segments, l'IK pour tous les environnements à la fois, la cinématique directe et la jacobienne.
+- [Planification de chemin](./path-planning.mdx) : les planificateurs, leurs options, et la planification en tenant un objet.
+- [Contrôler votre robot](../get-started/control-your-robot.mdx) : le contrôle en position, en vitesse et en force en détail.

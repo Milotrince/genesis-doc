@@ -1,0 +1,22 @@
+---
+sidebar_position: 5
+---
+
+# SPHSolver
+
+The `SPHSolver` implements Smoothed Particle Hydrodynamics for liquid simulation. It approximates fluid dynamics with particles, deriving pressure forces from local density, viscosity forces from velocity differences, and surface tension, with free-surface handling. It keeps the liquid incompressible with divergence-free SPH (DFSPH). It simulates the `SPH.Liquid` material; see [Liquid](../material/sph.mdx). For usage, see [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx).
+
+## Options
+
+<ApiObject target="genesis.options.solvers.SPHOptions" />
+
+<ApiObject target="genesis.options.solvers.ParticleVisOptions" />
+
+## SPHSolver
+
+<ApiObject target="genesis.engine.solvers.sph_solver.SPHSolver" members undocMembers showInheritance />
+
+## See also
+
+- [SPHEntity](../entity/sph-entity.mdx): SPHEntity.
+- [Liquid](../material/sph.mdx): SPH materials.

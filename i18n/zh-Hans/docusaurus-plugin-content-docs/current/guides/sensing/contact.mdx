@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+source_hash: 4cdaffbbb0ff
+---
+
+# 接触与力传感器
+
+[`Contact`](api:genesis.options.sensors.options.Contact)、[`ContactForce`](api:genesis.options.sensors.options.ContactForce) 和 [`JointTorque`](api:genesis.options.sensors.options.JointTorque) 直接从刚体求解器解算出的接触和力中，读取刚体实体（entity）的某个连杆或关节与场景其余部分的相互作用。它们为每个连杆或每个自由度（dof）返回一个值。若需要覆盖整个表面的密集读数，请使用[触觉传感器](./tactile.mdx)。
+
+<Figure src="/media/images/contact_force_sensor.png" alt="一只 Go2 四足机器人站在地面上，每只脚处绘有一个品红色箭头，表示该脚的 ContactForce 传感器报告的接触力" />
+
+| 传感器 | `read()` 返回 | 形状 | 坐标系与单位 |
+|---|---|---|---|
+| `Contact` | 是否接触的标志 | `([n_envs,] 1)` | bool |
+| `ContactForce` | 连杆上的合接触力 | `([n_envs,] 3)` | 连杆坐标系，N |
+| `JointTorque` | 每个自由度的执行器作用力 | `([n_envs,] n_dofs)` | 旋转自由度为 N·m，移动自由度为 N |
+
+## 接触与接触力 {/* #contact-and-contact-force */}
+
+`Contact` 报告某个连杆是否接触到任何物体，`ContactForce` 报告该连杆上的合接触力，并旋转到连杆坐标系中。完整脚本 [`examples/sensors/contact_force_go2.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/contact_force_go2.py) 在 Go2 四足机器人的每只脚上各装一个传感器，并像上图那样把力画成箭头。传入 `--no-force` 则改用 `Contact`。
+
+```python title="examples/sensors/contact_force_go2.py"
+foot_link_names = ("FR_foot", "FL_foot", "RR_foot", "RL_foot")
+go2 = scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0.0, 0.0, 0.2),
+        links_to_keep=foot_link_names,
+    )
+)
+
+for link_name in foot_link_names:
+    if not args.no_force:
+        sensor_options = gs.sensors.ContactForce(
+            entity_idx=go2.idx,
+            link_idx_local=go2.get_link(link_name).idx_local,
+            draw_debug=True,
+        )
+    # ... a Contact sensor under --no-force, and the options of its plot ...
+    sensor = scene.add_sensor(sensor_options)
+```
+
+场景构建并步进之后，读取力：
+
+```python
+force = sensor.read()  # N, in the link frame, shape ([n_envs,] 3)
+```
+
+两种传感器都接受 `filter_link_idx`，即一组**全局**连杆索引，这些连杆与传感器连杆之间的接触会被忽略。用它来限定读数的范围，例如只取地面作用在脚上的力而排除自碰撞。当连杆上的接触数超过 [`threshold`](api:genesis.options.sensors.options.Contact.threshold) 时，`Contact` 置位其标志。`ContactForce` 会把幅值低于 [`min_force`](api:genesis.options.sensors.options.ContactForce.min_force) 的轴置零，并把每个轴截断在 [`max_force`](api:genesis.options.sensors.options.ContactForce.max_force)。
+
+## 关节力矩 {/* #joint-torque */}
+
+`JointTorque` 测量每个执行器在其输出轴上提供的作用力：旋转自由度为力矩，移动自由度为力。接触在该读数中表现为关节所提供作用力的变化，因此无需在接触的连杆上安装接触传感器也能检测到相互作用。读数为
+
+```python
+actuator_force = tau_control - armature * qacc + tau_frictionloss + tau_damping
+```
+
+其中 `qacc` 是约束求解之后的关节加速度。重力、科里奥利力和接触载荷都通过 `qacc` 进入读数，因此在自由空间中运动的机械臂读到的是重力和科里奥利载荷，而压向障碍物的机械臂还会读到接触反力。
+
+完整脚本 [`examples/sensors/joint_torque_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/joint_torque_franka.py) 把一台 Franka 机械臂推向固定的箱子，并绘制指令力矩与测得力矩的对比：
+
+```python title="examples/sensors/joint_torque_franka.py"
+motors_dof = (0, 1, 2, 3, 4, 5, 6)
+# ...
+joint_torque = scene.add_sensor(
+    gs.sensors.JointTorque(
+        entity_idx=franka.idx,
+        dofs_idx_local=motors_dof,
+    )
+)
+# ...
+tau_sensor = joint_torque.read()
+```
+
+`read()` 为 `dofs_idx_local` 中的每个自由度返回一个作用力，形状为 `([n_envs,] n_dofs)`，而 `dofs_idx_local=None` 选中该实体的所有自由度。
+
+## 不用传感器读取接触 {/* #reading-contacts-without-a-sensor */}
+
+要查看上一步的各个接触，在刚体实体上调用 [`get_contacts()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_contacts)。它返回一个由张量组成的 `dict`，涉及该实体的每个接触占一项，便于编写脚本和调试：
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene()
+plane = scene.add_entity(gs.morphs.Plane())
+ball = scene.add_entity(gs.morphs.Sphere(radius=0.2, pos=(0.0, 0.0, 0.5)))
+
+scene.build()
+for _ in range(200):
+    scene.step()
+
+contacts = ball.get_contacts()
+positions = contacts["position"]  # world frame, m, shape (n_contacts, 3)
+forces = contacts["force_a"]  # force on geom A, N, shape (n_contacts, 3)
+```
+
+标量和索引字段的形状为 `([n_envs,] n_contacts)`，向量字段为 `([n_envs,] n_contacts, 3)`：
+
+| 键 | 含义 |
+|---|---|
+| `geom_a`、`geom_b` | 接触的两个 geom 的全局索引。`scene.rigid_solver.geoms[idx]` 返回该 geom。 |
+| `link_a`、`link_b` | 拥有它们的连杆的全局索引。`scene.rigid_solver.links[idx]` 返回该连杆。 |
+| `position` | 世界坐标系中的接触点，m。 |
+| `normal` | 接触法向，世界坐标系中的单位向量。 |
+| `penetration` | 穿透深度，m，geom 相互重叠时为正。 |
+| `force_a`、`force_b` | 作用在 geom A 和 geom B 上的接触力，大小相等、方向相反，N。 |
+| `valid_mask` | 哪些行是真实接触。仅在有并行环境时存在。 |
+
+传入 `with_entity` 可只保留与另一个实体的接触。传入该实体自身则只保留其自碰撞，`exclude_self_contact=True` 会去掉自碰撞：
+
+```python
+contacts = ball.get_contacts(with_entity=plane)
+```
+
+修改场景状态之后，`get_contacts()` 返回 `None`，直到下一步重新检测出接触。
+
+:::note
+
+有并行环境时，每个字段都按各环境中最大的接触数填充，使张量保持规整。使用前请用形状为 `(n_envs, n_contacts)` 的 `valid_mask` 过滤这些行。没有并行环境的场景只返回真实接触，也不返回 `valid_mask`。
+
+:::
+
+若需要每个连杆上的总接触力而非各个接触点，调用 [`get_links_net_contact_force()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_links_net_contact_force)。它返回求解器施加在该实体每个连杆上的外部接触力，位于世界坐标系：
+
+```python
+net = ball.get_links_net_contact_force()  # world frame, N, shape ([n_envs,] n_links, 3)
+```
+
+对于静止在地面上的球，这个力与其重力平衡。在控制或训练循环中，优先使用传感器而不是这些调用：`ContactForce` 返回同类物理量，针对单个连杆、位于其自身坐标系，并额外支持历史、噪声和延迟。
+
+## 另请参阅 {/* #see-also */}
+
+- [触觉传感器](./tactile.mdx)：面向触觉皮肤的逐 taxel 密集接触读数。
+- [传感器](./index.mdx)：测量值与真值（ground truth）读取、历史，以及用 `scene.read_sensors()` 批量读取。
+- [自定义传感器](./custom-sensors/index.mdx)：传感器处理流程，以及如何添加你自己的传感器类型。

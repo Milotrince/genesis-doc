@@ -1,0 +1,139 @@
+---
+sidebar_position: 2
+source_hash: bd81550f6ddd
+---
+
+# Profiler les performances de la simulation
+
+Commencez par le compteur de FPS et la décomposition du pas, qui sont intégrés. Utilisez un profileur une fois que vous savez quelle partie du pas examiner.
+
+## Mesurer avec un cache jetable {/* #benchmarking-against-a-disposable-cache */}
+
+Genesis World met en cache ses noyaux compilés, si bien que la première exécution d'un benchmark mesure la compilation et que les suivantes ne la mesurent pas. Pour mesurer une construction à partir de zéro sans effacer votre cache, faites pointer les caches vers un répertoire jetable :
+
+```bash
+XDG_CACHE_HOME="$(mktemp -d)" GS_CACHE_FILE_PATH="$XDG_CACHE_HOME/genesis" QD_OFFLINE_CACHE_FILE_PATH="$XDG_CACHE_HOME/quadrants" CUDA_CACHE_PATH="$XDG_CACHE_HOME/cuda" python your_script.py
+```
+
+| Variable | Définit |
+|---|---|
+| `GS_CACHE_FILE_PATH` | le répertoire de cache de Genesis World |
+| `QD_OFFLINE_CACHE_FILE_PATH` | le répertoire de cache du compilateur Quadrants |
+| `CUDA_CACHE_PATH` | le répertoire de cache du pilote CUDA |
+| `XDG_CACHE_HOME` | le répertoire de cache de base, sous Linux uniquement |
+
+## Lire le compteur de FPS {/* #reading-the-fps-counter */}
+
+Pendant l'exécution de la simulation, Genesis World journalise la fréquence qu'il atteint :
+
+```text
+Running at 43,000,000.00 FPS (1,433.33 FPS per env, 30000 envs).
+```
+
+Le premier nombre est le nombre de pas par seconde cumulés sur tous les environnements : c'est le chiffre à comparer aux benchmarks. Le deuxième est la fréquence par environnement. La fréquence compte toute la boucle, votre propre code entre deux appels à `scene.step()` compris.
+
+[`ProfilingOptions`](api:genesis.options.profiling.ProfilingOptions) configure le compteur. `show_FPS=False` le désactive, et une valeur plus élevée de `FPS_tracker_alpha` donne une lecture plus stable qui réagit plus lentement.
+
+## Lire la décomposition du pas {/* #reading-the-step-breakdown */}
+
+[`scene.timings`](api:genesis.engine.scene.Scene.timings) associe chaque phase du dernier pas à sa durée en temps réel, en secondes :
+
+| Phase | Couvre |
+|---|---|
+| `physics` | les solveurs qui font avancer l'état |
+| `sensors` | les mises à jour des capteurs, avec `sensors/<class name>` pour chaque classe de capteur |
+| `rendering` | le rafraîchissement de la visionneuse |
+| `recorders` | la lecture de l'état par les enregistreurs |
+| `video` | l'enregistrement d'une image par les caméras |
+| `step` | l'appel entier à `scene.step()` |
+| `period` | le temps entre le début du pas précédent et le début de celui-ci |
+
+Une phase que le pas saute est absente, et le premier pas n'a pas de `period`. Lissez une lecture sur plusieurs pas avec un [`RunningMean`](api:genesis.utils.tools.RunningMean) :
+
+```python
+from genesis.utils.tools import RunningMean
+
+step_period = RunningMean(window=100)  # mean of the latest 100 steps
+for _ in range(1000):
+    scene.step()
+    step_period.update(scene.timings["period"])
+steps_per_second = 1.0 / step_period.value
+```
+
+:::warning
+
+Sur un backend GPU, une phase ne mesure que le temps passé à lancer ses noyaux, car le GPU les exécute de façon asynchrone. Lisez-y `period`, et lisez les autres phases sur le backend CPU.
+
+:::
+
+Un [enregistrement de trajectoire](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files) stocke ces durées pour chaque pas, si bien que vous pouvez analyser une longue exécution une fois qu'elle est terminée :
+
+```python
+traj = gs.Scene.load_trajectory("run.gstraj")
+step_periods = np.array([traj.timings(i)["period"] for i in range(len(traj))])
+steps_per_second = 1.0 / np.nanmean(step_periods)
+```
+
+## Mesurer le débit {/* #measuring-throughput */}
+
+[`examples/speed_benchmark/franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/speed_benchmark/franka.py) sert de modèle pour un benchmark sur votre propre matériel. Trois réglages en font un benchmark de débit :
+
+- **`gs.init(performance_mode=True)`** compile les noyaux pour les formes fixes de la scène, ce qui accélère les pas, et les recompile chaque fois que la scène change.
+- **`show_viewer=False`** s'exécute sans affichage, car une fenêtre plafonne la boucle aux fréquences d'affichage.
+- **Un grand `n_envs`** garde le GPU occupé. Le débit croît avec le lot jusqu'à ce que le GPU manque de mémoire.
+
+## Chronométrer les noyaux GPU avec le profileur PyTorch {/* #timing-gpu-kernels-with-the-pytorch-profiler */}
+
+Le profileur PyTorch enregistre chaque noyau GPU et les intervalles entre eux. Son calendrier saute les premiers pas, qui compilent les noyaux, et enregistre les suivants :
+
+```python
+from torch.profiler import ProfilerActivity, profile, schedule
+
+with profile(
+    activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
+    schedule=schedule(wait=80, warmup=3, active=1, repeat=1),
+    with_stack=True,
+) as profiler:
+    for _ in range(100):
+        scene.step()
+        profiler.step()
+profiler.export_chrome_trace("trace.json")
+```
+
+Ouvrez `trace.json` dans [Perfetto](https://ui.perfetto.dev/). Des intervalles blancs entre les noyaux GPU signifient que le GPU attend le CPU. S'ils dominent, davantage d'environnements n'aideront pas tant que les blocages subsistent : voir [Écrire un environnement d'apprentissage par renforcement efficace](./efficient-environments.mdx).
+
+Pour voir quel appel Python a lancé un noyau, appelez `qd.sync()` avant chaque pas, ce qui aligne les chronologies CPU et GPU. Retirez-le avant de mesurer la vitesse, car il peut diviser le débit par deux.
+
+## Chronométrer les noyaux sur le backend CPU {/* #timing-kernels-on-the-cpu-backend */}
+
+Sur le backend CPU, utilisez le profileur de noyaux de Quadrants. Activez-le avec `QD_KERNEL_PROFILER=1`, puis effacez les relevés après les premiers pas et affichez-les à la fin :
+
+```python
+import quadrants as qd
+
+for i in range(100):
+    if i == 80:
+        qd.profiler.clear_kernel_profiler_info()
+    scene.step()
+qd.profiler.print_kernel_profiler_info()
+```
+
+Le profileur ralentit chaque noyau : mesurez donc la fréquence des pas dans une exécution séparée.
+
+## Chronométrer du code à l'intérieur d'un noyau {/* #timing-code-inside-a-kernel */}
+
+Un profileur chronomètre des noyaux entiers. Pour chronométrer les étapes à l'intérieur d'un noyau, lisez le compteur de cycles avec `qd.clock_counter()` autour de chaque bloc. Le solveur de contraintes des corps rigides a un tampon pour les résultats, `constraint_state.timers`, avec une ligne par chronomètre et une colonne par environnement :
+
+```python
+for i_b in range(_B):
+    start = qd.clock_counter()
+    # ... the existing body of the loop ...
+    constraint_state.timers[0, i_b] = qd.clock_counter() - start
+```
+
+Lisez le tampon après un pas avec `qd_to_torch(scene.rigid_solver.constraint_solver.constraint_state.timers)`. Le compteur renvoie des cycles du GPU à une fréquence d'horloge qui change quand le GPU accélère ou ralentit : comparez donc les mesures entre elles plutôt que de les lire comme des durées. Sous Metal, le compteur lit 0.
+
+## Voir aussi {/* #see-also */}
+
+- [Écrire un environnement d'apprentissage par renforcement efficace](./efficient-environments.mdx) : supprimer les blocages que montre la trace.
+- [Simulation et entraînement multi-GPU](./multi-gpu.mdx) : aller au-delà d'un GPU.

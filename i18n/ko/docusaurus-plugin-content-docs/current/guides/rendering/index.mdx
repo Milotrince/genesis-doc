@@ -1,0 +1,16 @@
+---
+source_hash: d477822e913e
+---
+
+# 렌더링
+
+픽셀을 어디에 쓸지에 따라 인터페이스를 고르고, 그다음 그 뒤에서 동작할 렌더러를 고릅니다.
+
+| 작업 | 인터페이스 | 가이드 |
+|---|---|---|
+| 실행 중인 씬을 보고 상호작용하기 | `gs.Scene(show_viewer=True)` | [시각화](../viewer/visualization.mdx) |
+| 필요할 때 RGB, 깊이, 세그멘테이션, 법선을 렌더링하거나 비디오 녹화하기 | `scene.add_camera(...)` 후 `render()` 또는 `start_recording()` | [카메라](./cameras.mdx) |
+| 로봇에 장착한 카메라처럼 센서 파이프라인을 통해 RGB 이미지 읽기 | `scene.add_sensor(...)` 후 `read()` | [카메라 센서](../sensing/camera-sensors.mdx) |
+| 사실적인 프레임 렌더링하기 | `scene.add_sensor(NyxCameraOptions(...))` 후 `read()` | [Nyx 렌더러](./nyx-renderer.mdx) |
+
+[카메라](./cameras.mdx)에서는 씬 전체에 적용되는 렌더러인 래스터라이저, 배치 렌더러, Luisa 레이 트레이서도 다룹니다.

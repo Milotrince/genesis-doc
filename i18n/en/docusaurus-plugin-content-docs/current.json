@@ -1,0 +1,162 @@
+{
+  "version.label": {
+    "message": "Next",
+    "description": "The label for version current"
+  },
+  "sidebar.concepts.category.Physics": {
+    "message": "Physics",
+    "description": "The label for category 'Physics' in sidebar 'concepts'"
+  },
+  "sidebar.concepts.category.Rigid solver": {
+    "message": "Rigid solver",
+    "description": "The label for category 'Rigid solver' in sidebar 'concepts'"
+  },
+  "sidebar.concepts.category.Soft solvers": {
+    "message": "Soft solvers",
+    "description": "The label for category 'Soft solvers' in sidebar 'concepts'"
+  },
+  "sidebar.guides.category.Get started": {
+    "message": "Get started",
+    "description": "The label for category 'Get started' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Using the API": {
+    "message": "Using the API",
+    "description": "The label for category 'Using the API' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Assets": {
+    "message": "Assets",
+    "description": "The label for category 'Assets' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Physical entities": {
+    "message": "Physical entities",
+    "description": "The label for category 'Physical entities' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Coupling": {
+    "message": "Coupling",
+    "description": "The label for category 'Coupling' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Performance": {
+    "message": "Performance",
+    "description": "The label for category 'Performance' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Robot control": {
+    "message": "Robot control",
+    "description": "The label for category 'Robot control' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Sensors": {
+    "message": "Sensors",
+    "description": "The label for category 'Sensors' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Custom sensors": {
+    "message": "Custom sensors",
+    "description": "The label for category 'Custom sensors' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Rendering": {
+    "message": "Rendering",
+    "description": "The label for category 'Rendering' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Viewer and debugging": {
+    "message": "Viewer and debugging",
+    "description": "The label for category 'Viewer and debugging' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Policy training": {
+    "message": "Policy training",
+    "description": "The label for category 'Policy training' in sidebar 'guides'"
+  },
+  "sidebar.guides.category.Examples": {
+    "message": "Examples",
+    "description": "The label for category 'Examples' in sidebar 'guides'"
+  },
+  "sidebar.api.category.Engine": {
+    "message": "Engine",
+    "description": "The label for category 'Engine' in sidebar 'api'"
+  },
+  "sidebar.api.category.Solvers": {
+    "message": "Solvers",
+    "description": "The label for category 'Solvers' in sidebar 'api'"
+  },
+  "sidebar.api.category.Couplers": {
+    "message": "Couplers",
+    "description": "The label for category 'Couplers' in sidebar 'api'"
+  },
+  "sidebar.api.category.Entity": {
+    "message": "Entity",
+    "description": "The label for category 'Entity' in sidebar 'api'"
+  },
+  "sidebar.api.category.Morph": {
+    "message": "Morph",
+    "description": "The label for category 'Morph' in sidebar 'api'"
+  },
+  "sidebar.api.category.Primitive": {
+    "message": "Primitive",
+    "description": "The label for category 'Primitive' in sidebar 'api'"
+  },
+  "sidebar.api.category.FileMorph": {
+    "message": "FileMorph",
+    "description": "The label for category 'FileMorph' in sidebar 'api'"
+  },
+  "sidebar.api.category.Rigid entity": {
+    "message": "Rigid entity",
+    "description": "The label for category 'Rigid entity' in sidebar 'api'"
+  },
+  "sidebar.api.category.Surface": {
+    "message": "Surface",
+    "description": "The label for category 'Surface' in sidebar 'api'"
+  },
+  "sidebar.api.category.Plastic": {
+    "message": "Plastic",
+    "description": "The label for category 'Plastic' in sidebar 'api'"
+  },
+  "sidebar.api.category.Metal": {
+    "message": "Metal",
+    "description": "The label for category 'Metal' in sidebar 'api'"
+  },
+  "sidebar.api.category.Glass": {
+    "message": "Glass",
+    "description": "The label for category 'Glass' in sidebar 'api'"
+  },
+  "sidebar.api.category.Texture": {
+    "message": "Texture",
+    "description": "The label for category 'Texture' in sidebar 'api'"
+  },
+  "sidebar.api.category.PBD entities": {
+    "message": "PBD entities",
+    "description": "The label for category 'PBD entities' in sidebar 'api'"
+  },
+  "sidebar.api.category.Material": {
+    "message": "Material",
+    "description": "The label for category 'Material' in sidebar 'api'"
+  },
+  "sidebar.api.category.MPM": {
+    "message": "MPM",
+    "description": "The label for category 'MPM' in sidebar 'api'"
+  },
+  "sidebar.api.category.FEM": {
+    "message": "FEM",
+    "description": "The label for category 'FEM' in sidebar 'api'"
+  },
+  "sidebar.api.category.PBD": {
+    "message": "PBD",
+    "description": "The label for category 'PBD' in sidebar 'api'"
+  },
+  "sidebar.api.category.Sensors": {
+    "message": "Sensors",
+    "description": "The label for category 'Sensors' in sidebar 'api'"
+  },
+  "sidebar.api.category.Visualization and rendering": {
+    "message": "Visualization and rendering",
+    "description": "The label for category 'Visualization and rendering' in sidebar 'api'"
+  },
+  "sidebar.api.category.Renderers": {
+    "message": "Renderers",
+    "description": "The label for category 'Renderers' in sidebar 'api'"
+  },
+  "sidebar.api.category.Recording and playback": {
+    "message": "Recording and playback",
+    "description": "The label for category 'Recording and playback' in sidebar 'api'"
+  },
+  "sidebar.api.category.Utilities and helpers": {
+    "message": "Utilities and helpers",
+    "description": "The label for category 'Utilities and helpers' in sidebar 'api'"
+  }
+}

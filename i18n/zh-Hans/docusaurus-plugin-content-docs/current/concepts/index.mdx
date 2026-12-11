@@ -1,0 +1,95 @@
+---
+sidebar_label: 引擎剖析
+sidebar_position: 0
+source_hash: 8db3612da0ae
+---
+
+# 引擎剖析
+
+<Diagram id="architecture" />
+
+你用 Python 面向**仿真接口**编程。[`gs.Scene`](api:gs.Scene) 包含各个实体（entity，由 Genesis World 从机器人描述文件和网格解析而来），以及传感器和查看器。它可以运行一个环境，也可以并行运行数千个环境，各环境中可以是同一机器人的不同变体。
+
+**物理**层推进场景。每个实体属于一个求解器，由它的材料决定：刚体与多关节机器人、物质点法（Material Point Method，MPM）、有限元法（Finite Element Method，FEM）、基于位置的动力学（Position-Based Dynamics，PBD），或光滑粒子流体动力学（Smoothed-Particle Hydrodynamics，SPH）。不同求解器的实体相互接触时，由耦合器（coupler）在它们之间交换力，因此所有实体共享同一个场景和同一份状态。[物理](./physics/index.mdx)介绍了各个求解器。
+
+**渲染**层把场景转换为相机和传感器所需的像素。[光栅化器](api:gs.renderers.Rasterizer)比光线追踪器更快。基于 Madrona 的批量渲染器可以一次渲染许多环境。我们的路径追踪器 [Nyx](../guides/rendering/nyx-renderer.mdx) 以 `gs-nyx` 插件的形式安装，生成照片级画面，较早的 LuisaCompute 光线追踪器仍然可用。
+
+**Quadrants 编译器**把用 Python 编写的求解器 kernel 翻译成 `gs.init()` 所选设备上的代码。它还负责自动微分，让梯度能够反向穿过物理过程。
+
+## 场景与实体 {/* #scenes-and-entities */}
+
+<Diagram id="scene-anatomy" />
+
+**场景**（[`gs.Scene`](api:gs.Scene)）是顶层容器，上图展示了它拥有的内容。仿真器推进物理过程，可视化器绘制你添加的实体。把鼠标悬停在某个方框上可以查看它的连接，点击则打开它的 API 参考。
+
+**实体**是场景中的一个对象：一台机器人、一个刚性箱子、一团流体。你通过它自己的方法控制和读取它。一个实体由三种描述组成，它们都传给 [`scene.add_entity()`](api:gs.Scene.add_entity)：
+
+- **Morph：** 几何形状和初始位姿，来自基本几何体或模型文件。模型文件（例如 URDF 或 MJCF 机器人）会成为刚体实体的各个连杆，由承载其自由度（dof）的关节连接起来。
+- **材料：** 物理模型。它同时决定由哪个求解器仿真该实体，即图中的虚线箭头。例如，液体既有 MPM 材料，也有 SPH 材料，两者的行为不同。
+- **表面：** 实体的外观，例如颜色、纹理和粗糙度。它对物理没有任何影响。
+
+**仿真器**（[Simulator](../api/engine/simulator.mdx)）包含两类组件：
+
+- **求解器：** 一类材料的物理。求解器只有在包含实体时才处于激活状态。
+- **耦合器：** 在不同求解器的实体之间交换力，例如让 MPM 流体推动它落在其上的刚体。一个场景只有一个耦合器。[耦合](../guides/physics/coupling/index.mdx)说明了如何选择耦合器。
+
+## 构建与步进 {/* #build-and-step */}
+
+Genesis World 把描述仿真和运行仿真分开，`scene.build()` 就是两者的分界：
+
+```python
+scene.build(n_envs=0)
+for i in range(1000):
+    scene.step()
+```
+
+构建之前，场景只是一份描述：添加实体只会记录它的 morph、材料和表面，此时还不存在任何仿真数据。[`scene.build()`](api:gs.Scene.build) 布局这些数据、分配设备内存，并针对这一确切的布局编译 kernel。编译出的 kernel 依赖于布局，所以从此以后描述就固定了，你不能再向已构建的场景中添加实体。
+
+`n_envs` 设置并行**环境**（**env**）的数量。`n_envs=0` 时，场景只运行一个环境，其张量没有批次维度。`n_envs > 0` 时，Genesis World 把场景复制相应的份数，每个输入和输出都会多出一个位于最前面的批次维度。这就是本文档中的形状写作 `([n_envs,] ...)` 的原因。[并行仿真](../guides/get-started/parallel-simulation.mdx)展示了实际用法。
+
+每次调用 [`scene.step()`](api:gs.Scene.step) 都会经过下面的各个阶段，把仿真推进 `dt`。拖动 `substeps` 滑块，可以看到物理阶段在一步之内重复执行，也可以把视图切换到刚体求解器的一个子步。
+
+<StepPipeline />
+
+编写控制循环时，需要关注图中给出的执行顺序：
+
+1. 步前回调最先运行，其中任何一个都可以跳过本步。
+2. 记录器读取本步开始时的状态。
+3. 求解器在上一步中标记的错误此时抛出，即在两步之间。
+4. 物理过程运行 `substeps` 次。在每个子步中，每个激活的求解器各自推进，耦合器在它们之间交换力。
+5. 传感器只计算一次读数，因此直到下一步之前，每次调用 `read()` 都返回相同的值。
+6. 查看器和相机更新到新状态。
+
+在两步之间，[`scene.get_state()`](api:gs.Scene.get_state) 以 [`SimState`](api:gs.states.SimState) 的形式返回整个仿真状态，[`scene.reset(state)`](api:gs.Scene.reset) 则恢复它。
+
+## 局部索引与全局索引 {/* #local-and-global-indexing */}
+
+一个场景中常常有多个同类实体，它们的求解器把所有实体的每种物理量都存放在一个扁平数组中。实体通过一个偏移量访问该数组中属于自己的部分，实体的 getter 和 setter 会应用这个偏移量。
+
+对于它仿真的每个实体和每个环境，求解器为每个粒子、自由度、连杆或其他条目保存一个元素。例如，MPM 求解器的粒子数组涵盖所有 MPM 实体的粒子。Genesis World 把每个实体的条目连续存放，并记录每个实体的起始位置，这对每个条目没有任何开销：没有条目携带其所属实体的索引。
+
+因此，同一批条目有两种计数方式：
+
+- **局部索引：** 在单个实体内从零开始计数，例如机器人的第一个关节，或一团流体的第 30 个粒子。
+- **全局索引：** 跨求解器的所有实体计数，直接访问求解器的数组。
+
+把鼠标悬停在下方的某个自由度上，可以看到它的局部索引映射到哪个全局索引。刚体求解器按照实体的添加顺序为自由度编号，没有可动关节的实体（例如平面）没有自由度。
+
+<IndexingExplorer />
+
+实体的方法接收局部索引，并加上该实体的起始偏移量。对于刚体实体，名为 `*_idx_local` 的参数是局部索引。读取一个实体的第三个自由度，使用局部索引 2：
+
+```python
+pos = rigid_entity.get_dofs_position(dofs_idx_local=[2])  # shape ([n_envs,] 1)
+```
+
+Genesis World 读取的是全局索引 `2 + rigid_entity.dof_start`。粒子实体的工作方式相同，只是从 `particle_start` 开始：它的 `set_velocity(vels)` 接收自身粒子的速度，并把它们写入共享数组中对应的偏移位置。
+
+实体、连杆和关节层面都提供 getter 和 setter，例如 [`RigidEntity.get_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_position) 和 [`RigidLink.get_pos`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.get_pos)。它们应用偏移量，返回批次维度在前的张量，并且在内部布局变化时依然可用。对于尚无方法暴露的值，读取求解器的数组，它们由 `entity.solver` 暴露。
+
+## 另请参阅 {/* #see-also */}
+
+- [约定](./conventions.mdx)：所有页面默认采用的坐标轴、旋转、单位和张量形状。
+- [物理](./physics/index.mdx)：各求解器的工作原理。
+- [命名与索引](../guides/using-the-api/naming-and-indexing.mdx)：实体的命名、`*_idx_local` 参数，以及求解器源码中的命名方式。
+- [并行仿真](../guides/get-started/parallel-simulation.mdx)：同时运行多个环境。

@@ -1,0 +1,64 @@
+---
+sidebar_position: 6
+---
+
+# Surface distance
+
+[`gs.sensors.SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe) reports the distance from one or more probe points on a link to the nearest mesh surface of a set of tracked links. The probes move with their link, so the sensor measures how close each point of the robot is to those objects at every step. Use it for approach and grasp planning, or as a distance observation for a policy.
+
+<Video src="/media/videos/proximity.mp4" label="A Shadow Hand with probes on its palm and fingertips, each linked by a line to the nearest point on a duck mesh" />
+
+The complete script is [`examples/sensors/surface_distance_shadowhand.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/surface_distance_shadowhand.py). It mounts probes on the palm and the fingertips of a Shadow Hand and measures their distance to a duck mesh and a box while you move the hand with the keyboard.
+
+## Minimal example
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/shadow_hand/shadow_hand.urdf"))
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.06, pos=(-0.2, 0.4, 0.6)),
+)
+
+sensor = scene.add_sensor(
+    gs.sensors.SurfaceDistanceProbe(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("palm").idx_local,
+        probe_local_pos=((0.0, 0.0, 0.0),),  # one probe at the origin of the palm link
+        probe_radius=0.5,  # sensing range, m
+        track_link_idx=(duck.base_link_idx,),
+    )
+)
+
+scene.build()
+scene.step()
+
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+```
+
+## Probes and tracked links
+
+A probe is a point fixed in the frame of a link. `probe_local_pos` holds one `(x, y, z)` offset in meters per probe, all on the link `link_idx_local` of the entity `entity_idx`. Several probes on the fingertips and the palm, as in the example, show how the whole hand approaches an object.
+
+`track_link_idx` lists the links to measure against, as **global** link indices. Read them from the entities you track: `duck.base_link_idx` for a single-link mesh, or `entity.get_link(name).idx` for one link of an articulated entity. The sensor measures to the triangles of every mesh geom on those links, so each distance is to the actual surface.
+
+[`probe_radius`](api:genesis.options.sensors.options.SurfaceDistanceProbe.probe_radius) is the sensing range of each probe. A probe with no tracked surface within that range reads `probe_radius`.
+
+## Reading the sensor
+
+`read()` returns the distance from each probe to the nearest tracked surface. The `nearest_points` attribute holds the matching point on that surface, in the world frame, and `nearest_points_ground_truth` holds the point for the ground-truth read:
+
+```python
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+points = sensor.nearest_points  # m, world frame, shape (n_envs, n_probes, 3)
+```
+
+`nearest_points` keeps its leading environment axis in a scene without parallel environments, where it has length 1. Genesis World writes it at each step, so it holds zeros until the first `scene.step()`. A probe with no surface in range reports its own position as the nearest point.
+
+## See also
+
+- [Raycaster sensors](./raycaster.mdx): distances along fixed rays instead of to the nearest surface.
+- [Sensors](./index.mdx): measured and ground-truth reads, history, and batched reads with `scene.read_sensors()`.

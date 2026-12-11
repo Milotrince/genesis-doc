@@ -1,0 +1,166 @@
+---
+sidebar_position: 2
+source_hash: 00d448fb5c1b
+---
+
+# 两阶段训练的操作任务
+
+<Video src="/media/videos/manipulation_rl.mp4" label="Franka 机械臂把夹爪对准随机放置的方块上方，然后抓取并举起" />
+
+本示例训练一台 Franka 机械臂，把夹爪移动到随机放置的方块上方的可抓取位姿，然后用脚本化的动作闭合夹爪并举起。它采用操作任务中常见的两阶段方案。**教师**策略用强化学习（reinforcement learning，RL）从只有仿真器才知道的特权状态中学习。然后**学生**策略从立体相机图像中学习模仿教师，而真实机器人具备这些图像。
+
+<Diagram id="teacher-student" />
+
+教师能看到精确的位姿，因此学得很快。学生从不读取奖励：它根据像素复现教师的动作，也是你最终部署的策略。代码位于 [`examples/manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation)：
+
+- [`grasp_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_env.py)：两个阶段共用的环境。
+- [`grasp_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_train.py)：配置，以及两个阶段的训练。
+- [`behavior_cloning.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/behavior_cloning.py)：学生网络及其训练循环。
+- [`grasp_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_eval.py)：运行任一策略。
+
+## 环境 {/* #environment */}
+
+`GraspEnv` 与[运动](./locomotion.mdx)和[无人机](./drone-hover.mdx)环境的接口相同：`reset()` 返回观测，`step(actions)` 返回观测、奖励、重置标志和附加信息。场景包含一个地面、一台具有 7 个**自由度**（dof）和平行夹爪的 Franka 机械臂，以及一个红色方块。每次重置都会在机器人前方的一块区域内为方块抽取新位置，并扰动其偏航角，使策略无法记住某一个目标。位置以米为单位，偏航角以弧度为单位：
+
+```python title="examples/manipulation/grasp_env.py"
+random_x = torch.rand(self.num_envs, device=self.device) * 0.4 + 0.2
+random_y = (torch.rand(self.num_envs, device=self.device) - 0.5) * 0.5
+# ...
+random_yaw = (torch.rand(self.num_envs, device=self.device) * 2 * math.pi - math.pi) * 0.25
+```
+
+### 特权观测 {/* #privileged-observations */}
+
+教师在键 `"policy"` 下观测 14 个精确状态值：夹爪相对方块的位置 (3)、夹爪的朝向 (4)，以及作为抓取目标的方块的位置 (3) 和朝向 (4)：
+
+```python title="examples/manipulation/grasp_env.py"
+obs_components = [
+    finger_pos - obj_pos,  # 3D position difference
+    finger_quat,  # current orientation (w, x, y, z)
+    obj_pos,  # goal position
+    obj_quat,  # goal orientation (w, x, y, z)
+]
+```
+
+### 视觉观测 {/* #vision-observations */}
+
+学生读取工作空间左右两侧的两个 RGB [相机传感器](../../sensing/camera-sensors.mdx)。`get_stereo_rgb_images()` 沿通道轴堆叠两幅图像，并把它们缩放到 `[0, 1]`：
+
+```python
+rgb = env.get_stereo_rgb_images(normalize=True)  # shape (n_envs, 6, 64, 64), left then right
+```
+
+在 CUDA 后端上安装了可选的 gs-madrona 包时，相机使用[批量渲染器](../../rendering/cameras.mdx#batch-rendering-with-gs-madrona)，一次渲染所有环境；否则回退到光栅化器：
+
+```python title="examples/manipulation/grasp_env.py"
+if _ENABLE_MADRONA and gs.backend == gs.cuda:
+    CameraOptions = BatchRendererCameraOptions
+    cam_kwargs = dict(use_rasterizer=True)
+else:
+    CameraOptions = RasterizerCameraOptions
+    cam_kwargs = {}
+```
+
+### 动作与控制 {/* #actions-and-control */}
+
+动作是一个 6 维向量：末端执行器的位置变化和朝向变化，每步各缩放 0.05。阻尼最小二乘逆运动学（inverse kinematics）把它转换为关节目标，再由位置控制跟踪：
+
+```python title="examples/manipulation/grasp_env.py"
+q_pos = self._dls_ik(action)
+# ...
+q_pos[:, self._fingers_dof] = self._gripper_open_dof
+# ...
+self._robot_entity.control_dofs_position(position=q_pos)
+```
+
+策略执行期间夹爪保持张开。策略只负责把夹爪对准方块上方，之后由 `grasp_and_lift_demo()` 以脚本完成抓取和举起。
+
+### 奖励 {/* #reward */}
+
+只有一项奖励驱动学习。环境在夹爪上附加一组关键点，在方块上附加同样的一组，两组关键点越重合，奖励越大，从 0 一直增长到对齐时的 1：
+
+```python title="examples/manipulation/grasp_env.py"
+def _reward_keypoints(self) -> torch.Tensor:
+    # ... keypoints of the gripper and of the box, in the world frame ...
+    dist = torch.norm(finger_pos_keypoints - object_pos_keypoints, p=2, dim=-1).sum(-1)
+    return torch.exp(-dist)
+```
+
+对齐关键点同时约束了位置和朝向，因此任务不需要其他塑形项。
+
+## 阶段 1：训练教师 {/* #stage-1-training-the-teacher */}
+
+与其他示例一样，教师使用 [rsl-rl](https://github.com/leggedrobotics/rsl_rl) 的近端策略优化（PPO）训练。它的 actor 和 critic 是隐藏层为 `[256, 256, 128]`、激活函数为 ReLU 的 MLP。安装依赖：
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+然后训练：
+
+```bash
+python examples/manipulation/grasp_train.py --stage=rl
+```
+
+默认情况下，它在 GPU 上运行 2048 个环境（`-b/--num-envs`）、300 次迭代（`--max-iterations`），并把 `model_<iter>.pt` 检查点写入 `logs/grasp_rl/`。环境越多，PPO 每次更新得到的样本越多，上限取决于你的 GPU 内存。在 TensorBoard 中跟踪训练：
+
+```bash
+tensorboard --logdir=logs
+```
+
+<Figure src="/media/images/manipulation_curve.png" alt="TensorBoard 中教师策略的奖励曲线随训练迭代上升并趋于平稳" />
+
+## 阶段 2：训练学生 {/* #stage-2-training-the-student */}
+
+学生是 `behavior_cloning.py` 中的 `Policy` 网络，由三部分组成：
+
+- **立体编码器：** 一个同时作用于两幅图像的 CNN，其特征由一个线性层融合。两个视角共享权重，使编码器保持精简。
+- **动作头：** 一个 MLP，根据融合后的特征和末端执行器的 7 维位姿预测 6 维动作。
+- **位姿头：** 一个 MLP，根据图像预测方块的位姿（位置和四元数）。它只在训练中使用，目的是让编码器表示方块的几何形状。
+
+损失是动作误差（相对教师的动作）与预测位姿误差（位置误差加四元数距离）之和：
+
+```python title="examples/manipulation/behavior_cloning.py"
+action_loss = F.mse_loss(pred_action, batch["actions"])
+# ...
+pose_loss = pose_left_loss + pose_right_loss
+# ...
+total_loss = action_loss + pose_loss
+```
+
+学生在线地向教师学习，并采用 DAgger 风格的机制防止误差累积。每一步中，若学生的动作与教师的接近，环境执行学生的动作，否则执行教师的动作。这样 rollout 始终停留在教师能处理好的状态附近，同时又能让学生看到自身错误的后果：
+
+```python title="examples/manipulation/behavior_cloning.py"
+action_diff = torch.norm(student_action - teacher_action, dim=-1)
+condition = (action_diff < 1.0).unsqueeze(-1).expand_as(student_action)
+action = torch.where(condition, student_action, teacher_action)
+```
+
+在已有教师检查点之后再训练学生，因为这一阶段会从 `logs/grasp_rl/` 加载最新的检查点：
+
+```bash
+python examples/manipulation/grasp_train.py --stage=bc
+```
+
+它运行 10 个环境，因为此时限制速度的是相机渲染而不是仿真；它把损失和 `checkpoint_<iter>.pt` 文件写入 `logs/grasp_bc/`。
+
+## 评估 {/* #evaluation */}
+
+`grasp_eval.py` 在查看器中运行任一策略，然后执行脚本化的抓取和举起。它重新加载训练时的配置（`logs/grasp_<stage>/cfgs.pkl`），使环境与策略训练时的环境一致，并解除方块的固定（训练期间方块是固定的），让机械臂能把它举起。运行教师：
+
+```bash
+python examples/manipulation/grasp_eval.py --stage=rl
+```
+
+运行学生，它只读取立体相机。`--record` 把主视图和两路相机画面保存到 `out/grasp_bc/`，文件名分别为 `video.mp4`、`left_cam.mp4` 和 `right_cam.mp4`：
+
+```bash
+python examples/manipulation/grasp_eval.py --stage=bc --record
+```
+
+<Video src="/media/videos/manipulation_stereo.mp4" label="视觉学生策略在对准夹爪时读取的立体相机画面" />
+
+## 另请参阅 {/* #see-also */}
+
+- [相机传感器](../../sensing/camera-sensors.mdx)：立体观测背后的相机。
+- [逆运动学与运动规划（motion planning）](../../robot-control/ik-and-motion-planning.mdx)：Genesis World 的逆运动学，`GraspEnv` 也可以通过 `ik_method="gs_ik"` 使用它。

@@ -1,0 +1,188 @@
+---
+sidebar_position: 4
+---
+
+# Raycaster sensors
+
+A raycaster casts a fixed pattern of rays from its frame, finds where each ray first hits the geometry of the scene, and returns the hit points and their distances. Two sensors share this mechanism: `gs.sensors.Lidar` returns the hits as a point cloud and a set of distances, for ranging, mapping, and obstacle avoidance, and [`gs.sensors.DepthCamera`](api:genesis.options.sensors.options.DepthCamera) arranges the distances of a pinhole ray grid into a depth image.
+
+<Video src="/media/videos/depth_camera.mp4" label="A robot with a depth camera among pillars, its ray hits drawn in red, beside the live depth image" />
+
+[`examples/sensors/lidar_teleop.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/lidar_teleop.py) mounts a sensor on a Go2 that you drive with the keyboard, and `--pattern {spherical,depth,grid}` selects its rays. [`examples/sensors/depth_camera_custom_vverts.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/depth_camera_custom_vverts.py) points depth cameras at rigid and deforming geometry.
+
+## Minimal example
+
+Mount a spinning lidar on a robot, give its rays something to hit, and read the point cloud after each step:
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/go2/urdf/go2.urdf", fixed=True))
+scene.add_entity(gs.morphs.Box(size=(0.5, 0.5, 1.0), pos=(2.0, 0.0, 0.5), fixed=True))
+
+lidar = scene.add_sensor(
+    gs.sensors.Lidar(
+        pattern=gs.sensors.SphericalPattern(n_points=(128, 64)),  # (horizontal, vertical) rays
+        entity_idx=robot.idx,  # mount on the base link of the robot
+        pos_offset=(0.3, 0.0, 0.1),  # m, in the link frame
+        max_range=20.0,  # m
+        return_world_frame=True,
+        draw_debug=True,
+    )
+)
+
+scene.build()
+for _ in range(1000):
+    scene.step()
+    result = lidar.read()
+    points = result.points  # m, world frame, shape (128, 64, 3)
+    distances = result.distances  # m, shape (128, 64)
+```
+
+`gs.sensors.Lidar` is another name for [`gs.sensors.Raycaster`](api:genesis.options.sensors.options.Raycaster). A raycaster casts against the collision geometry of the rigid solver and against the visual geometry of entities that set `use_visual_raycasting=True`, and it raises at build time when the scene holds neither.
+
+## How a raycaster casts
+
+A **pattern** describes the rays in the frame of the sensor: one start point and one unit direction per ray, independent of where the sensor is. Its `return_shape`, such as `(n_horizontal, n_vertical)` for a spherical scan, sets the layout of every reading.
+
+At each `scene.step()`, Genesis World places the pattern in the world by composing the pose of the attached link with `pos_offset` and `euler_offset`, then casts every ray and keeps the first surface it hits. Set `entity_idx` and `link_idx_local` to attach the sensor to a link of any rigid or kinematic entity, so that its rays move with the link. Leave `entity_idx` unset for a sensor fixed in the world, whose `pos_offset` and `euler_offset` are then in the world frame.
+
+## Reading data
+
+`read()` returns a [`RaycasterReturnType`](api:genesis.engine.sensors.raycaster.RaycasterReturnType), a named tuple of `points` and `distances`:
+
+```python
+result = lidar.read()
+result.points  # m, shape ([n_envs,] *return_shape, 3)
+result.distances  # m, shape ([n_envs,] *return_shape)
+```
+
+- **`distances`** holds the distance along each ray to its hit. A ray that hits nothing within [`max_range`](api:genesis.options.sensors.options.Raycaster.max_range) reads [`no_hit_value`](api:genesis.options.sensors.options.Raycaster.no_hit_value), so the shape stays fixed.
+- **`points`** holds the hit point of each ray, and zeros for a miss. With [`return_world_frame`](api:genesis.options.sensors.options.Raycaster.return_world_frame) `True`, the points are in the world frame. With `False`, each point is the vector from the start of its ray to the hit, in the frame of the sensor.
+- **`return_points=False`** skips the points: `read().points` is `None`, and the memory and the cost per step of the sensor drop to about a quarter. Use it for distance-only sensing, such as depth images.
+
+## Ray patterns
+
+The pattern decides what the sensor models. Construct one of the three below from `gs.sensors` and pass it as `pattern`.
+
+| Pattern | Ray layout | Typical hardware |
+|---|---|---|
+| [`SphericalPattern`](api:genesis.options.sensors.raycaster.SphericalPattern) | azimuth × elevation scan lines | 3D lidar |
+| [`DepthCameraPattern`](api:genesis.options.sensors.raycaster.DepthCameraPattern) | pinhole image grid | depth camera |
+| [`GridPattern`](api:genesis.options.sensors.raycaster.GridPattern) | parallel rays from a plane | height map |
+
+### SphericalPattern
+
+The rays fan out over a horizontal (azimuth) and a vertical (elevation) field of view. Give the rays by count, by angular resolution, or as explicit angles:
+
+```python
+gs.sensors.SphericalPattern(
+    fov=(360.0, 60.0),  # (horizontal, vertical), degrees, each centered on 0, or a (min, max) range
+    n_points=(128, 64),  # (horizontal, vertical) ray counts, so return_shape is (128, 64)
+)
+```
+
+`angular_resolution=(h, v)`, in degrees per ray, overrides `n_points`, and `angles=(h_angles, v_angles)` overrides both. To model a real unit, copy its field of view and ray counts from the datasheet: a 16-channel lidar with a 30-degree vertical field and 0.2-degree horizontal steps is `fov=(360.0, 30.0), n_points=(1800, 16)`.
+
+### DepthCameraPattern
+
+`DepthCameraPattern` is a pinhole camera whose optical axis is the local **+X** axis of the sensor. Its `return_shape` is `(height, width)`:
+
+```python
+gs.sensors.DepthCameraPattern(
+    res=(128, 96),  # (width, height), pixels, so return_shape is (96, 128)
+    fov_horizontal=90.0,  # degrees, the vertical field follows from the aspect ratio
+)
+```
+
+To give the vertical field of view instead, pass `fov_vertical` together with `fov_horizontal=None`. To give the intrinsics directly, pass both focal lengths `fx` and `fy` in pixels, and optionally the principal point `cx`, `cy`, as [`DepthCameraPattern`](api:genesis.options.sensors.raycaster.DepthCameraPattern) describes.
+
+### GridPattern
+
+`GridPattern` casts parallel rays from points on a plane, for instance to measure a height map under a robot:
+
+```python
+gs.sensors.GridPattern(
+    resolution=0.1,  # spacing of the grid, m, at least 1 mm
+    size=(2.0, 2.0),  # (length, width) of the grid, m
+    direction=(0.0, 0.0, -1.0),  # ray direction in the sensor frame, here straight down
+)
+```
+
+The grid includes both ends of each side, so these values give `return_shape` `(21, 21)`.
+
+### Custom pattern
+
+To cast any other set of rays, subclass [`gs.sensors.RaycastPattern`](api:genesis.options.sensors.raycaster.RaycastPattern). Return the layout from `_get_return_shape()`, and fill `_ray_dirs` with unit directions in the sensor frame inside `compute_ray_dirs()`. The rays start at the origin of the sensor unless you also override `compute_ray_starts()`.
+
+```python
+import torch
+
+
+class CrossPattern(gs.sensors.RaycastPattern):
+    def _get_return_shape(self):
+        return (4,)
+
+    def compute_ray_dirs(self):
+        self._ray_dirs[:] = torch.tensor(
+            [
+                [1.0, 0.0, 0.0],  # forward
+                [0.0, 1.0, 0.0],  # left
+                [-1.0, 0.0, 0.0],  # back
+                [0.0, -1.0, 0.0],  # right
+            ],
+            dtype=gs.tc_float,
+            device=gs.device,
+        )
+
+
+sensor = scene.add_sensor(gs.sensors.Lidar(pattern=CrossPattern(), entity_idx=robot.idx))
+```
+
+## Depth cameras
+
+`gs.sensors.DepthCamera` is a raycaster that takes a `DepthCameraPattern`. It reads like a lidar, and adds `read_image()`, which returns the distances as a depth image:
+
+```python
+depth_cam = scene.add_sensor(
+    gs.sensors.DepthCamera(
+        pattern=gs.sensors.DepthCameraPattern(
+            res=(96, 72),  # (width, height), pixels
+            fov_horizontal=90.0,
+        ),
+        entity_idx=go2.idx,
+        link_idx_local=0,
+        pos_offset=(0.3, 0.0, 0.1),  # m, in the link frame
+        max_range=5.0,  # m
+        return_points=False,
+    )
+)
+
+scene.build()
+scene.step()
+depth = depth_cam.read_image()  # m, shape ([n_envs,] 72, 96)
+```
+
+`read_image()` returns every environment at once. A depth camera and a lidar in the same scene cast against the same geometry, which Genesis World prepares once for both.
+
+## Multiple environments
+
+Build with `n_envs` and every read gains a leading batch axis, while the layout of the pattern stays the same:
+
+```python
+scene.build(n_envs=4)
+scene.step()
+result = lidar.read()
+result.points.shape  # (4, 128, 64, 3)
+result.distances.shape  # (4, 128, 64)
+```
+
+## See also
+
+- [Camera sensors](./camera-sensors.mdx): rendered RGB images from a camera.
+- [Recording data](./recorders.mdx): plot depth images live or save them with the simulation.
+- [Conventions](../../concepts/conventions.mdx): the Z-up world frame and the units the returned points use.

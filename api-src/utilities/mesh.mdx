@@ -1,0 +1,60 @@
+---
+sidebar_position: 4
+---
+
+# Mesh utilities
+
+The `genesis.utils.mesh` module provides helpers for loading meshes, generating primitive geometry, tetrahedralizing solids, and converting colors. They operate on `trimesh` meshes and NumPy arrays.
+
+## Loading and decomposition
+
+<ApiObject target="genesis.utils.mesh.load_mesh" />
+
+<ApiObject target="genesis.utils.mesh.convex_decompose" />
+
+<ApiObject target="genesis.utils.mesh.merge_submeshes" />
+
+## Primitive geometry
+
+<ApiObject target="genesis.utils.mesh.create_sphere" />
+
+<ApiObject target="genesis.utils.mesh.create_cylinder" />
+
+<ApiObject target="genesis.utils.mesh.create_cone" />
+
+<ApiObject target="genesis.utils.mesh.create_box" />
+
+<ApiObject target="genesis.utils.mesh.create_plane" />
+
+<ApiObject target="genesis.utils.mesh.create_arrow" />
+
+<ApiObject target="genesis.utils.mesh.create_line" />
+
+<ApiObject target="genesis.utils.mesh.create_frame" />
+
+<ApiObject target="genesis.utils.mesh.create_camera_frustum" />
+
+## Tetrahedralization
+
+<ApiObject target="genesis.utils.mesh.tetrahedralize_mesh" />
+
+<ApiObject target="genesis.utils.mesh.create_tets_mesh" />
+
+## Color conversion
+
+<ApiObject target="genesis.utils.mesh.color_f32_to_u8" />
+
+<ApiObject target="genesis.utils.mesh.color_u8_to_f32" />
+
+<ApiObject target="genesis.utils.mesh.glossiness_to_roughness" />
+
+## Mesh info
+
+<ApiObject target="genesis.utils.mesh.MeshInfo" members />
+
+<ApiObject target="genesis.utils.mesh.MeshInfoGroup" members />
+
+## See also
+
+- [Geometry utilities](./geom.mdx): geometry transforms.
+- [File I/O utilities](./file-io.mdx): loading meshes through file-based morphs.

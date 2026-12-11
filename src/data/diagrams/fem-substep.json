@@ -1,0 +1,182 @@
+{
+  "width": 500,
+  "height": 378,
+  "alt": {
+    "en": "When an entity is added, TetGen fills the surface of its morph with tetrahedra. Every substep then computes the deformation gradient F = D B and J = det F of each element, the stress P(F) of the material model, and the vertex forces -V P B transposed, and advances the vertices by an explicit update or an implicit Newton solve.",
+    "ja": "entity を追加すると、TetGen が morph の表面を四面体で埋めます。各 substep では要素ごとに変形勾配 F = D B と J = det F、モデルの応力 P(F)、頂点への力 −V P Bᵀ を求め、陽的な更新または陰的なニュートン求解で頂点を進めます。",
+    "ko": "entity를 추가하면 TetGen이 morph의 표면을 사면체로 채웁니다. 이후 매 substep마다 각 요소의 변형 기울기 F = D B와 J = det F, 재질 모델의 응력 P(F), 정점 힘 -V P B 전치를 계산하고, 명시적 갱신 또는 암시적 뉴턴 풀이로 정점을 진행합니다.",
+    "fr": "Quand une entity est ajoutée, TetGen remplit de tétraèdres la surface de son morph. Chaque substep calcule ensuite le gradient de déformation F = D B et J = det F de chaque élément, la contrainte P(F) du modèle de matériau, et les forces aux sommets -V P B transposé, puis avance les sommets par une mise à jour explicite ou une résolution de Newton implicite.",
+    "zh-Hans": "添加 entity 时，TetGen 用四面体填充其 morph 的表面。之后每个 substep 计算每个单元的变形梯度 F = D B 和 J = det F、模型的应力 P(F)以及顶点力 −V P Bᵀ，再用显式更新或隐式牛顿求解推进顶点。"
+  },
+  "groups": [
+    {
+      "label": {
+        "en": "When the entity is added",
+        "ja": "entity の追加時",
+        "ko": "entity 추가 시",
+        "fr": "Quand l'entity est ajoutée",
+        "zh-Hans": "添加 entity 时"
+      },
+      "x": 14,
+      "y": 14,
+      "w": 472,
+      "h": 107
+    },
+    {
+      "label": {
+        "en": "Every substep",
+        "ja": "各 substep",
+        "ko": "매 substep",
+        "fr": "À chaque substep",
+        "zh-Hans": "每个 substep"
+      },
+      "x": 14,
+      "y": 141,
+      "w": 472,
+      "h": 223
+    }
+  ],
+  "nodes": [
+    {
+      "id": "surface",
+      "x": 130,
+      "y": 77.5,
+      "w": 200,
+      "label": {
+        "en": "Morph surface",
+        "ja": "morph の表面",
+        "ko": "morph 표면",
+        "fr": "Surface du morph",
+        "zh-Hans": "morph 表面"
+      }
+    },
+    {
+      "id": "tetgen",
+      "x": 370,
+      "y": 77.5,
+      "w": 200,
+      "label": {
+        "en": "TetGen",
+        "ja": "TetGen",
+        "ko": "TetGen",
+        "fr": "TetGen",
+        "zh-Hans": "TetGen"
+      },
+      "detail": {
+        "en": "tetrahedra",
+        "ja": "四面体",
+        "ko": "사면체",
+        "fr": "tétraèdres",
+        "zh-Hans": "四面体"
+      }
+    },
+    {
+      "id": "element",
+      "href": "/concepts/physics/soft-solvers/#deformation-and-stress",
+      "x": 130,
+      "y": 204.5,
+      "w": 200,
+      "label": {
+        "en": "Each element",
+        "ja": "要素ごと",
+        "ko": "각 요소",
+        "fr": "Chaque élément",
+        "zh-Hans": "每个单元"
+      },
+      "detail": {
+        "en": "F = D B, J = det F",
+        "ja": "F = D B, J = det F",
+        "ko": "F = D B, J = det F",
+        "fr": "F = D B, J = det F",
+        "zh-Hans": "F = D B, J = det F"
+      }
+    },
+    {
+      "id": "model",
+      "x": 370,
+      "y": 204.5,
+      "w": 200,
+      "tone": "accent",
+      "label": {
+        "en": "Material model",
+        "ja": "モデル",
+        "ko": "재질 모델",
+        "fr": "Modèle de matériau",
+        "zh-Hans": "模型"
+      },
+      "detail": {
+        "en": "stress P(F)",
+        "ja": "応力 P(F)",
+        "ko": "응력 P(F)",
+        "fr": "contrainte P(F)",
+        "zh-Hans": "应力 P(F)"
+      }
+    },
+    {
+      "id": "forces",
+      "x": 370,
+      "y": 312,
+      "w": 200,
+      "label": {
+        "en": "Vertex forces",
+        "ja": "頂点への力",
+        "ko": "정점 힘",
+        "fr": "Forces aux sommets",
+        "zh-Hans": "顶点力"
+      },
+      "detail": {
+        "en": "−V P Bᵀ",
+        "ja": "−V P Bᵀ",
+        "ko": "−V P Bᵀ",
+        "fr": "−V P Bᵀ",
+        "zh-Hans": "−V P Bᵀ"
+      }
+    },
+    {
+      "id": "advance",
+      "x": 130,
+      "y": 312,
+      "w": 200,
+      "label": {
+        "en": "Advance the vertices",
+        "ja": "頂点を進める",
+        "ko": "정점 진행",
+        "fr": "Avancer les sommets",
+        "zh-Hans": "推进顶点"
+      },
+      "detail": {
+        "en": "explicit update, or\nimplicit Newton solve",
+        "ja": "陽的な更新、または\n陰的なニュートン求解",
+        "ko": "명시적 갱신 또는\n암시적 뉴턴 풀이",
+        "fr": "mise à jour explicite, ou\nNewton implicite",
+        "zh-Hans": "显式更新，或\n隐式牛顿求解"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "surface",
+      "to": "tetgen"
+    },
+    {
+      "from": "tetgen",
+      "to": "element"
+    },
+    {
+      "from": "element",
+      "to": "model"
+    },
+    {
+      "from": "model",
+      "to": "forces"
+    },
+    {
+      "from": "forces",
+      "to": "advance"
+    },
+    {
+      "from": "advance",
+      "to": "element"
+    }
+  ]
+}

@@ -1,0 +1,180 @@
+---
+sidebar_position: 3
+source_hash: 0c06a6aaf8af
+---
+
+# Interaction avec la visionneuse et plugins
+
+<Video src="/media/videos/viewer_plugin_mouse_spring.mp4" label="Des boîtes déplacées à la souris dans la visionneuse, grâce au MouseInteractionPlugin" />
+
+La visionneuse accepte deux sortes d'extensions. Un **raccourci clavier** appelle une fonction quand une touche est enfoncée, maintenue ou relâchée. Un **plugin de visionneuse** reçoit les événements de souris et de clavier de la fenêtre, s'exécute à chaque pas de simulation et dessine à chaque image. Des outils comme la sélection de points sur un maillage ou le déplacement de corps à la souris sont des plugins. Les exemples se trouvent dans [`examples/viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin).
+
+## Exemple minimal {/* #minimal-example */}
+
+Cette scène ajoute le plugin intégré `MouseInteractionPlugin`, pour que vous puissiez faire glisser la boîte, et associe la touche `Esc` à la sortie :
+
+```python
+import genesis as gs
+from genesis.vis.keybindings import Key, KeyAction, Keybind
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+scene.viewer.add_plugin(gs.vis.viewer_plugins.MouseInteractionPlugin())
+scene.build()
+
+is_running = True
+
+
+def stop():
+    global is_running
+    is_running = False
+
+
+scene.viewer.register_keybinds(
+    Keybind("quit", Key.ESCAPE, KeyAction.RELEASE, callback=stop),
+)
+
+while is_running:
+    scene.step()
+```
+
+`scene.viewer.add_plugin()` fonctionne avant et après `scene.build()`. `register_keybinds()` a besoin d'une scène construite et lève une exception avant `scene.build()`.
+
+## Raccourcis clavier {/* #keybindings */}
+
+[`scene.viewer.register_keybinds()`](api:genesis.vis.viewer.Viewer.register_keybinds) prend un ou plusieurs objets `Keybind` de `genesis.vis.keybindings` :
+
+```python
+from genesis.vis.keybindings import Key, KeyAction, Keybind, KeyMod
+
+scene.viewer.register_keybinds(
+    Keybind("greeting", Key.G, KeyAction.PRESS, callback=lambda: print("Hello!")),
+    Keybind("reset", Key.T, KeyAction.PRESS, key_mods=(KeyMod.CTRL,), callback=scene.reset),  # Ctrl+T
+)
+```
+
+Un `Keybind` prend un `name` unique, une `key` de l'énumération `Key` et une `key_action`, `KeyAction.RELEASE` par défaut :
+
+| `key_action` | Se déclenche |
+|---|---|
+| `KeyAction.PRESS` | une fois, quand la touche s'enfonce |
+| `KeyAction.HOLD` | de façon répétée, tant que la touche est maintenue |
+| `KeyAction.RELEASE` | une fois, quand la touche remonte |
+
+`key_mods` exige des touches de modification, et `args` et `kwargs` sont transmis au callback. Un nom déjà utilisé, ou une touche déjà associée à la même action, lève une exception, sauf si vous passez `overwrite=True`. `scene.viewer.remap_keybind()` déplace un raccourci existant vers une autre touche.
+
+<Figure src="/media/images/keybindings_instructions.png" alt="Surcouche de la visionneuse qui liste les instructions clavier, raccourcis personnalisés compris" />
+
+Le texte d'aide de la visionneuse liste chaque raccourci, les vôtres compris, si bien que les utilisateurs trouvent les commandes sans lire le code. Pour masquer le texte d'aide, ou pour retirer les raccourcis par défaut de la caméra et de l'enregistrement, définissez les champs correspondants de [`ViewerOptions`](api:genesis.options.vis.ViewerOptions) :
+
+```python
+scene = gs.Scene(
+    viewer_options=gs.options.ViewerOptions(
+        enable_help_text=False,
+        enable_default_keybinds=False,
+    ),
+    show_viewer=True,
+)
+```
+
+## Plugins de visionneuse {/* #viewer-plugins */}
+
+La visionneuse transmet chaque événement de la fenêtre (souris, clavier, redimensionnement) à ses plugins, et appelle chaque plugin une fois par pas de simulation et une fois par image rendue. Un plugin garde donc son propre état, réagit aux entrées et dessine de la géométrie de débogage, sans toucher à la boucle de rendu. La visionneuse appelle le hook `build()` d'un plugin une fois la scène construite, ou immédiatement quand vous ajoutez le plugin à une scène construite.
+
+Genesis World fournit `MouseInteractionPlugin`, et le [panneau d'interface graphique](./interactive-debugging.mdx#interactive-gui-panel) de `ViewerOptions(enable_gui=True)` est lui aussi un plugin. Écrivez tout autre plugin en dérivant de `genesis.vis.viewer_plugins.ViewerPlugin` et en surchargeant les hooks dont vous avez besoin :
+
+| Hook | Appelé |
+|---|---|
+| `build(viewer, camera, scene)` | une fois, après la construction de la scène ; appelez d'abord `super().build(...)` |
+| `on_mouse_motion(x, y, dx, dy)` | quand la souris bouge |
+| `on_mouse_drag(x, y, dx, dy, buttons, modifiers)` | quand la souris bouge avec un bouton enfoncé |
+| `on_mouse_press(x, y, button, modifiers)` | quand un bouton de la souris s'enfonce |
+| `on_mouse_release(x, y, button, modifiers)` | quand un bouton de la souris remonte |
+| `on_mouse_scroll(x, y, dx, dy)` | quand la molette tourne |
+| `on_key_press(symbol, modifiers)` | quand une touche s'enfonce |
+| `on_key_release(symbol, modifiers)` | quand une touche remonte |
+| `on_resize(width, height)` | quand la fenêtre est redimensionnée |
+| `update_on_sim_step()` | à chaque `scene.step()` |
+| `on_draw()` | à chaque image rendue, pour le dessin de débogage |
+| `on_close()` | une fois, à la fermeture de la visionneuse |
+
+Un hook d'événement renvoie `EVENT_HANDLED` (`True`) pour consommer l'événement, si bien que les plugins suivants et les commandes par défaut de la visionneuse ne le voient jamais, ou `None` pour le transmettre. C'est ainsi qu'un plugin s'approprie le clic gauche pendant que la molette continue de déplacer la caméra. Après `build()`, `self.viewer`, `self.camera` et `self.scene` sont définis, si bien qu'un hook peut lire l'état d'une entité (entity) ou dessiner dans la scène :
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLE_STATE, EVENT_HANDLED, ViewerPlugin
+
+
+class MyPlugin(ViewerPlugin):
+    def on_key_press(self, symbol: int, modifiers: int) -> EVENT_HANDLE_STATE:
+        if symbol == ord("x"):
+            # ... handle the key ...
+            return EVENT_HANDLED  # the viewer does not act on "x"
+        return None
+
+    def on_draw(self) -> None:
+        self.scene.clear_debug_objects()  # markers persist, so clear the previous frame first
+        self.scene.draw_debug_sphere((0.0, 0.0, 1.0), radius=0.05)
+```
+
+Inscrivez les touches de votre plugin avec `register_keybinds()`, pour qu'elles apparaissent dans le texte d'aide avec les raccourcis par défaut.
+
+### Faire glisser des corps {/* #dragging-bodies */}
+
+`gs.vis.viewer_plugins.MouseInteractionPlugin` fait glisser les corps rigides à la souris. Avec `use_force=True`, il tire le corps vers le curseur par une force de ressort, et avec `use_force=False`, il définit plutôt directement la position du corps. Le script complet, avec une option `--use-force` et une construction en lot, est [`examples/viewer_plugin/mouse_interaction.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mouse_interaction.py) :
+
+```python title="examples/viewer_plugin/mouse_interaction.py"
+scene.viewer.add_plugin(
+    gs.vis.viewer_plugins.MouseInteractionPlugin(
+        use_force=args.use_force,
+        color=(0.1, 0.6, 0.8, 0.6),
+        use_visual_geom=args.use_visual_geom,
+    )
+)
+```
+
+`color` est la couleur RGBA du marqueur de glissement, et `spring_slack` fixe, en mètres, à quelle distance sous le curseur le corps pend avec `use_force=True`. `use_visual_geom` choisit la géométrie que sélectionne le curseur, comme pour les [plugins de sélection](#picking-with-screen-to-world-rays).
+
+### Sélection par rayons de l'écran vers le monde {/* #picking-with-screen-to-world-rays */}
+
+<Video src="/media/videos/viewer_plugin_mesh_point.mp4" label="Des clics sur des points d'un maillage rigide, que le MeshPointSelectorPlugin marque de sphères" />
+
+Cliquer sur un objet et faire glisser en 3D demandent tous deux un rayon qui part de la caméra et passe par le curseur. Dérivez de `RaycasterViewerPlugin` au lieu de `ViewerPlugin`. Il construit un raycaster sur la géométrie de collision rigide de la scène et le garde synchronisé pendant que les corps bougent, dans `update_on_sim_step()`. Sa méthode `_screen_position_to_ray(x, y)` renvoie un `Ray` (origine et direction, dans le repère du monde). `self._raycaster.cast(*ray)` renvoie un `RayHit` avec `distance`, `position` et `normal` dans le repère du monde, et la `geom` touchée, dont `geom.link` est le segment qui la possède :
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLED, RaycasterViewerPlugin
+
+
+class PickerPlugin(RaycasterViewerPlugin):
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if button != 1:  # left button only
+            return None
+        ray = self._screen_position_to_ray(x, y)
+        hit = self._raycaster.cast(*ray)
+        if hit is not None and hit.geom is not None:
+            link = hit.geom.link
+            world_pos = hit.position  # shape (3,), world frame
+            # ... use the hit ...
+            return EVENT_HANDLED
+        return None
+```
+
+Passez `use_visual_geom=True` pour lancer plutôt les rayons sur les maillages visuels, afin que la sélection suive ce qui est dessiné et atteigne les entités qui n'ont qu'une géométrie visuelle. Un impact contient alors un `RigidVisGeom`. Cette option reparcourt chaque triangle visuel à chaque pas, ce qui coûte plus cher que les maillages de collision sur une géométrie détaillée. Elle ne voit que les entités dont la spécification définit `use_visual_raycasting=True`, comme `gs.entities.Rigid(..., use_visual_raycasting=True)`, la même activation que pour les [capteurs raycaster](../sensing/raycaster.mdx).
+
+[`examples/viewer_plugin/mesh_point_selector.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mesh_point_selector.py) construit ainsi un plugin complet. Son `MeshPointSelectorPlugin`, défini dans le script, sélectionne des points sur un maillage rigide à chaque clic et les dessine sous forme de sphères dans `on_draw()`. À la fermeture de la visionneuse, il les écrit dans un fichier CSV en coordonnées du segment, ce qui vous donne les positions locales où monter des capteurs. Il convertit chaque impact dans le repère du segment, si bien qu'un point sélectionné se déplace avec le corps :
+
+```python title="examples/viewer_plugin/mesh_point_selector.py"
+link_pos = tensor_to_array(link.get_pos())
+link_quat = tensor_to_array(link.get_quat())
+
+local_pos = gu.inv_transform_by_trans_quat(world_pos, link_pos, link_quat)
+```
+
+`link.get_pos()` est la position du segment dans le repère du monde, et `link.get_quat()` son orientation sous la forme `(w, x, y, z)`, scalaire en premier.
+
+## Voir aussi {/* #see-also */}
+
+- [Interface graphique interactive et débogage](./interactive-debugging.mdx) : le panneau d'interface graphique et le dessin de débogage.
+- [Capteurs raycaster](../sensing/raycaster.mdx) : le même lancer de rayons, sous forme de capteur.

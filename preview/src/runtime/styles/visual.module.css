@@ -1,0 +1,29 @@
+.css { --preview-class: 1; }
+.frame { --preview-class: 1; }
+.frameHeader { --preview-class: 1; }
+.frameTitle { --preview-class: 1; }
+.frameBody { --preview-class: 1; }
+.frameCaption { --preview-class: 1; }
+.controls { --preview-class: 1; }
+.slider { --preview-class: 1; }
+.sliderLabel { --preview-class: 1; }
+.sliderValue { --preview-class: 1; }
+.choice { --preview-class: 1; }
+.choiceOptions { --preview-class: 1; }
+.edge { --preview-class: 1; }
+.edgeDim { --preview-class: 1; }
+.label { --preview-class: 1; }
+.labelStrong { --preview-class: 1; }
+.mono { --preview-class: 1; }
+.accent { --preview-class: 1; }
+.accentStroke { --preview-class: 1; }
+.info { --preview-class: 1; }
+.codeLine { --preview-class: 1; }
+.split { --preview-class: 1; }
+.blockLabel { --preview-class: 1; }
+
+.edge { fill: none; stroke: currentColor; stroke-width: 1.25; }
+.edgeDim { fill: none; stroke: #888; stroke-dasharray: 3 3; }
+.accent { fill: #a22; stroke: #a22; }
+.accentStroke { fill: none; stroke: #a22; stroke-width: 2; }
+.label, .labelStrong, .mono { fill: currentColor; stroke: none; font-size: 12px; }

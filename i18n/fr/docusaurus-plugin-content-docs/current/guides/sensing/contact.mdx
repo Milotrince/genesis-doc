@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+source_hash: 4cdaffbbb0ff
+---
+
+# Capteurs de contact et de force
+
+[`Contact`](api:genesis.options.sensors.options.Contact), [`ContactForce`](api:genesis.options.sensors.options.ContactForce) et [`JointTorque`](api:genesis.options.sensors.options.JointTorque) lisent comment un segment ou une articulation d'une entité (entity) rigide interagit avec le reste de la scène, directement à partir des contacts et des forces que résout le solveur de corps rigides. Ils renvoient une valeur par segment ou par degré de liberté (degree of freedom, dof). Pour un champ dense de lectures sur une surface, utilisez les [capteurs tactiles](./tactile.mdx).
+
+<Figure src="/media/images/contact_force_sensor.png" alt="Un quadrupède Go2 debout sur un plan de sol, avec une flèche magenta dessinée à chaque pied, qui montre la force de contact rapportée par le capteur ContactForce de ce pied" />
+
+| Capteur | `read()` renvoie | Forme | Repère et unités |
+|---|---|---|---|
+| `Contact` | indicateur de contact | `([n_envs,] 1)` | bool |
+| `ContactForce` | force de contact nette sur le segment | `([n_envs,] 3)` | repère du segment, N |
+| `JointTorque` | effort de l'actionneur par degré de liberté | `([n_envs,] n_dofs)` | N·m pour un degré de liberté rotoïde, N pour un degré de liberté prismatique |
+
+## Contact et force de contact {/* #contact-and-contact-force */}
+
+`Contact` indique si un segment touche quelque chose, et `ContactForce` rapporte la force de contact nette qui s'exerce sur lui, exprimée dans le repère du segment. Le script complet, [`examples/sensors/contact_force_go2.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/contact_force_go2.py), monte un capteur sur chaque pied d'un quadrupède Go2 et dessine la force sous forme de flèche, comme dans la figure ci-dessus. Passez `--no-force` pour utiliser `Contact` à la place.
+
+```python title="examples/sensors/contact_force_go2.py"
+foot_link_names = ("FR_foot", "FL_foot", "RR_foot", "RL_foot")
+go2 = scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0.0, 0.0, 0.2),
+        links_to_keep=foot_link_names,
+    )
+)
+
+for link_name in foot_link_names:
+    if not args.no_force:
+        sensor_options = gs.sensors.ContactForce(
+            entity_idx=go2.idx,
+            link_idx_local=go2.get_link(link_name).idx_local,
+            draw_debug=True,
+        )
+    # ... a Contact sensor under --no-force, and the options of its plot ...
+    sensor = scene.add_sensor(sensor_options)
+```
+
+Une fois la scène construite et avancée d'un pas, lisez la force :
+
+```python
+force = sensor.read()  # N, in the link frame, shape ([n_envs,] 3)
+```
+
+Les deux capteurs acceptent `filter_link_idx`, une liste d'indices de segment **globaux** dont ils ignorent les contacts avec le segment du capteur. Utilisez-la pour restreindre une lecture, par exemple à la force exercée par le sol sur un pied, sans les auto-contacts. `Contact` lève son indicateur quand le nombre de contacts sur le segment dépasse [`threshold`](api:genesis.options.sensors.options.Contact.threshold). `ContactForce` met à zéro chaque axe dont la norme est inférieure à [`min_force`](api:genesis.options.sensors.options.ContactForce.min_force) et écrête chaque axe à [`max_force`](api:genesis.options.sensors.options.ContactForce.max_force).
+
+## Couple articulaire {/* #joint-torque */}
+
+`JointTorque` mesure l'effort que chaque actionneur fournit sur son arbre de sortie : un couple pour un degré de liberté rotoïde, une force pour un degré de liberté prismatique. Un contact apparaît dans cette lecture comme une variation de l'effort que fournissent les articulations, si bien que le capteur détecte une interaction sans capteur de contact sur le segment qui touche. La lecture vaut
+
+```python
+actuator_force = tau_control - armature * qacc + tau_frictionloss + tau_damping
+```
+
+où `qacc` est l'accélération articulaire après la résolution des contraintes. La gravité, les efforts de Coriolis et les charges de contact entrent tous par `qacc`, si bien qu'un bras qui se déplace dans l'espace libre lit sa charge de gravité et de Coriolis, et qu'un bras qui appuie contre un obstacle lit aussi la réaction de contact.
+
+Le script complet, [`examples/sensors/joint_torque_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/joint_torque_franka.py), pousse un bras Franka contre une boîte fixe et trace le couple commandé face au couple mesuré :
+
+```python title="examples/sensors/joint_torque_franka.py"
+motors_dof = (0, 1, 2, 3, 4, 5, 6)
+# ...
+joint_torque = scene.add_sensor(
+    gs.sensors.JointTorque(
+        entity_idx=franka.idx,
+        dofs_idx_local=motors_dof,
+    )
+)
+# ...
+tau_sensor = joint_torque.read()
+```
+
+`read()` renvoie un effort par degré de liberté de `dofs_idx_local`, avec la forme `([n_envs,] n_dofs)`, et `dofs_idx_local=None` sélectionne tous les degrés de liberté de l'entité.
+
+## Lire les contacts sans capteur {/* #reading-contacts-without-a-sensor */}
+
+Pour examiner les contacts individuels du dernier pas, appelez [`get_contacts()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_contacts) sur une entité rigide. Elle renvoie un `dict` de tenseurs avec une entrée par contact impliquant l'entité, ce qui est pratique pour les scripts et le débogage :
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene()
+plane = scene.add_entity(gs.morphs.Plane())
+ball = scene.add_entity(gs.morphs.Sphere(radius=0.2, pos=(0.0, 0.0, 0.5)))
+
+scene.build()
+for _ in range(200):
+    scene.step()
+
+contacts = ball.get_contacts()
+positions = contacts["position"]  # world frame, m, shape (n_contacts, 3)
+forces = contacts["force_a"]  # force on geom A, N, shape (n_contacts, 3)
+```
+
+Les champs scalaires et d'indices ont la forme `([n_envs,] n_contacts)`, et les champs vectoriels `([n_envs,] n_contacts, 3)` :
+
+| Clé | Signification |
+|---|---|
+| `geom_a`, `geom_b` | Indices globaux des deux geoms en contact. `scene.rigid_solver.geoms[idx]` renvoie la geom. |
+| `link_a`, `link_b` | Indices globaux des segments qui les possèdent. `scene.rigid_solver.links[idx]` renvoie le segment. |
+| `position` | Point de contact dans le repère du monde, m. |
+| `normal` | Normale de contact, vecteur unitaire dans le repère du monde. |
+| `penetration` | Profondeur de pénétration, m, positive quand les geoms se chevauchent. |
+| `force_a`, `force_b` | Force de contact sur la geom A et sur la geom B, égales et opposées, N. |
+| `valid_mask` | Lignes qui correspondent à de vrais contacts. Présent uniquement avec des environnements parallèles. |
+
+Passez `with_entity` pour ne garder que les contacts avec une autre entité. Passer l'entité elle-même ne garde que ses auto-collisions, et `exclude_self_contact=True` les retire :
+
+```python
+contacts = ball.get_contacts(with_entity=plane)
+```
+
+`get_contacts()` renvoie `None` après une modification de l'état de la scène, jusqu'à ce que le pas suivant retrouve les contacts.
+
+:::note
+
+Avec des environnements parallèles, chaque champ est complété jusqu'au plus grand nombre de contacts parmi les environnements, si bien que les tenseurs restent rectangulaires. Filtrez les lignes avec `valid_mask`, de forme `(n_envs, n_contacts)`, avant de les utiliser. Une scène sans environnements parallèles ne renvoie que les vrais contacts, sans `valid_mask`.
+
+:::
+
+Pour obtenir la force de contact totale sur chaque segment plutôt que les points individuels, appelez [`get_links_net_contact_force()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_links_net_contact_force). Elle renvoie la force de contact externe que le solveur a appliquée à chaque segment de l'entité, dans le repère du monde :
+
+```python
+net = ball.get_links_net_contact_force()  # world frame, N, shape ([n_envs,] n_links, 3)
+```
+
+Pour une balle au repos sur le sol, cette force équilibre son poids. Préférez un capteur à ces appels dans une boucle de commande ou d'entraînement : `ContactForce` renvoie le même type de grandeur pour un segment dans son propre repère, et ajoute l'historique, le bruit et le retard.
+
+## Voir aussi {/* #see-also */}
+
+- [Capteurs tactiles](./tactile.mdx) : des lectures de contact denses par taxel pour les peaux tactiles.
+- [Capteurs](./index.mdx) : lectures mesurées et vérité terrain, historique, et lectures en lot avec `scene.read_sensors()`.
+- [Capteurs personnalisés](./custom-sensors/index.mdx) : le pipeline des capteurs, et comment ajouter votre propre type de capteur.

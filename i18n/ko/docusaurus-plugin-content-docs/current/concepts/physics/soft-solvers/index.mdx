@@ -1,0 +1,52 @@
+---
+sidebar_position: 2
+source_hash: 8ac53b6e54c6
+---
+
+# 연성체 솔버
+
+Genesis World에는 [강체 솔버](../rigid-solver/index.mdx) 외에도 변형되거나 흐르는 재질을 위한 네 솔버, 즉 MPM, FEM, PBD, SPH가 있습니다. 엔티티(entity)에 주는 재질은 그 엔티티를 진행시킬 솔버와 그 **구성 모델**을 함께 선택합니다. 구성 모델은 변형을 응력으로 바꾸는 규칙입니다. MPM과 FEM 재질은 변형에서 힘을 유도하고, PBD와 SPH는 입자의 위치와 밀도에 구속 조건을 부과합니다.
+
+## 솔버 {/* #solvers */}
+
+| 솔버 | 모델링 대상 | 표현 |
+|---|---|---|
+| [**MPM**](./mpm.mdx): 물질점법(material point method) | 탄성 고체, 소성체, 모래, 눈, 액체 | 입자가 상태를 가지고, 배경 격자가 힘을 계산합니다. |
+| [**FEM**](./fem.mdx): 유한 요소법(finite element method) | 단단한 탄성 고체, 체적 근육, 얇은 셸 | 사면체 메시. |
+| [**PBD**](./pbd.mdx): 위치 기반 동역학(position-based dynamics) | 천, 로프, 위상을 유지하는 변형체 | 구속 조건으로 연결된 입자. |
+| [**SPH**](./sph.mdx): 평활 입자 유체역학(smoothed particle hydrodynamics) | 자유 표면이 있는 액체 | 입자. |
+
+시뮬레이터는 엔티티를 하나 이상 담고 있는 솔버만 활성화합니다. 다섯 번째 재질인 [`gs.materials.Kinematic`](api:gs.materials.Kinematic)은 그려지기만 하고 물리에는 참여하지 않는 엔티티를 만듭니다. 구동되는 도구로 연성체(soft body)를 밀거나 휘저으려면 대신 강체 엔티티를 사용합니다. [레거시 커플러](api:genesis.options.solvers.LegacyCouplerOptions)가 강체 엔티티를 MPM, SPH, PBD, FEM 엔티티와 결합합니다.
+
+## 변형과 응력 {/* #deformation-and-stress */}
+
+모든 연속체 재질은 **변형 구배** $\mathbf F$를 추적합니다. 변형 구배는 작은 이웃 영역의 정지 형상을 변형된 형상으로 보내는 국소 사상입니다. 그 행렬식 $J = \det \mathbf F$는 국소 부피비입니다. $J = 1$이면 부피가 유지되고, $J < 1$이면 압축되며, $J > 1$이면 팽창합니다. 구성 모델은 보통 변형 에너지 밀도 $\psi(\mathbf F)$를 통해 $\mathbf F$를 응력으로 바꾸며, 그 도함수가 힘을 줍니다.
+
+대부분의 고체는 세 파라미터를 받습니다.
+
+- **`E`:** 영률이며 단위는 Pa입니다. `E`가 클수록 물체가 단단해지고, 시스템이 단단해질수록 더 짧은 서브스텝이 필요합니다.
+- **`nu`:** 푸아송 비입니다. `0.5`에 가까운 값은 재질을 거의 비압축성으로 만듭니다.
+- **`rho`:** 밀도이며 단위는 kg/m³, PBD 천의 경우 kg/m²입니다.
+
+Genesis World는 이로부터 라메 계수를 유도합니다. $\mu$는 전단에 대한 저항, $\lambda$는 부피 변화에 대한 저항입니다.
+
+$$\mu = \frac{E}{2(1+\nu)}, \qquad \lambda = \frac{E\,\nu}{(1+\nu)(1-2\nu)}.$$
+
+여러 모델은 먼저 $\mathbf F$를 분해합니다. 극분해 $\mathbf F = \mathbf R \mathbf S$는 이를 회전과 대칭 신장으로 나눕니다. 특이값 분해 $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$는 주 신장을 $\boldsymbol\Sigma$의 대각선에 놓으며, 소성 모델은 여기에 작용합니다.
+
+## 모델 선택 {/* #choosing-a-model */}
+
+| 동작 | 재질 | 주요 파라미터 |
+|---|---|---|
+| 원래 형상으로 돌아감 | `MPM.Elastic`, `FEM.Elastic`, `PBD.Elastic` | `model`, PBD는 컴플라이언스 |
+| 찌그러지고 그 상태를 유지함 | `MPM.ElastoPlastic` | `use_von_mises`, `von_mises_yield_stress` |
+| 알갱이처럼 흐름 | `MPM.Sand` | `friction_angle` |
+| 눈처럼 다져짐 | `MPM.Snow` | `yield_lower`, `yield_higher` |
+| 액체처럼 흐름 | `MPM.Liquid`, `SPH.Liquid`, `PBD.Liquid` | MPM은 `viscous`, SPH는 `mu`와 `surface_tension` |
+| 명령에 따라 수축함 | `MPM.Muscle`, `FEM.Muscle` | `n_groups` |
+| 천과 셸 | `PBD.Cloth`, `FEM.Cloth` | 컴플라이언스, FEM은 `thickness` |
+
+## 참고 항목 {/* #see-also */}
+
+- [변형체와 유체](../../../guides/physics/deformables-and-fluids.mdx): 이 솔버 각각으로 씬을 빌드하고 실행합니다.
+- [커플링](../../../guides/physics/coupling/index.mdx): 힘이 한 솔버에서 다른 솔버로 전달되는 방식입니다.

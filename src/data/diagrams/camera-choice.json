@@ -1,0 +1,134 @@
+{
+  "width": 656,
+  "height": 300,
+  "alt": {
+    "en": "Choosing how to look at a scene. A person watching live uses the viewer, show_viewer=True. Code that needs RGB as a sensor of the robot uses a camera sensor, scene.add_sensor. Code that needs depth, segmentation, normals or a video uses a visualization camera, scene.add_camera.",
+    "ja": "シーンの見方の選び方。人がライブで見るならビューアー (show_viewer=True)。コードがロボットのセンサーとして RGB を使うならカメラセンサー (scene.add_sensor)。深度、セグメンテーション、法線、動画が必要なら可視化カメラ (scene.add_camera)。",
+    "ko": "씬을 보는 방법을 고르는 기준입니다. 실시간으로 지켜보는 사람은 뷰어(show_viewer=True)를 사용합니다. 로봇 센서로 RGB가 필요한 코드는 카메라 센서(scene.add_sensor)를 사용합니다. 깊이, 세그멘테이션, 법선 또는 비디오가 필요한 코드는 시각화 카메라(scene.add_camera)를 사용합니다.",
+    "fr": "Choisir comment regarder une scène. Une personne qui suit en direct utilise la visionneuse, show_viewer=True. Le code qui a besoin du RGB comme capteur du robot utilise un capteur caméra, scene.add_sensor. Le code qui a besoin de profondeur, de segmentation, de normales ou d'une vidéo utilise une caméra de visualisation, scene.add_camera.",
+    "zh-Hans": "选择查看场景的方式。人实时查看时用查看器（show_viewer=True）。代码需要 RGB 作为机器人的传感器时用相机传感器（scene.add_sensor）。需要深度、分割、法线或视频时用可视化相机（scene.add_camera）。"
+  },
+  "nodes": [
+    {
+      "id": "who",
+      "x": 104,
+      "y": 44,
+      "w": 180,
+      "label": {
+        "en": "Who uses the image?",
+        "ja": "画像を使うのは誰か",
+        "ko": "누가 이미지를 쓰나요?",
+        "fr": "Qui lit l'image ?",
+        "zh-Hans": "谁使用图像？"
+      }
+    },
+    {
+      "id": "channels",
+      "x": 104,
+      "y": 150,
+      "w": 180,
+      "label": {
+        "en": "Which channels?",
+        "ja": "どのチャンネルか",
+        "ko": "어떤 채널?",
+        "fr": "Quels canaux ?",
+        "zh-Hans": "需要哪些通道？"
+      }
+    },
+    {
+      "id": "viewer",
+      "x": 538,
+      "y": 44,
+      "w": 228,
+      "tone": "quiet",
+      "label": {
+        "en": "Viewer",
+        "ja": "ビューアー",
+        "ko": "뷰어",
+        "fr": "Visionneuse",
+        "zh-Hans": "查看器"
+      },
+      "code": "show_viewer=True",
+      "href": "/guides/viewer/visualization/"
+    },
+    {
+      "id": "sensor",
+      "x": 538,
+      "y": 150,
+      "w": 228,
+      "tone": "accent",
+      "label": {
+        "en": "Camera sensor",
+        "ja": "カメラセンサー",
+        "ko": "카메라 센서",
+        "fr": "Capteur caméra",
+        "zh-Hans": "相机传感器"
+      },
+      "code": "scene.add_sensor(...)"
+    },
+    {
+      "id": "viscam",
+      "x": 538,
+      "y": 256,
+      "w": 228,
+      "tone": "quiet",
+      "label": {
+        "en": "Visualization camera",
+        "ja": "可視化カメラ",
+        "ko": "시각화 카메라",
+        "fr": "Caméra de visualisation",
+        "zh-Hans": "可视化相机"
+      },
+      "code": "scene.add_camera()",
+      "href": "/guides/rendering/cameras/"
+    }
+  ],
+  "edges": [
+    {
+      "from": "who",
+      "to": "viewer",
+      "label": {
+        "en": "a person, live",
+        "ja": "人がライブで見る",
+        "ko": "사람, 실시간",
+        "fr": "une personne, en direct",
+        "zh-Hans": "人，实时查看"
+      }
+    },
+    {
+      "from": "who",
+      "to": "channels",
+      "label": {
+        "en": "your code",
+        "ja": "自分のコード",
+        "ko": "코드",
+        "fr": "votre code",
+        "zh-Hans": "你的代码"
+      }
+    },
+    {
+      "from": "channels",
+      "to": "sensor",
+      "label": {
+        "en": "RGB, as a robot sensor",
+        "ja": "RGB、ロボットのセンサーとして",
+        "ko": "RGB, 로봇 센서로",
+        "fr": "RGB, capteur du robot",
+        "zh-Hans": "RGB，作为机器人的传感器"
+      }
+    },
+    {
+      "from": "channels",
+      "to": "viscam",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "label": {
+        "en": "depth, segmentation, normals, video",
+        "ja": "深度、セグメンテーション、法線、動画",
+        "ko": "깊이, 세그멘테이션, 법선, 비디오",
+        "fr": "profondeur, segmentation, normales, vidéo",
+        "zh-Hans": "深度、分割、法线或视频"
+      }
+    }
+  ]
+}

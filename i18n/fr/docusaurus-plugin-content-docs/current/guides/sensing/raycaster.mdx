@@ -1,0 +1,189 @@
+---
+sidebar_position: 4
+source_hash: f64df1375cf3
+---
+
+# Capteurs raycaster
+
+Un raycaster lance un motif fixe de rayons depuis son repère, trouve le premier point où chaque rayon touche la géométrie de la scène et renvoie les points d'impact et leurs distances. Deux capteurs partagent ce mécanisme : `gs.sensors.Lidar` renvoie les impacts sous forme de nuage de points et d'un ensemble de distances, pour la télémétrie, la cartographie et l'évitement d'obstacles, et [`gs.sensors.DepthCamera`](api:genesis.options.sensors.options.DepthCamera) range les distances d'une grille de rayons sténopé en une image de profondeur.
+
+<Video src="/media/videos/depth_camera.mp4" label="Un robot équipé d'une caméra de profondeur au milieu de piliers, les impacts de ses rayons dessinés en rouge, à côté de l'image de profondeur en direct" />
+
+[`examples/sensors/lidar_teleop.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/lidar_teleop.py) monte un capteur sur un Go2 que vous pilotez au clavier, et `--pattern {spherical,depth,grid}` choisit ses rayons. [`examples/sensors/depth_camera_custom_vverts.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/depth_camera_custom_vverts.py) pointe des caméras de profondeur vers une géométrie rigide et une géométrie qui se déforme.
+
+## Exemple minimal {/* #minimal-example */}
+
+Montez un lidar rotatif sur un robot, donnez à ses rayons quelque chose à toucher, et lisez le nuage de points après chaque pas :
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/go2/urdf/go2.urdf", fixed=True))
+scene.add_entity(gs.morphs.Box(size=(0.5, 0.5, 1.0), pos=(2.0, 0.0, 0.5), fixed=True))
+
+lidar = scene.add_sensor(
+    gs.sensors.Lidar(
+        pattern=gs.sensors.SphericalPattern(n_points=(128, 64)),  # (horizontal, vertical) rays
+        entity_idx=robot.idx,  # mount on the base link of the robot
+        pos_offset=(0.3, 0.0, 0.1),  # m, in the link frame
+        max_range=20.0,  # m
+        return_world_frame=True,
+        draw_debug=True,
+    )
+)
+
+scene.build()
+for _ in range(1000):
+    scene.step()
+    result = lidar.read()
+    points = result.points  # m, world frame, shape (128, 64, 3)
+    distances = result.distances  # m, shape (128, 64)
+```
+
+`gs.sensors.Lidar` est un autre nom de [`gs.sensors.Raycaster`](api:genesis.options.sensors.options.Raycaster). Un raycaster lance ses rayons sur la géométrie de collision du solveur de corps rigides et sur la géométrie visuelle des entités (entities) qui définissent `use_visual_raycasting=True`, et il lève une erreur à la construction quand la scène ne contient ni l'une ni l'autre.
+
+## Comment un raycaster lance ses rayons {/* #how-a-raycaster-casts */}
+
+Un **motif** décrit les rayons dans le repère du capteur : un point de départ et une direction unitaire par rayon, indépendamment de la position du capteur. Son `return_shape`, par exemple `(n_horizontal, n_vertical)` pour un balayage sphérique, fixe la disposition de chaque lecture.
+
+À chaque `scene.step()`, Genesis World place le motif dans le monde en composant la pose du segment d'attache avec `pos_offset` et `euler_offset`, puis lance chaque rayon et garde la première surface qu'il touche. Définissez `entity_idx` et `link_idx_local` pour attacher le capteur à un segment de n'importe quelle entité rigide ou cinématique, afin que ses rayons bougent avec le segment. Laissez `entity_idx` non défini pour un capteur fixe dans le monde, dont `pos_offset` et `euler_offset` s'expriment alors dans le repère du monde.
+
+## Lire les données {/* #reading-data */}
+
+`read()` renvoie un [`RaycasterReturnType`](api:genesis.engine.sensors.raycaster.RaycasterReturnType), un tuple nommé de `points` et `distances` :
+
+```python
+result = lidar.read()
+result.points  # m, shape ([n_envs,] *return_shape, 3)
+result.distances  # m, shape ([n_envs,] *return_shape)
+```
+
+- **`distances`** contient la distance le long de chaque rayon jusqu'à son impact. Un rayon qui ne touche rien dans la limite de [`max_range`](api:genesis.options.sensors.options.Raycaster.max_range) lit [`no_hit_value`](api:genesis.options.sensors.options.Raycaster.no_hit_value), si bien que la forme reste fixe.
+- **`points`** contient le point d'impact de chaque rayon, et des zéros pour un rayon sans impact. Avec [`return_world_frame`](api:genesis.options.sensors.options.Raycaster.return_world_frame) à `True`, les points sont dans le repère du monde. Avec `False`, chaque point est le vecteur allant du départ de son rayon à l'impact, dans le repère du capteur.
+- **`return_points=False`** omet les points : `read().points` vaut `None`, et la mémoire et le coût par pas du capteur tombent à environ un quart. Utilisez-le pour une détection de distance seule, comme les images de profondeur.
+
+## Motifs de rayons {/* #ray-patterns */}
+
+Le motif décide de ce que le capteur modélise. Construisez l'un des trois motifs ci-dessous à partir de `gs.sensors` et passez-le comme `pattern`.
+
+| Motif | Disposition des rayons | Matériel typique |
+|---|---|---|
+| [`SphericalPattern`](api:genesis.options.sensors.raycaster.SphericalPattern) | lignes de balayage azimut × élévation | lidar 3D |
+| [`DepthCameraPattern`](api:genesis.options.sensors.raycaster.DepthCameraPattern) | grille d'image sténopé | caméra de profondeur |
+| [`GridPattern`](api:genesis.options.sensors.raycaster.GridPattern) | rayons parallèles issus d'un plan | carte de hauteur |
+
+### SphericalPattern {/* #sphericalpattern */}
+
+Les rayons se déploient en éventail sur un champ de vision horizontal (azimut) et vertical (élévation). Donnez les rayons par leur nombre, par leur résolution angulaire ou sous forme d'angles explicites :
+
+```python
+gs.sensors.SphericalPattern(
+    fov=(360.0, 60.0),  # (horizontal, vertical), degrees, each centered on 0, or a (min, max) range
+    n_points=(128, 64),  # (horizontal, vertical) ray counts, so return_shape is (128, 64)
+)
+```
+
+`angular_resolution=(h, v)`, en degrés par rayon, remplace `n_points`, et `angles=(h_angles, v_angles)` remplace les deux. Pour modéliser un appareil réel, recopiez son champ de vision et son nombre de rayons depuis la fiche technique : un lidar à 16 canaux avec un champ vertical de 30 degrés et des pas horizontaux de 0,2 degré correspond à `fov=(360.0, 30.0), n_points=(1800, 16)`.
+
+### DepthCameraPattern {/* #depthcamerapattern */}
+
+`DepthCameraPattern` est une caméra sténopé dont l'axe optique est l'axe local **+X** du capteur. Son `return_shape` vaut `(height, width)` :
+
+```python
+gs.sensors.DepthCameraPattern(
+    res=(128, 96),  # (width, height), pixels, so return_shape is (96, 128)
+    fov_horizontal=90.0,  # degrees, the vertical field follows from the aspect ratio
+)
+```
+
+Pour donner plutôt le champ de vision vertical, passez `fov_vertical` avec `fov_horizontal=None`. Pour donner directement les paramètres intrinsèques, passez les deux focales `fx` et `fy` en pixels et, si besoin, le point principal `cx`, `cy`, comme le décrit [`DepthCameraPattern`](api:genesis.options.sensors.raycaster.DepthCameraPattern).
+
+### GridPattern {/* #gridpattern */}
+
+`GridPattern` lance des rayons parallèles depuis des points d'un plan, par exemple pour mesurer une carte de hauteur sous un robot :
+
+```python
+gs.sensors.GridPattern(
+    resolution=0.1,  # spacing of the grid, m, at least 1 mm
+    size=(2.0, 2.0),  # (length, width) of the grid, m
+    direction=(0.0, 0.0, -1.0),  # ray direction in the sensor frame, here straight down
+)
+```
+
+La grille inclut les deux extrémités de chaque côté, si bien que ces valeurs donnent un `return_shape` de `(21, 21)`.
+
+### Motif personnalisé {/* #custom-pattern */}
+
+Pour lancer n'importe quel autre ensemble de rayons, dérivez de [`gs.sensors.RaycastPattern`](api:genesis.options.sensors.raycaster.RaycastPattern). Renvoyez la disposition depuis `_get_return_shape()`, et remplissez `_ray_dirs` avec des directions unitaires dans le repère du capteur à l'intérieur de `compute_ray_dirs()`. Les rayons partent de l'origine du capteur, sauf si vous surchargez aussi `compute_ray_starts()`.
+
+```python
+import torch
+
+
+class CrossPattern(gs.sensors.RaycastPattern):
+    def _get_return_shape(self):
+        return (4,)
+
+    def compute_ray_dirs(self):
+        self._ray_dirs[:] = torch.tensor(
+            [
+                [1.0, 0.0, 0.0],  # forward
+                [0.0, 1.0, 0.0],  # left
+                [-1.0, 0.0, 0.0],  # back
+                [0.0, -1.0, 0.0],  # right
+            ],
+            dtype=gs.tc_float,
+            device=gs.device,
+        )
+
+
+sensor = scene.add_sensor(gs.sensors.Lidar(pattern=CrossPattern(), entity_idx=robot.idx))
+```
+
+## Caméras de profondeur {/* #depth-cameras */}
+
+`gs.sensors.DepthCamera` est un raycaster qui prend un `DepthCameraPattern`. Il se lit comme un lidar et ajoute `read_image()`, qui renvoie les distances sous forme d'image de profondeur :
+
+```python
+depth_cam = scene.add_sensor(
+    gs.sensors.DepthCamera(
+        pattern=gs.sensors.DepthCameraPattern(
+            res=(96, 72),  # (width, height), pixels
+            fov_horizontal=90.0,
+        ),
+        entity_idx=go2.idx,
+        link_idx_local=0,
+        pos_offset=(0.3, 0.0, 0.1),  # m, in the link frame
+        max_range=5.0,  # m
+        return_points=False,
+    )
+)
+
+scene.build()
+scene.step()
+depth = depth_cam.read_image()  # m, shape ([n_envs,] 72, 96)
+```
+
+`read_image()` renvoie tous les environnements à la fois. Une caméra de profondeur et un lidar dans la même scène lancent leurs rayons sur la même géométrie, que Genesis World prépare une seule fois pour les deux.
+
+## Plusieurs environnements {/* #multiple-environments */}
+
+Construisez avec `n_envs` et chaque lecture gagne un axe de lot en tête, tandis que la disposition du motif reste la même :
+
+```python
+scene.build(n_envs=4)
+scene.step()
+result = lidar.read()
+result.points.shape  # (4, 128, 64, 3)
+result.distances.shape  # (4, 128, 64)
+```
+
+## Voir aussi {/* #see-also */}
+
+- [Capteurs caméra](./camera-sensors.mdx) : des images RVB rendues depuis une caméra.
+- [Enregistrer des données](./recorders.mdx) : tracer les images de profondeur en direct ou les enregistrer avec la simulation.
+- [Conventions](../../concepts/conventions.mdx) : le repère du monde à Z vers le haut et les unités des points renvoyés.

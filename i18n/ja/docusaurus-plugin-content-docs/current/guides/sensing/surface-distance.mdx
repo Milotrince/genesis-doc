@@ -1,0 +1,65 @@
+---
+sidebar_position: 6
+source_hash: 0457aeebe23c
+---
+
+# サーフェス距離
+
+[`gs.sensors.SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe) は、リンク上の 1 つ以上のプローブ点から、追跡対象のリンク群の最も近いメッシュサーフェスまでの距離を報告します。プローブはリンクと一緒に動くので、このセンサーは、ロボットの各点がそれらの物体にどれだけ近いかを毎ステップ測定します。接近や把持の計画に、あるいは方策への距離観測として使います。
+
+<Video src="/media/videos/proximity.mp4" label="手のひらと指先にプローブを付けた Shadow Hand。各プローブはアヒルのメッシュ上の最も近い点と線で結ばれている" />
+
+完全なスクリプトは [`examples/sensors/surface_distance_shadowhand.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/surface_distance_shadowhand.py) です。Shadow Hand の手のひらと指先にプローブを取り付け、キーボードで手を動かす間、アヒルのメッシュと箱までの距離を測定します。
+
+## 最小例 {/* #minimal-example */}
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/shadow_hand/shadow_hand.urdf"))
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.06, pos=(-0.2, 0.4, 0.6)),
+)
+
+sensor = scene.add_sensor(
+    gs.sensors.SurfaceDistanceProbe(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("palm").idx_local,
+        probe_local_pos=((0.0, 0.0, 0.0),),  # one probe at the origin of the palm link
+        probe_radius=0.5,  # sensing range, m
+        track_link_idx=(duck.base_link_idx,),
+    )
+)
+
+scene.build()
+scene.step()
+
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+```
+
+## プローブと追跡対象のリンク {/* #probes-and-tracked-links */}
+
+プローブはリンクの座標系に固定された点です。`probe_local_pos` はプローブごとにメートル単位の `(x, y, z)` オフセットを 1 つ持ち、すべてのプローブはエンティティ（entity）`entity_idx` のリンク `link_idx_local` 上にあります。例のように指先と手のひらに複数のプローブを置くと、手全体が物体にどう近づくかがわかります。
+
+`track_link_idx` は、距離を測る対象のリンクを**グローバル**なリンクインデックスで列挙します。インデックスは追跡するエンティティから読み取ります。単一リンクのメッシュなら `duck.base_link_idx`、多関節エンティティの 1 つのリンクなら `entity.get_link(name).idx` です。センサーはそれらのリンク上のすべてのメッシュ geom の三角形までの距離を測るので、各距離は実際のサーフェスまでの距離になります。
+
+[`probe_radius`](api:genesis.options.sensors.options.SurfaceDistanceProbe.probe_radius) は各プローブの検知範囲です。その範囲内に追跡対象のサーフェスがないプローブは `probe_radius` を返します。
+
+## センサーの読み取り {/* #reading-the-sensor */}
+
+`read()` は、各プローブから追跡対象の最も近いサーフェスまでの距離を返します。`nearest_points` 属性はそのサーフェス上の対応する点をワールド座標系で保持し、`nearest_points_ground_truth` は真値（ground truth）の読み取りに対応する点を保持します。
+
+```python
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+points = sensor.nearest_points  # m, world frame, shape (n_envs, n_probes, 3)
+```
+
+並列環境のないシーンでも、`nearest_points` は先頭の環境軸を持ち、その長さは 1 です。Genesis World はこれを各ステップで書き込むので、最初の `scene.step()` までは 0 のままです。範囲内にサーフェスがないプローブは、自身の位置を最も近い点として報告します。
+
+## 関連項目 {/* #see-also */}
+
+- [レイキャスターセンサー](./raycaster.mdx): 最も近いサーフェスまでではなく、固定したレイに沿った距離。
+- [センサー](./index.mdx): 測定値と真値の読み取り、履歴、`scene.read_sensors()` によるバッチ読み取り。

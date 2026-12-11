@@ -1,0 +1,30 @@
+{
+  "title": {
+    "message": "Genesis World",
+    "description": "The title in the navbar"
+  },
+  "logo.alt": {
+    "message": "Genesis World",
+    "description": "The alt text of navbar logo"
+  },
+  "item.label.Guides": {
+    "message": "指南",
+    "description": "Navbar item with label Guides"
+  },
+  "item.label.API": {
+    "message": "API",
+    "description": "Navbar item with label API"
+  },
+  "item.label.Latest": {
+    "message": "最新版",
+    "description": "Navbar item with label Latest"
+  },
+  "item.label.Concepts": {
+    "message": "核心概念",
+    "description": "Navbar item with label Concepts"
+  },
+  "item.label.v1.5.0": {
+    "message": "v1.5.0",
+    "description": "Navbar item with label v1.5.0"
+  }
+}

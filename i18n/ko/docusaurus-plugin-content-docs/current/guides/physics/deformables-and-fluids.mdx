@@ -1,0 +1,157 @@
+---
+sidebar_position: 6
+source_hash: 5ebe584d4601
+---
+
+# 변형체와 유체
+
+하나의 씬에 물, 모래, 천, 연조직을 강체 로봇과 함께 담을 수 있습니다. 엔티티(entity)에 주는 재질이 그 엔티티를 시뮬레이션하는 **솔버**를 선택합니다. 솔버는 한 계열의 재질을 진행시키는 알고리즘의 집합입니다. Genesis World는 변형되거나 흐르는 재질을 위한 네 가지 솔버를 제공합니다. 물질점법(material point method, MPM), 유한 요소법(finite element method, FEM), 위치 기반 동역학(position-based dynamics, PBD), 평활 입자 유체역학(smoothed particle hydrodynamics, SPH)입니다.
+
+## 솔버 선택 {/* #choosing-a-solver */}
+
+재질이 어떻게 거동하는지에서 시작합니다.
+
+<Diagram id="liquid-cloth-solver" />
+
+고체의 경우는 다음과 같습니다.
+
+<Diagram id="solid-solver" />
+
+아래 표는 같은 선택을 솔버별로, 각 솔버가 받는 재질과 함께 정리합니다.
+
+| 솔버 | 엔티티를 표현하는 방식 | 재질 (`gs.materials.<Solver>.*`) | 선택하는 경우 | 기울기 |
+|---|---|---|---|---|
+| **MPM** (물질점법) | 상태를 담는 입자와 힘을 계산하는 배경 격자 | `Elastic`, `ElastoPlastic`, `Sand`, `Snow`, `Liquid`, `Muscle` | 한 솔버 안의 여러 연속체 재질, 그리고 항복하거나 흐른 뒤 새 형태를 유지하는 재질 | 예, CPIC 없이 |
+| **FEM** (유한 요소법) | 사면체 메시 | `Elastic`, `Muscle`, `Cloth` (IPC 커플러 전용) | 정확한 탄성, 체적 근육, 강체 그리퍼가 잡는 부드러운 물체 | 예 |
+| **PBD** (위치 기반 동역학) | 구속 조건으로 연결된 입자 | `Cloth`, `Elastic`, `Liquid`, `Particle` | 빠른 천, 위상을 유지하는 변형체, 입자 액체 | 아니요 |
+| **SPH** (평활 입자 유체역학) | 입자만 사용 | `Liquid` | 정지 밀도, 점성, 표면 장력으로 정해지는 자유 표면 액체 | 아니요 |
+
+모든 솔버는 강체 솔버와도 커플링되므로, 로봇이 솔버가 시뮬레이션하는 대상을 밀거나 잡거나 저을 수 있습니다. 어느 커플러가 어느 솔버 쌍을 연결하는지는 [커플링](./coupling/index.mdx)에 나와 있고, 각 재질의 구성 모델은 [연성체 솔버](../../concepts/physics/soft-solvers/index.mdx)에서 설명합니다.
+
+## 모든 솔버에 공통인 설정 {/* #setup-common-to-every-solver */}
+
+강체만 있는 씬과 비교해 세 가지가 달라집니다.
+
+**서브스텝.** 변형체와 유체 솔버는 수치적으로 강성이 크므로, Genesis World는 각 `scene.step()`을 `dt / substeps`초 길이의 여러 서브스텝으로 나눕니다. 두 값 모두 [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions)에 설정합니다. 강체만 있는 씬은 보통 [`substeps`](api:genesis.options.solvers.SimOptions.substeps)를 설정하지 않습니다.
+
+```python
+sim_options=gs.options.SimOptions(
+    dt=4e-3,  # seconds per scene step
+    substeps=10,  # 4e-4 s per substep
+)
+```
+
+**솔버 옵션.** 각 솔버는 자체 옵션 객체를 읽습니다. [`MPMOptions`](api:genesis.options.solvers.MPMOptions), [`FEMOptions`](api:genesis.options.solvers.FEMOptions), [`PBDOptions`](api:genesis.options.solvers.PBDOptions), [`SPHOptions`](api:genesis.options.solvers.SPHOptions)입니다. 입자 솔버는 `lower_bound`와 `upper_bound` 사이의 상자 안에서 시뮬레이션하며, 단위는 미터입니다. 상자 가장자리에 닿은 입자는 그곳에서 멈춥니다. MPM 격자는 그 상자를 덮으므로 상자 크기가 모든 서브스텝의 비용을 정합니다. `MPMOptions`의 [`lower_bound`](api:genesis.options.solvers.MPMOptions.lower_bound)와 [`upper_bound`](api:genesis.options.solvers.MPMOptions.upper_bound)를 움직임이 허용하는 만큼 좁게 설정합니다.
+
+```python
+mpm_options=gs.options.MPMOptions(
+    lower_bound=(-0.5, -1.0, 0.0),  # meters
+    upper_bound=(0.5, 1.0, 1.0),
+)
+```
+
+**재질과 표면.** 재질은 솔버를 선택하고, `surface`는 외관을 설정합니다. 고체는 시뮬레이션된 상태를 따라 변형된 원래 메시를 그리고, 액체나 입상 재질은 입자로부터 재구성한 표면을 그립니다. 입자 자체를 그리려면 `vis=gs.options.EntityVisOptions(debug=True)`를 준 엔티티 사양으로 엔티티를 만들거나, 씬 전체를 [디버그 뷰](../viewer/visualization.mdx#debug-view)로 전환합니다.
+
+```python
+obj = scene.add_entity(
+    material=gs.materials.MPM.Elastic(),
+    morph=gs.morphs.Box(pos=(0.0, -0.5, 0.25), size=(0.2, 0.2, 0.2)),
+    surface=gs.surfaces.Default(color=(1.0, 0.4, 0.4)),
+)
+```
+
+각 입자 솔버는 엔티티가 추가될 때 morph를 입자로 채웁니다. 채우는 방식은 재질의 `sampler`가 정합니다. `"pbs"`는 입자를 균일한 밀도로 이완시킵니다. 형상마다 첫 샘플링은 더 오래 걸리고, 이후 빌드는 캐시를 재사용합니다. `"regular"`는 입자를 격자 위에 배치하고, `"random"`은 입자를 균일 분포로 뽑습니다. 각 재질 클래스의 기본 `sampler`는 [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid.sampler)처럼 해당 클래스의 레퍼런스에 나와 있습니다.
+
+## MPM: 항복하는 고체, 입상 매질, 혼합 재질 {/* #mpm-solids-that-yield-granular-media-and-mixed-materials */}
+
+<Video src="/media/videos/mpm.mp4" label="MPM으로 시뮬레이션한 탄성 정육면체, 액체 정육면체, 탄소성 구가 지면으로 떨어지는 모습" />
+
+MPM은 질량을 입자에 싣고 힘을 배경 격자에서 계산합니다. 그래서 하나의 솔버가 탄성 고체, 소성체, 모래, 눈, 액체를 모두 다루며, 이들은 솔버 안에서 서로 상호작용합니다. 씬에 이 중 여러 가지가 섞여 있거나, 재질이 흐른 뒤 변형된 형태를 유지할 때 MPM을 사용합니다. [`examples/tutorials/mpm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/mpm.py)의 세 엔티티는 각각 MPM 재질 하나를 사용합니다.
+
+```python title="examples/tutorials/mpm.py"
+obj_elastic = scene.add_entity(
+    material=gs.materials.MPM.Elastic(),
+    # ...
+)
+
+obj_sand = scene.add_entity(
+    spec=gs.entities.MPM(
+        # ...
+        material=gs.materials.MPM.Liquid(),
+        # ...
+    ),
+)
+
+obj_plastic = scene.add_entity(
+    spec=gs.entities.MPM(
+        # ...
+        material=gs.materials.MPM.ElastoPlastic(),
+        # ...
+    ),
+)
+```
+
+## FEM: 정확한 탄성과 근육 {/* #fem-accurate-elasticity-and-muscles */}
+
+FEM은 엔티티를 사면체로 메시화하고 그 위에서 탄성 방정식을 풉니다. 부드러운 패드, 체적 근육, 파지되는 변형 물체처럼 단단한 물체 내부의 응력이 중요할 때 FEM을 사용합니다. [`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic)은 Pa 단위의 영률 `E`와 푸아송 비 `nu`를 받습니다.
+
+한 면이 고정된 패드처럼 FEM 엔티티의 일부 정점을 제자리에 고정하려면, 엔티티 사양 [`gs.entities.FEM`](api:genesis.options.entities.FEM)으로 엔티티를 만들고 그 사양에서 해당 정점을 선택합니다. [`gs.indices.Vertex.in_box`](api:genesis.options.indices.Vertex.in_box)와 [`gs.indices.Vertex.closest_to`](api:genesis.options.indices.Vertex.closest_to)는 morph 좌표계, 즉 morph의 `pos`에 대한 상대 위치를 받습니다.
+
+```python
+pad_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.2, 0.2, 0.2)),
+    material=gs.materials.FEM.Elastic(E=1.0e5, nu=0.45),
+)
+# The box spans -0.1 to 0.1 m in the frame of its morph, so this selects its top face
+pad_spec.select(gs.indices.Vertex.in_box((-0.1, -0.1, 0.099), (0.1, 0.1, 0.1))).set_is_fixed(True)
+pad = scene.add_entity(spec=pad_spec)
+```
+
+[`examples/deformable/fem_hard_and_soft_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/fem_hard_and_soft_constraint.py)는 두 가지 방식으로 정점을 고정합니다. [`examples/coupling/fem_cube_linked_with_arm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/fem_cube_linked_with_arm.py)는 FEM 정육면체를 강체 팔에 부착하고, 파지를 위한 강체-FEM 접촉은 [SAP 커플러](./coupling/sap-coupler.mdx)가 해결합니다.
+
+## PBD: 천과 위상을 유지하는 변형체 {/* #pbd-cloth-and-topology-preserving-deformables */}
+
+<Video src="/media/videos/pbd_cloth.mp4" label="네 모서리가 고정된 PBD 천과 한 모서리가 고정된 PBD 천이 중력에 늘어지는 모습" />
+
+PBD는 입자를 구속 조건으로 연결하고 입자의 위치를 직접 풉니다. 그래서 천처럼 위상을 유지하는 변형체를 빠르고 안정적으로 시뮬레이션합니다. [`gs.materials.PBD.Cloth`](api:genesis.engine.materials.PBD.cloth.Cloth)는 표면 메시를 시트로 만들며, 밀도의 단위는 kg/m³가 아니라 kg/m²입니다. 빌드 후 `find_closest_particle`은 월드 위치(미터)에 가장 가까운 입자를 반환하고, `fix_particles`는 그 입자를 고정합니다. [`examples/tutorials/pbd_cloth.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/pbd_cloth.py)는 한 시트의 네 모서리를 고정합니다.
+
+```python title="examples/tutorials/pbd_cloth.py"
+scene.build()
+
+cloth_1.fix_particles(cloth_1.find_closest_particle((-1, -1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((1, 1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((-1, 1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((1, -1, 1.0)))
+```
+
+:::note
+
+평평한 시트의 메시를 입자에 맞춰 변형하면 퇴화한 가중치가 생겨 렌더링이 왜곡될 수 있으며, `euler`가 0이 아니면 더 심해집니다. 그런 시트는 엔티티 사양에 `vis=gs.options.EntityVisOptions(debug=True)`를 주어 입자로 그립니다. 예제도 두 번째 시트를 이렇게 그립니다.
+
+:::
+
+## SPH: 자유 표면 액체 {/* #sph-free-surface-liquids */}
+
+<Video src="/media/videos/sph_liquid.mp4" label="SPH 액체 블록이 무너져 지면 위로 튀는 모습" />
+
+SPH는 입자만으로 액체를 시뮬레이션하며, 물리 파라미터로 액체의 거동을 정합니다. kg/m³ 단위의 정지 밀도 `rho`, 점성 `mu`, N/m 단위의 [`surface_tension`](api:genesis.engine.materials.SPH.liquid.Liquid.surface_tension)입니다. 필요한 것이 액체의 자유 표면, 즉 물보라와 물방울일 때 SPH를 사용합니다. 상자에 SPH 액체 재질을 주면 상자가 물이 됩니다.
+
+```python title="examples/tutorials/sph_liquid.py"
+liquid = scene.add_entity(
+    # viscous liquid
+    material=gs.materials.SPH.Liquid(),
+    morph=gs.morphs.Box(
+        pos=(0.0, 0.0, 0.65),
+        size=(0.4, 0.4, 0.4),
+    ),
+)
+```
+
+`liquid.get_particles_pos()`는 입자 위치를 형태가 `([n_envs,] n_particles, 3)`인 미터 단위 텐서로 반환합니다. 전체 스크립트는 [`examples/tutorials/sph_liquid.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/sph_liquid.py)입니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [근육 구동](./muscle-actuation.mdx): 근섬유로 MPM 엔티티와 FEM 엔티티를 구동합니다.
+- [하이브리드 엔티티](./hybrid-entities.mdx): 강체 골격이 구동하는 부드러운 MPM 피부입니다.
+- [입자 이미터](./emitters.mdx): 실행 중인 씬에 MPM, SPH, PBD 입자를 흘려 넣습니다.
+- [커플링](./coupling/index.mdx): 엔티티가 맞닿는 곳에서 솔버가 힘을 주고받는 방식입니다. [`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling)과 [`examples/ipc`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc)에 실행 가능한 조합이 있습니다.

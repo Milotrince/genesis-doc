@@ -1,0 +1,98 @@
+---
+sidebar_position: 10
+source_hash: 0cad487b497c
+---
+
+# Étendre Genesis World
+
+Un paquet construit sur Genesis World possède souvent ses propres ressources, comme des tampons GPU, un moteur de rendu ou un service en arrière-plan, qui dépendent du backend sur lequel tourne Genesis World. Enregistrez une paire de callbacks, et Genesis World crée vos ressources lors de son initialisation et les libère lors de sa destruction.
+
+## Enregistrer un module {/* #registering-a-module */}
+
+`gs.register_external_module(init_fun, destroy_fun)` prend deux fonctions appelables sans argument :
+
+```python
+import genesis as gs
+
+
+def my_init():
+    ...  # allocate resources that depend on the backend and the device
+
+
+def my_destroy():
+    ...  # release them
+
+
+gs.register_external_module(my_init, my_destroy)
+
+gs.init(backend=gs.gpu)  # runs my_init() after the core initialization
+# ... use Genesis World and your package ...
+gs.destroy()  # runs my_destroy()
+```
+
+Genesis World appelle `init_fun` à la fin de chaque `gs.init()` jusqu'à ce que vous le désenregistriez, et immédiatement s'il est déjà initialisé au moment de l'enregistrement. Il appelle `destroy_fun` depuis `gs.destroy()`, qu'il exécute aussi à la sortie normale de l'interpréteur : votre libération s'exécute donc même si vous n'appelez jamais `gs.destroy()`. Enregistrez avant `gs.init()` lorsque c'est possible, pour que votre mise en place s'exécute dans l'ordre au sein d'une seule initialisation.
+
+`gs.unregister_external_module(init_fun, destroy_fun)` retire la paire. Le registre identifie un enregistrement par les deux objets fonction : passez donc des fonctions nommées, ou gardez leurs références, plutôt que des lambdas que vous ne pourrez plus désigner :
+
+```python
+gs.unregister_external_module(my_init, my_destroy)
+```
+
+## Écrire un enregistreur personnalisé {/* #writing-a-custom-recorder */}
+
+Les [enregistreurs](./sensing/recorders.mdx) intégrés écrivent des fichiers et tracent des courbes. Pour capturer des données autrement, dérivez `genesis.recorders.base_recorder.Recorder`, définissez pour lui une sous-classe de `RecorderOptions`, et enregistrez la paire avec `@register_recording(MyRecorderOptions)`. `scene.add_recorder(data_func, MyRecorderOptions(...))` choisit alors votre enregistreur d'après le type de ses options.
+
+La scène pilote un enregistreur tout au long de son cycle de vie : vous implémentez donc ces méthodes sans jamais les appeler vous-même.
+
+| Méthode | Appelée |
+|---|---|
+| `__init__(manager, options, data_func)` | une fois, par `scene.add_recorder()` ; gardez cette signature |
+| `build()` | une fois, pendant `scene.build()`, pour ouvrir des fichiers ou créer des widgets |
+| `process(data, cur_time)` | pour chaque échantillon, avec `data` converti en tableaux NumPy et `cur_time` le temps simulé en secondes |
+| `cleanup()` | quand `scene.stop_recording()` arrête l'enregistrement, pour fermer ce que `build()` a ouvert |
+| `reset(envs_idx=None)` | quand `scene.reset()` réinitialise les environnements `envs_idx`, tous lorsque `None` |
+
+L'enregistreur définit aussi la propriété `run_in_thread` : `True` traite les échantillons dans un thread en arrière-plan, ce qui exige que l'enregistreur soit thread-safe sur toutes les plateformes, et `False` les traite sur le thread qui fait avancer la simulation.
+
+```python
+import genesis as gs
+from genesis.recorders import register_recording
+from genesis.recorders.base_recorder import Recorder
+
+
+class MyRecorderOptions(gs.recorders.RecorderOptions):
+    pass
+
+
+@register_recording(MyRecorderOptions)
+class MyRecorder(Recorder):
+    def __init__(self, manager, options, data_func):
+        super().__init__(manager, options, data_func)
+        self.data_buffer = []
+
+    @property
+    def run_in_thread(self):
+        return False
+
+    def build(self):
+        super().build()
+        self.data_buffer = []
+
+    def process(self, data, cur_time):
+        self.data_buffer.append({"time": cur_time, "data": data})
+
+    def cleanup(self):
+        print(f"Recorded {len(self.data_buffer)} samples")
+        self.data_buffer = []
+
+    def reset(self, envs_idx=None):
+        super().reset(envs_idx)
+        self.data_buffer = []
+```
+
+`RecorderOptions` porte déjà la fréquence d'échantillonnage, `hz`, que la classe de base convertit en un nombre entier de pas entre deux échantillons.
+
+## Voir aussi {/* #see-also */}
+
+- [Capteurs personnalisés](./sensing/custom-sensors/index.mdx) : ajouter un type de capteur, un autre point d'extension.
+- [Enregistreur](../api/recording/recorder.mdx) : la référence de la classe de base `Recorder`.

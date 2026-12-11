@@ -1,0 +1,68 @@
+---
+sidebar_position: 1
+---
+
+# Loading assets
+
+A robot, a rigid object, a static piece of scenery: almost everything you put in a scene comes from an asset file, loaded through a **morph**. A morph holds the geometry of an entity and its initial pose, and you pass it as the first argument to `scene.add_entity()`.
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.1),
+)
+```
+
+| Morph | Formats | Use for |
+|---|---|---|
+| [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) | `.xml` | MuJoCo robot and scene models |
+| [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) | `.urdf`, `.xacro` | robot descriptions, with `.xacro` expanded on load |
+| [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) | `.obj`, `.stl`, `.dae`, `.glb`, `.gltf` | objects without joints |
+| [`gs.morphs.USD`](api:genesis.options.morphs.USD) | `.usd`, `.usda`, `.usdc`, `.usdz` | Universal Scene Description stages, see [Importing USD assets](./usd-import.mdx) |
+
+The shape primitives [`gs.morphs.Plane`](api:genesis.options.morphs.Plane), [`Box`](api:genesis.options.morphs.Box), [`Cylinder`](api:genesis.options.morphs.Cylinder), and [`Sphere`](api:genesis.options.morphs.Sphere), and the procedural [`Terrain`](api:genesis.options.morphs.Terrain), need no file. [`gs.morphs.Drone`](api:genesis.options.morphs.Drone) loads a drone URDF into a [drone entity](../physics/drones.mdx). [Hello, Genesis World](../get-started/hello-genesis-world.mdx) walks through a first load.
+
+## Pose and scale
+
+Every morph takes an initial pose, and every file morph a scale:
+
+```python
+scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0, 0, 0.4),  # meters, world frame
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+- **`pos`:** the position in meters, in the right-handed, Z-up world frame.
+- **`euler`:** the orientation as extrinsic x-y-z angles in degrees, following SciPy. Pass **`quat`** instead for a `(w, x, y, z)` scalar-first quaternion, which takes precedence over `euler`.
+- **`scale`:** a uniform factor. `gs.morphs.Mesh` also takes a per-axis `(sx, sy, sz)` tuple.
+
+[Conventions](../../concepts/conventions.mdx) defines the frames, rotations, and units in full, including how Genesis World converts a Y-up mesh.
+
+## Fixed or free base
+
+An MJCF file declares the joint between the base of the robot and the world, so the base is fixed or floating as authored. A URDF has no such joint: its base is free, a 6-**dof** joint to the world, unless you set `fixed=True`. The same holds for `gs.morphs.Mesh`.
+
+```python
+arm = scene.add_entity(gs.morphs.URDF(file="urdf/panda_bullet/panda.urdf", fixed=True))
+```
+
+URDF also merges every link attached by a fixed joint into its parent, since fewer links simulate faster with the same dynamics. A merged link loses its own frame, so list in `links_to_keep` any link you still address by name, such as an end-effector frame for [inverse kinematics](../robot-control/ik-and-motion-planning.mdx). Set `merge_fixed_links=False` to keep every link.
+
+## How file paths are resolved
+
+A relative `file` path resolves against your working directory first, then against the asset directory bundled with Genesis World (`genesis/assets`). This is why `file="xml/franka_emika_panda/panda.xml"` loads the Franka model that ships with the package. A path found in neither place raises an error.
+
+MJCF and URDF morphs also take a description built in memory: an XML string or an `xml.etree.ElementTree` element in place of the path. A string that parses as XML is read as the model itself, and skips path resolution.
+
+## See also
+
+- [Morph](../../api/engine/entity/morph/index.mdx): every morph and its options.
+- [Importing USD assets](./usd-import.mdx): articulations, materials, and collision geometry from a USD stage.
+- [Mesh processing](./mesh-processing.mdx): how Genesis World builds collision geometry from a mesh, and what to change when a mesh collides wrongly, simulates slowly, or loads slowly.

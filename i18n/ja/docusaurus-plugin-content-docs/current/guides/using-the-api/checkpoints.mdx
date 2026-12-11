@@ -1,0 +1,203 @@
+---
+sidebar_position: 4
+source_hash: b0651197d355
+---
+
+# チェックポイントとシミュレーションの状態
+
+Genesis World はシミュレーションを 4 つの方法で保持します。それぞれ、何を保持するかと、どこに置かれるかが異なります。**状態**は、ソルバーが毎ステップ進める数値の集合で、ジョイントの位置や速度、粒子のフィールドなどが含まれます。**シーンファイル**はシーンそのもの、つまりエンティティ（entity）、そのジオメトリ、シーン作成時に指定したすべてのオプションを保持します。**チェックポイント**はその両方を保持し、**トラジェクトリ**はステップごとのチェックポイントを保持します。
+
+| 方法 | 保持する内容 | 置き場所 | 用途 |
+|---|---|---|---|
+| [状態](#snapshot-and-restore-in-memory) | 状態 | メモリ上 | エピソード間で環境をリセットする、ロールアウトを巻き戻す |
+| [チェックポイント](#checkpointing-a-built-scene) | シーンと、ステップが読み込むすべてのデータ | メモリ上、または pickle 化して | シーンをビット単位で復元する、シーンを別のプロセスに渡す |
+| [シーンファイル](#sharing-a-scene-as-a-file) | シーン | ディスク上、`.gscene` | シーンを共有する、バグ報告に添付する |
+| [チェックポイントファイルとトラジェクトリファイル](#checkpoint-and-trajectory-files) | シーンとそのチェックポイント | ディスク上、`.gstraj` | 任意のマシンで実行を再開・シーク・再生する |
+
+## メモリ上でのスナップショットと復元 {/* #snapshot-and-restore-in-memory */}
+
+[`scene.get_state()`](api:genesis.engine.scene.Scene.get_state) は現在の状態を [`SimState`](api:genesis.engine.states.solvers.SimState) にコピーし、[`scene.reset(state=...)`](api:genesis.engine.scene.Scene.reset) はそれを書き戻します。引数なしの `scene.reset()` はシーンを初期状態に戻します。
+
+```python
+scene.build()
+
+for _ in range(100):
+    scene.step()
+
+state = scene.get_state()  # the state at step 100
+
+for _ in range(50):
+    scene.step()
+
+scene.reset(state=state)  # back to step 100, and the physics continue from there
+```
+
+リセットは、どの状態を復元するかにかかわらず、対象の環境のシミュレーション時刻を 0 に戻します。そのため [`scene.get_time()`](api:genesis.engine.scene.Scene.get_time) は最後のリセットからの時間を数えます。
+
+:::warning
+
+`reset()` に `state` を渡すと、その状態がシーンの初期状態としても登録されます。そのため、以降の引数なしの `scene.reset()` は、ビルド時の状態ではなくその状態に戻ります。両方が必要な場合は、ビルド時の状態への参照を保持してください。
+
+:::
+
+状態が保持するのは動的な量だけです。エンティティ、その morph、ソルバーのオプション、環境の数、質量やゲインなどのモデルパラメーターは含まれません。そのため、状態は取得元のシーン、または同じ方法でビルドしたシーンにしか復元できません。Genesis World は復元時に何も検査しないため、別のシーンの状態を使うと、失敗するか、シミュレーションが警告なしに破損します。
+
+`SimState` は[微分可能なロールアウト](../../concepts/differentiable-simulation.mdx)の autograd グラフの外にあるコピーです。損失を計算するには、エンティティとソルバーのゲッターで状態を読み取ってください。ゲッターは勾配を持つテンソルを返します。
+
+```python
+qpos = robot.get_qpos()  # shape ([n_envs,] n_qs)
+particles_pos = scene.mpm_solver.get_particles_pos()  # shape ([n_envs,] n_particles, 3)
+```
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py) はこのパターンに従っています。各最適化パスを同じ初期状態から始めるために `scene.reset()` を呼び、損失を `get_particles_pos()` から計算します。
+
+### 一部の環境のリセット {/* #resetting-a-subset-of-environments */}
+
+[並列シミュレーション](../get-started/parallel-simulation.mdx)では状態が環境についてバッチ化されており、`reset()` は `envs_idx` を受け取って、他の環境を動かしたまま一部の環境だけをリセットします。強化学習（reinforcement learning）では、エピソードが終了した環境をこの方法でリセットします。
+
+```python
+scene.build(n_envs=4096)
+
+init_state = scene.get_state()  # the state every environment resets to
+
+for step in range(episode_length):
+    scene.step()
+    obs, reward, done = get_observations()
+
+    if done.any():
+        scene.reset(state=init_state, envs_idx=torch.where(done)[0])
+```
+
+[`scene.reset()`](api:genesis.engine.scene.Scene.reset) の `envs_idx` は環境インデックスの任意の配列ライクを受け取り、`None` はすべての環境を選択します。環境なしでビルドしたシーンは `envs_idx` を受け取らず、指定すると例外を送出します。
+
+### 状態の中身 {/* #what-a-state-contains */}
+
+`SimState.solvers` は、有効なソルバーごとに 1 つの [`SolverCheckpoint`](api:genesis.engine.states.solvers.SolverCheckpoint) をそのクラス名をキーとして保持し、その `arrays` 辞書はそのソルバーの配列を内部名をキーとして保持します。ソルバーが何を保存しているかは、一覧を表示して確認できます。
+
+```python
+state = scene.get_state()
+print(list(state.solvers))  # e.g. ['RigidSolver', 'MPMSolver', 'LegacyCoupler']
+print(list(state.solvers["RigidSolver"].arrays))
+```
+
+含まれる配列は、次のステップが書き込む前に読み込むものです。具体的には、構成、速度、制御入力、そして衝突検出と拘束ソルブのウォームスタートです。レガシーカプラーや Semi-Analytic Primal（SAP）カプラーのように独自の状態を持つカプラーも、その配列を追加します。
+
+## ビルド済みシーンのチェックポイント {/* #checkpointing-a-built-scene */}
+
+チェックポイントは、ステップからステップへと読み込まれるすべてのデータを保持します。すなわち、状態、セッターが書き込むモデルパラメーター、そして接触、拘束力、リンクと geom の姿勢など、直前のステップが導出したものです。そのため、チェックポイントから復元したシーンは、どのバックエンドでも元のシーンとビット単位で同じようにステップを進めます。
+
+チェックポイントは、シーンの pickle プロトコルです。`scene.__getstate__()` は [`SceneCheckpoint`](api:genesis.engine.scene.SceneCheckpoint) を返します。これはシーンの記述、ビルド時の環境レイアウト、すべてのソルバーの配列からなり、配列は置かれている場所でコピーされるため、1 つのプロセス内での保存と復元はデバイス上で完結します。`scene.__setstate__(checkpoint)` は同じ記述とレイアウトからビルドしたシーンを復元し、別のビルドのチェックポイントは相違点を示して拒否します。シーンを pickle 化すると同じレコードが書き込まれ、unpickle するとシーンを作成・ビルドしてから復元します。
+
+```python
+import pickle
+
+scene.build(n_envs=16)
+for _ in range(100):
+    scene.step()
+
+checkpoint = scene.__getstate__()  # a copy of the scene at step 100, kept on the device
+twin = pickle.loads(pickle.dumps(scene))  # a second built scene, standing at step 100
+
+for _ in range(50):
+    scene.step()
+scene.__setstate__(checkpoint)  # back to step 100, and the next 50 steps land where they did
+```
+
+復元は、リセットと同様に状態の周辺にあるものを再開します。ロールアウトの autograd グラフ、センサー、レコーダーはそこに至るまでの実行を破棄し、ビューアーは再描画します。リセットとは異なり、復元では各環境のシミュレーション時刻も復元されます。時刻はチェックポイントの一部だからです。微分可能なシーンでは、配列の勾配も復元されます。すべてのソルバーがチェックポイントに対応していますが、増分ポテンシャル接触（incremental potential contact、IPC）カプラーでカップリングしたシーンはチェックポイントを取ると例外を送出します。
+
+## ファイルとしてのシーンの共有 {/* #sharing-a-scene-as-a-file */}
+
+[`scene.export(path)`](api:genesis.engine.scene.Scene.export) は `.gscene` ファイルを書き出します。このファイルは、シーンの作成元と、ビルドが解決した内容を保持します。すなわち、ジオメトリ、テクスチャ、物理係数を含むすべてのエンティティの記述と、シーン作成時に指定したすべてのオプションです。ファイルはファイルシステムのパスを含まないため、シーンの元になったメッシュ、モデルファイル、テクスチャがまったくないマシンでも開けます。[`gs.Scene.load(path)`](api:genesis.engine.scene.Scene.load) は、ビルド可能な状態のシーンを作成します。
+
+```python
+# Wherever the scene was authored.
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+scene.export("franka.gscene")
+```
+
+```python
+# Anywhere else, with no asset on disk.
+scene = gs.Scene.load("franka.gscene")
+scene.build(n_envs=16)
+scene.step()
+```
+
+エンティティを追加した時点でその記述が解決されるため、シーンのエクスポートはビルドの前後どちらでも行えます。また、読み込んだシーンの環境数は、それをビルドする側が決めます。バグ報告にはシーンファイルを添付してください。メンテナーは、元のスクリプトやアセットがなくても、まったく同じシーンをステップ実行できます。
+
+ファイルは保持する内容を名前で示すだけで、実行するコードは含みません。Genesis World はファイルが宣言するオプション、記述、メッシュだけを作成し、宣言された型と矛盾する値は拒否するため、第三者から受け取ったシーンファイルも安全に開けます。読み込み時には、ファイル内の各クラスのレイアウトを現在のものと比較し、クラスのフィールドが異なっていた時期に書かれたファイルは、そのクラス名を示して拒否します。別のバージョンの Genesis World で書かれたファイルでも、クラスが一致していれば、シミュレーションの挙動が異なる可能性がある旨の警告とともに読み込まれます。
+
+シーン作成時のすべてのオプションは 1 つの [`SceneOptions`](api:genesis.options.scene.SceneOptions) として受け渡されます。これはどのシーンでも `scene.options` が返し、`gs.Scene(options=other.options)` で別のシーンのオプションを使ってシーンを作成できます。読み込んだシーンの物理オプションは記録されたまま変わりません。記録された状態を格納する配列のサイズを決めるからです。`load` に渡したビューアーとビジュアライザーのオプションは、設定したフィールドについて記録された値を上書きし、渡したレンダラーは記録されたものを置き換えます。そのため、ヘッドレスで記録したシーンもビューアーで開けます。
+
+```python
+scene = gs.Scene.load(
+    "franka.gscene",
+    show_viewer=True,
+    viewer_options=gs.options.ViewerOptions(camera_pos=(2.0, 1.5, 1.0), camera_lookat=(0.0, 0.0, 0.3)),
+)
+```
+
+記述はシミュレーションを形作るものを保持し、`export` は含めなかったものを報告します。
+
+- **拒否（エクスポート時に例外を送出）：** エミッターと力場。どちらも物理を変えるため、これらを含まないファイルは異なるシミュレーションを復元してしまいます。
+- **除外（名前を示す警告を出力）：** カメラ、センサー、Genesis World が毎ステップ呼び出すコールバック、HDR または EXR ファイルから読み込んだテクスチャ、実行時にエンティティに与えた表示用頂点。これらはシミュレーションを観測または描画するものなので、読み込んだシーンに改めて追加してください。レコーダーは警告なしに除外されます。
+
+## チェックポイントファイルとトラジェクトリファイル {/* #checkpoint-and-trajectory-files */}
+
+[`scene.save_checkpoint(path)`](api:genesis.engine.scene.Scene.save_checkpoint) は `.gstraj` ファイルを書き出します。このファイルは、`export` が書き出すのと同じシーンと、スクラッチバッファを含むシミュレーションのすべての配列を保持するため、失敗した実行の正確な状態を調査用に残せます。[`gs.Scene.load_checkpoint(path)`](api:genesis.engine.scene.Scene.load_checkpoint) はシーンを作成・ビルドし、その状態を復元します。
+
+```python
+scene.save_checkpoint("failing.gstraj")
+```
+
+```python
+scene = gs.Scene.load_checkpoint("failing.gstraj", show_viewer=True)
+scene.step()  # continues from the saved state
+```
+
+トラジェクトリはステップごとのチェックポイントです。ビルドの前に [`scene.start_recording()`](api:genesis.engine.scene.Scene.start_recording) で [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile) を登録すると、`scene.stop_recording()` を呼ぶまで毎ステップでフレームが追加されます。`scene.stop_recording()` は実行が停止した時点の状態も記録します。
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+すべてのフレームが保持されます。フレームの圧縮と書き込みはバックグラウンドスレッドが行うため、記録がシミュレーションを遅くするのはディスクが追いつかない場合だけです。`mode` はファイルサイズと正確さのトレードオフを決めます。
+
+- **`"exact"`：** 再生はビット単位で一致し、どのフレームからでも実行時とまったく同じようにシミュレーションを再開できます。ただし、大きなバッチでは記録が遅くなります。
+- **`"minimal"`：** フレームは最小限の状態だけを保持し、サイズが小さくなります。フレームをシークすると残りを完全なシミュレーションステップで再計算するため、最後の数ビットが異なることがあります。また、休止（hibernation）中のリンクの接触は、シーク前のシーンから取得します。新たに読み込んだシーンで最初のフレームから順にすべてのフレームを再生した場合は、記録と一致します。
+
+[`mode=None`](api:gs.recorders.TrajectoryFile.mode) では、レコーダーはフレームが 4 MiB 以内の間は exact モードを、それを超えると minimal モードを選びます。[`hz`](api:gs.recorders.TrajectoryFile.hz) はステップをより低いレートでサンプリングし、[`chunk_size`](api:gs.recorders.TrajectoryFile.chunk_size) はチャンクあたりのフレーム数を設定します（チャンクが大きいほど圧縮率は上がり、シークは遅くなります）。[`max_size`](api:gs.recorders.TrajectoryFile.max_size) はファイルサイズの上限です。上限に達すると、レコーダーはファイルを有効なログとして閉じ、次のステップで例外を送出します。そのため、記録したまま放置した実行がディスクを使い切ることはありません。
+
+[`gs.Scene.load_trajectory(path)`](api:genesis.engine.scene.Scene.load_trajectory) は記録されたシーンを作成・ビルドし、そのシーンで再生する [`Trajectory`](api:genesis.recorders.trajectory.Trajectory) を返します。フレーム `i` は `i` ステップ後の状態で、負のインデックスは末尾から数えます。
+
+```python
+trajectory = gs.Scene.load_trajectory("run.gstraj", show_viewer=True)
+trajectory.seek(500)
+trajectory.scene.step()  # steps on from frame 500 as the recorded run did
+trajectory.play(loop=True)  # replays until the viewer is closed
+```
+
+- **`seek(i)`** は、モデルパラメーターを含め、シーンをフレーム `i` の状態にします。
+- **`play()`** はすべてのフレームを順にシークし、記録時のペースでビューアーを再描画します。
+- **`frame(i)`** はフレームの配列を名前付きで返し、**`time(i)`** は各環境のシミュレーション時刻を、**`timings(i)`** はフレーム `i` に至ったステップの各フェーズの実時間を、`scene.timings` と同じ名前で返します。
+
+最後のフレームは、チェックポイントファイルと同様に、静的な構成と定数を除くすべての配列をソルバーのスクラッチも含めて保持します。そのため、プラットフォームに依存する失敗も、再現しなくなった後で調査できます。トラジェクトリのフレームの形はオプション、記述、環境の数で決まり、値はセッションの精度にキャストされるため、トラジェクトリは別のマシン、バックエンド、精度でも再生できます。以前のバージョンの形式で書かれたファイルは、そのバージョンを示して拒否されます。
+
+コマンドラインからは、`gs replay run.gstraj` で記録されたシーンをビューアーで開き、ループ再生できます。
+
+## 再現性 {/* #reproducibility */}
+
+チェックポイントとトラジェクトリのフレームは、すべての配列の形を検査し、シーンの記述、エンティティ、物理オプションのダイジェストを持ちます。復元できるのは、そのダイジェストが一致するシーンだけです。ビューアー、ビジュアライザー、レンダラーのオプションは問いません。
+
+正確さは精度によって制限されます。Genesis World はデフォルトで単精度で動作するため（[初期化とバックエンド](./initialization.mdx#precision)を参照）、読み込んだシーンファイルをステップ実行する場合、minimal モードのトラジェクトリをシークする場合、別の精度でファイルを読み込む場合は、元の実行とおおよそ単精度の範囲で一致します。exact のチェックポイントと exact のトラジェクトリはビット単位で復元されます。それ以外の場合により高い一致が必要なら、`precision="64"` で初期化してください。
+
+## 関連項目 {/* #see-also */}
+
+- [並列シミュレーション](../get-started/parallel-simulation.mdx)：状態を環境についてバッチ化する仕組み。
+- [微分可能シミュレーション（differentiable simulation）](../../concepts/differentiable-simulation.mdx)：最適化パスの間でシーンをリセットする方法。
+- [データの記録](../sensing/recorders.mdx)：トラジェクトリを書き出すレコーダーの仕組み。

@@ -1,0 +1,93 @@
+---
+sidebar_position: 2
+source_hash: deafbe48231b
+---
+
+# 选项系统
+
+场景通过**选项对象**进行配置：它们是 `gs.options.*` 下小而带类型的参数组，每个组件一个。我们之所以为每个组件设计一个对象，而不是在 `gs.Scene` 上堆几十个关键字参数，是为了让每组参数都带有自己的默认值和校验。
+
+## 用选项组成场景 {/* #compose-a-scene-from-options */}
+
+构造所需的选项对象，并传给 `gs.Scene`。省略的对象都取默认值：
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -9.81)),
+    rigid_options=gs.options.RigidOptions(enable_collision=True),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+场景把它的选项汇总到一个 [`SceneOptions`](api:gs.options.SceneOptions) 对象 `scene.options` 中，每个参数对应一个字段（`sim`、`rigid`、`viewer` 等）。以 `gs.Scene(options=...)` 的形式传入它，即可创建一个与另一场景配置相同的场景。`options` 取代各个单独的参数，两者同时传入会抛出异常。
+
+| 选项类 | `gs.Scene` 参数 | 配置对象 |
+|---|---|---|
+| [`gs.options.SimOptions`](api:gs.options.SimOptions) | `sim_options` | 步进：时间步长、子步、重力、可微分模式。 |
+| [`gs.options.RigidOptions`](api:gs.options.RigidOptions) | `rigid_options` | 刚体求解器：碰撞、接触、约束、积分器。 |
+| [`gs.options.MPMOptions`](api:gs.options.MPMOptions) | `mpm_options` | 物质点法（Material Point Method，MPM）求解器。 |
+| [`gs.options.SPHOptions`](api:gs.options.SPHOptions) | `sph_options` | 光滑粒子流体动力学（Smoothed-Particle Hydrodynamics，SPH）求解器。 |
+| [`gs.options.FEMOptions`](api:gs.options.FEMOptions) | `fem_options` | 有限元法（Finite Element Method，FEM）求解器。 |
+| [`gs.options.PBDOptions`](api:gs.options.PBDOptions) | `pbd_options` | 基于位置的动力学（Position-Based Dynamics，PBD）求解器。 |
+| [`gs.options.KinematicOptions`](api:gs.options.KinematicOptions) | `kinematic_options` | 运动学实体（entity），只绘制，从不参与仿真。 |
+| [`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions)、[`SAPCouplerOptions`](api:gs.options.SAPCouplerOptions)、[`IPCCouplerOptions`](api:gs.options.IPCCouplerOptions) | `coupler_options` | 耦合器（coupler），以及它耦合哪些求解器对。 |
+| [`gs.options.VisOptions`](api:gs.options.VisOptions) | `vis_options` | 绘制哪些内容，对查看器和相机都适用。 |
+| [`gs.options.ViewerOptions`](api:gs.options.ViewerOptions) | `viewer_options` | 交互式查看器：相机位姿、分辨率、刷新率。 |
+| [`gs.options.ProfilingOptions`](api:gs.options.ProfilingOptions) | `profiling_options` | 计时与 FPS 日志。 |
+| [`gs.renderers.Rasterizer`](api:gs.renderers.Rasterizer)、`RayTracer`、`BatchRenderer` | `renderer` | 相机使用的渲染器。 |
+
+求解器的选项只在该求解器激活时生效，而当你添加一个材料由它仿真的实体时，它就会被激活。[API 参考](../../api/index.mdx)在每个类所配置的组件旁边给出了该类的文档。
+
+## 校验 {/* #validation */}
+
+每个类都派生自 [`Options`](api:genesis.options.options.Options)，后者是一个 [Pydantic](https://docs.pydantic.dev/) 模型，因此 Genesis World 在构造对象时会检查每个字段：
+
+- **类型与取值范围。** 类型错误或超出范围的值会在构造时抛出异常，并指出字段名，而不是等到第一次 `scene.step()` 深处才出错。
+- **未知字段。** 拼错的参数，例如 `gravty=(0, 0, -9.81)`，会抛出 `Unrecognized attribute 'gravty'`。
+
+## 全局设置与求解器设置 {/* #global-and-per-solver-settings */}
+
+`dt` 和 `gravity` 位于 `SimOptions` 上，每个随时间积分的求解器在自己的选项中也有这两项，例如 [`RigidOptions.dt`](api:gs.options.RigidOptions.dt)，默认值为 `None`。保持 `None` 的求解器采用 `SimOptions` 中的值，在求解器上设置的值则只对该求解器覆盖全局值。只有某个求解器才理解的设置，例如 `RigidOptions.constraint_solver`，只存在于该求解器的选项中。
+
+**时间步长。** `SimOptions.dt` 是一次 `scene.step()` 推进的时间，单位为秒。求解器的 `dt` 是它每次积分的时间间隔，因此它必须能整除一步的时长，商就是子步数。所有激活的求解器同步推进，所以某个求解器要求的子步数对所有求解器都适用：
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01),  # one step advances 0.01 s
+    rigid_options=gs.options.RigidOptions(dt=0.005),  # 2 substeps per step, for every solver
+)
+```
+
+`SimOptions.substeps` 直接指定同一个子步数。如果求解器的 `dt` 不能整除一步的时长、两个求解器要求的时间间隔不同，或者 `substeps` 与求解器的 `dt` 不一致，Genesis World 会在构建时抛出异常。
+
+**重力。** 每个求解器都保存自己的重力，因此一个求解器可以仿真失重的物体，而旁边另一个求解器仍受重力作用。从求解器读取重力，例如 `scene.rigid_solver.get_gravity(envs_idx)`，并在运行时用 `set_gravity` 修改。IPC 耦合器对它耦合的所有物体施加 `SimOptions` 中的重力，因此使用 IPC 时，如果某个被耦合的求解器设置了不同的重力，会在构建时抛出异常。
+
+## 实体级选项 {/* #per-entity-options */}
+
+`scene.add_entity` 还接收另外三个选项对象，它们描述的是单个实体，而不是整个场景：
+
+```python
+franka = scene.add_entity(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+    material=gs.materials.Rigid(),
+    surface=gs.surfaces.Default(),
+)
+```
+
+- **Morph：** 几何形状和初始位姿。参见[加载资产](../assets/loading-assets.mdx)和 [morph 参考](../../api/engine/entity/morph/index.mdx)。
+- **材料：** 物理模型，同时决定所用的求解器。不指定时，实体为刚体。参见[刚体](../physics/rigid-bodies.mdx)和[可变形体与流体](../physics/deformables-and-fluids.mdx)。
+- **表面：** 实体的外观。参见[表面与纹理](../rendering/surfaces-and-textures.mdx)。
+
+## 另请参阅 {/* #see-also */}
+
+- [调节仿真参数](../physics/tuning.mdx)：如何选取 `dt`、`substeps` 和求解器设置。
+- [API 参考](../../api/index.mdx)：所有选项类，以及各自配置的组件。

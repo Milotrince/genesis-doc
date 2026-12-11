@@ -1,0 +1,93 @@
+---
+sidebar_position: 2
+source_hash: deafbe48231b
+---
+
+# Système d'options
+
+Une scène se configure par des **objets d'options** : de petits groupes typés de paramètres sous `gs.options.*`, un par composant. Nous avons choisi un objet par composant, plutôt que des dizaines d'arguments nommés sur `gs.Scene`, pour que chaque groupe porte ses propres valeurs par défaut et sa propre validation.
+
+## Composer une scène à partir d'options {/* #compose-a-scene-from-options */}
+
+Construisez les objets d'options dont vous avez besoin et passez-les à `gs.Scene`. Chaque objet omis prend ses valeurs par défaut :
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -9.81)),
+    rigid_options=gs.options.RigidOptions(enable_collision=True),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+La scène rassemble ses options dans un objet [`SceneOptions`](api:gs.options.SceneOptions), `scene.options`, avec un champ par argument (`sim`, `rigid`, `viewer`, etc.). Passez-le sous la forme `gs.Scene(options=...)` pour créer une scène avec la même configuration qu'une autre. `options` remplace les arguments individuels, et passer les deux lève une erreur.
+
+| Classe d'options | Argument de `gs.Scene` | Configure |
+|---|---|---|
+| [`gs.options.SimOptions`](api:gs.options.SimOptions) | `sim_options` | Le pas : pas de temps, sous-pas, gravité, mode différentiable. |
+| [`gs.options.RigidOptions`](api:gs.options.RigidOptions) | `rigid_options` | Le solveur de corps rigides : collision, contacts, contraintes, intégrateur. |
+| [`gs.options.MPMOptions`](api:gs.options.MPMOptions) | `mpm_options` | Le solveur de la méthode des points matériels (material point method, MPM). |
+| [`gs.options.SPHOptions`](api:gs.options.SPHOptions) | `sph_options` | Le solveur d'hydrodynamique des particules lissées (smoothed particle hydrodynamics, SPH). |
+| [`gs.options.FEMOptions`](api:gs.options.FEMOptions) | `fem_options` | Le solveur de la méthode des éléments finis (finite element method, FEM). |
+| [`gs.options.PBDOptions`](api:gs.options.PBDOptions) | `pbd_options` | Le solveur de dynamique basée sur les positions (position-based dynamics, PBD). |
+| [`gs.options.KinematicOptions`](api:gs.options.KinematicOptions) | `kinematic_options` | Les entités (entities) cinématiques, qui sont dessinées et jamais simulées. |
+| [`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions), [`SAPCouplerOptions`](api:gs.options.SAPCouplerOptions), [`IPCCouplerOptions`](api:gs.options.IPCCouplerOptions) | `coupler_options` | Le coupleur (coupler), et les paires de solveurs qu'il couple. |
+| [`gs.options.VisOptions`](api:gs.options.VisOptions) | `vis_options` | Ce qui est dessiné, pour la visionneuse comme pour les caméras. |
+| [`gs.options.ViewerOptions`](api:gs.options.ViewerOptions) | `viewer_options` | La visionneuse interactive : pose de la caméra, résolution, fréquence de rafraîchissement. |
+| [`gs.options.ProfilingOptions`](api:gs.options.ProfilingOptions) | `profiling_options` | Le chronométrage et le journal des FPS. |
+| [`gs.renderers.Rasterizer`](api:gs.renderers.Rasterizer), `RayTracer`, `BatchRenderer` | `renderer` | Le moteur de rendu des caméras. |
+
+Les options d'un solveur ne s'appliquent que lorsque le solveur est actif, ce qui arrive quand vous ajoutez une entité dont il simule le matériau. La [référence de l'API](../../api/index.mdx) documente chaque classe à côté du composant qu'elle configure.
+
+## Validation {/* #validation */}
+
+Chaque classe dérive de [`Options`](api:genesis.options.options.Options), un modèle [Pydantic](https://docs.pydantic.dev/), si bien que Genesis World vérifie chaque champ à la construction de l'objet :
+
+- **Types et plages.** Une valeur du mauvais type, ou hors de sa plage, lève une erreur à la construction, avec le nom du champ, au lieu de le faire au fond du premier `scene.step()`.
+- **Champs inconnus.** Un argument mal orthographié comme `gravty=(0, 0, -9.81)` lève `Unrecognized attribute 'gravty'`.
+
+## Réglages globaux et par solveur {/* #global-and-per-solver-settings */}
+
+`dt` et `gravity` résident dans `SimOptions`, et chaque solveur qui intègre dans le temps les possède aussi dans ses propres options, comme [`RigidOptions.dt`](api:gs.options.RigidOptions.dt), où ils valent `None` par défaut. Un solveur laissé à `None` prend la valeur de `SimOptions`, et une valeur définie sur le solveur la remplace pour ce seul solveur. Les réglages qu'un seul solveur comprend, comme `RigidOptions.constraint_solver`, n'existent que dans les options de ce solveur.
+
+**Pas de temps.** `SimOptions.dt` est le temps dont avance un `scene.step()`, en secondes. Le `dt` d'un solveur est l'intervalle sur lequel il intègre : il doit donc diviser le pas un nombre entier de fois, et ce quotient est le nombre de sous-pas. Tous les solveurs actifs avancent ensemble, si bien que le nombre de sous-pas que demande un solveur s'applique à tous :
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01),  # one step advances 0.01 s
+    rigid_options=gs.options.RigidOptions(dt=0.005),  # 2 substeps per step, for every solver
+)
+```
+
+`SimOptions.substeps` demande directement ce même nombre. Genesis World lève une erreur à la construction quand le `dt` d'un solveur ne divise pas le pas, quand deux solveurs demandent des intervalles différents, ou quand `substeps` et le `dt` d'un solveur sont en désaccord.
+
+**Gravité.** Chaque solveur garde sa propre gravité, si bien qu'un solveur peut simuler des corps en apesanteur à côté d'un autre soumis à la gravité. Lisez-la depuis le solveur, par exemple `scene.rigid_solver.get_gravity(envs_idx)`, et changez-la à l'exécution avec `set_gravity`. Le coupleur IPC applique la gravité de `SimOptions` à chaque corps qu'il couple : avec IPC, un solveur couplé qui définit une gravité différente lève donc une erreur à la construction.
+
+## Options par entité {/* #per-entity-options */}
+
+`scene.add_entity` prend trois autres objets d'options, qui décrivent une entité plutôt que la scène :
+
+```python
+franka = scene.add_entity(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+    material=gs.materials.Rigid(),
+    surface=gs.surfaces.Default(),
+)
+```
+
+- **Morph :** la géométrie et la pose initiale. Voir [Charger des assets](../assets/loading-assets.mdx) et la [référence des morphs](../../api/engine/entity/morph/index.mdx).
+- **Matériau :** le modèle physique, qui sélectionne aussi le solveur. Sans matériau, l'entité est rigide. Voir [Corps rigides](../physics/rigid-bodies.mdx) et [Déformables et fluides](../physics/deformables-and-fluids.mdx).
+- **Surface :** l'apparence de l'entité. Voir [Surfaces et textures](../rendering/surfaces-and-textures.mdx).
+
+## Voir aussi {/* #see-also */}
+
+- [Régler les paramètres de simulation](../physics/tuning.mdx) : choisir `dt`, `substeps` et les réglages des solveurs.
+- [Référence de l'API](../../api/index.mdx) : chaque classe d'options, avec le composant qu'elle configure.

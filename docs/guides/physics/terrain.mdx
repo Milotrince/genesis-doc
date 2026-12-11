@@ -1,0 +1,151 @@
+---
+sidebar_position: 4
+---
+
+# Terrain
+
+[`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain) adds a fixed rigid ground defined by a **height field**, a 2D grid of elevations, so a robot walks over slopes, stairs, and obstacles instead of a flat [`Plane`](api:genesis.options.morphs.Plane). Genesis World either generates the height field from a grid of procedural **sub-terrains**, or takes one you supply:
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),  # meters per tile
+        subterrain_types="pyramid_stairs_terrain",
+    ),
+)
+scene.build()
+for _ in range(1000):
+    scene.step()
+```
+
+Three runnable examples cover the three ways to build a terrain: [`terrain_subterrain.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_subterrain.py) generates sub-terrains, [`terrain_height_field.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_height_field.py) takes a NumPy array, and [`terrain_from_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_from_mesh.py) samples a triangle mesh.
+
+## How a terrain is built
+
+<Diagram id="terrain-build" />
+
+A height field is an array `height_field[i, j]` of heights on a regular grid. Two scales convert it to meters in the Z-up frame of the scene:
+
+- [`horizontal_scale`](api:genesis.options.morphs.Terrain.horizontal_scale): meters between adjacent grid points, the cell size.
+- [`vertical_scale`](api:genesis.options.morphs.Terrain.vertical_scale): meters per height-field unit.
+
+Grid point `(i, j)` sits at `(i * horizontal_scale, j * horizontal_scale, height_field[i, j] * vertical_scale)`, offset by the `pos` of the morph. At build, Genesis World turns the grid into collision geometry and a mesh for rendering. It computes the resolution of the collision signed distance field itself, ignoring the one set on `gs.materials.Rigid`.
+
+## Procedural sub-terrains
+
+Tile the ground with sub-terrains, each filled by a named generator. Three options set the grid:
+
+- [`n_subterrains=(nx, ny)`](api:genesis.options.morphs.Terrain.n_subterrains): the number of tiles in x and y.
+- [`subterrain_size=(sx, sy)`](api:genesis.options.morphs.Terrain.subterrain_size): the size of each tile in meters, a multiple of `horizontal_scale`.
+- [`subterrain_types`](api:genesis.options.morphs.Terrain.subterrain_types): one generator name for every tile, or a 2D list of the shape of `n_subterrains`.
+
+```python
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),
+        horizontal_scale=0.25,
+        vertical_scale=0.005,
+        subterrain_types=[
+            ["flat_terrain", "random_uniform_terrain"],
+            ["pyramid_sloped_terrain", "discrete_obstacles_terrain"],
+        ],
+    ),
+)
+```
+
+| Generator | Produces |
+|---|---|
+| `flat_terrain` | A flat tile |
+| `random_uniform_terrain` | Uniform random bumps |
+| `sloped_terrain` | A single constant slope |
+| `pyramid_sloped_terrain` | Slopes rising to a central peak |
+| `discrete_obstacles_terrain` | Scattered raised and lowered blocks |
+| `wave_terrain` | Sinusoidal waves |
+| `stairs_terrain` | Parallel steps |
+| `pyramid_stairs_terrain` | Steps rising to a central platform |
+| `stepping_stones_terrain` | Isolated stones with gaps between them |
+| `fractal_terrain` | Fractal noise |
+
+Generators that involve randomness use a fixed seed, so the terrain is the same on every build. Set `randomize=True` to draw fresh parameters on each build instead. Override the parameters of a generator, such as the height range of `random_uniform_terrain`, with `subterrain_parameters`, a dictionary keyed by generator name. [`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain) lists the defaults.
+
+## Custom height field
+
+Pass `height_field` to build the terrain from your own data, such as a digital elevation model. It overrides every sub-terrain option:
+
+```python
+horizontal_scale = 0.25
+vertical_scale = 0.005
+height_field = np.zeros([40, 40])
+heights_range = np.arange(-10, 20, 10)
+height_field[5:35, 5:35] = 200 + np.random.choice(heights_range, (30, 30))
+
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=vertical_scale,
+        height_field=height_field,
+        name="example",
+    ),
+)
+```
+
+The values are in height-field units: an entry of `200` with `vertical_scale=0.005` sits at 1.0 m. After the build, the height field the terrain uses is `terrain.geoms[0].metadata["height_field"]`, which the example reads to draw a debug sphere at every grid point.
+
+## Height field from a mesh
+
+`genesis.utils.terrain.mesh_to_heightfield` casts vertical rays through a triangle mesh and returns a height field for `Terrain`. The terrain then collides as a height field, at the cost of the overhangs and vertical walls the mesh had:
+
+```python
+from genesis.utils.terrain import mesh_to_heightfield
+
+horizontal_scale = 2.0  # grid spacing, in the units of the mesh
+hf_terrain, xs, ys = mesh_to_heightfield(path_terrain, spacing=horizontal_scale, oversample=1)
+
+# The height field starts at the origin, so shift it under the mesh
+translation = np.array([np.nanmin(xs), np.nanmin(ys), 0.0])
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=1.0,  # heights are already in mesh units
+        height_field=hf_terrain,
+        pos=translation,
+    ),
+)
+```
+
+`hf_terrain` has shape `(nx, ny)`, and `xs` and `ys` hold the coordinates of the grid lines. `oversample` casts extra rays per cell so a peak inside a cell is kept, with memory growing as its square. Pass `up_axis="y"` for a mesh authored Y-up, such as glTF, and the function rotates it to Z-up before sampling. A cell that no ray hits comes back as `NaN`.
+
+## Querying the surface height
+
+`scene.add_entity` returns a [`TerrainEntity`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity) for a terrain morph. Its [`get_terrain_height`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity.get_terrain_height) returns the height of the surface at world-frame x-y positions, on the same piecewise-planar surface that bodies rest on, so a locomotion policy can read the ground under each foot:
+
+```python
+positions = torch.tensor([[1.0, 1.0], [2.0, 3.5]], device=gs.device)  # x-y, meters
+heights = terrain.get_terrain_height(positions)  # shape ([n_envs,] n_points), meters
+```
+
+The query applies the translation and yaw of the terrain, so pass world coordinates. The shape of `positions` sets how it batches:
+
+| Shape of `positions` | Meaning |
+|---|---|
+| `(2,)` | One point, and the result drops the point dimension. |
+| `(n_points, 2)` | Points shared by every environment. |
+| `(n_envs, n_points, 2)` | Points per environment. |
+
+Pass `envs_idx` to query a subset of environments. A position up to one grid cell outside the terrain is clamped to its edge. The query returns `NaN` for a position farther out, for a position holding `NaN` or infinity, and for every position on a terrain tilted more than 0.001 rad from world vertical.
+
+## Caching generated terrains
+
+Genesis World generates the height field and both meshes on every build. Pass `name` to generate them once for a given set of options and load them from cache on later builds. The cache holds even with `randomize=True`, so a named terrain reproduces a randomized one exactly across runs.
+
+## See also
+
+- [Locomotion training](../policy-training/examples/locomotion.mdx): a walking policy trained on terrain.
+- [gs.morphs.Terrain](../../api/engine/entity/morph/file-morph/terrain.mdx) and [TerrainEntity](../../api/engine/entity/terrain-entity.mdx): every option of the morph, and the entity that `add_entity` returns.

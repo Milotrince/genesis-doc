@@ -1,0 +1,202 @@
+---
+sidebar_position: 4
+---
+
+# Checkpoints and simulation state
+
+Genesis World keeps a simulation in four ways, which differ in what they hold and where it lives. A **state** is the set of numbers the solvers advance at every step, such as joint positions, velocities, and particle fields. A **scene file** holds the scene itself: its entities, their geometry, and every option it was created with. A **checkpoint** holds both, and a **trajectory** holds a checkpoint per step.
+
+| Method | Holds | Lives | Use it to |
+|---|---|---|---|
+| [State](#snapshot-and-restore-in-memory) | The state | In memory | Reset environments between episodes, rewind a rollout |
+| [Checkpoint](#checkpointing-a-built-scene) | The scene and everything a step reads | In memory, or pickled | Restore a scene bit-for-bit, hand a scene to another process |
+| [Scene file](#sharing-a-scene-as-a-file) | The scene | On disk, `.gscene` | Share a scene, attach one to a bug report |
+| [Checkpoint and trajectory files](#checkpoint-and-trajectory-files) | The scene and its checkpoints | On disk, `.gstraj` | Resume, seek, and replay a run on any machine |
+
+## Snapshot and restore in memory
+
+[`scene.get_state()`](api:genesis.engine.scene.Scene.get_state) copies the current state into a [`SimState`](api:genesis.engine.states.solvers.SimState), and [`scene.reset(state=...)`](api:genesis.engine.scene.Scene.reset) writes it back. A bare `scene.reset()` returns the scene to its initial state:
+
+```python
+scene.build()
+
+for _ in range(100):
+    scene.step()
+
+state = scene.get_state()  # the state at step 100
+
+for _ in range(50):
+    scene.step()
+
+scene.reset(state=state)  # back to step 100, and the physics continue from there
+```
+
+A reset sets the simulated time of the environments it touches back to zero, whichever state it restores, so [`scene.get_time()`](api:genesis.engine.scene.Scene.get_time) counts from the last reset.
+
+:::warning
+
+Passing `state` to `reset()` also registers it as the initial state of the scene, so a later bare `scene.reset()` returns to that state instead of the state the scene had at build time. Keep a reference to the build-time state if you need both.
+
+:::
+
+A state holds the dynamic quantities alone. The entities, their morphs, the solver options, the number of environments, and the model parameters such as masses and gains all stay out of it. A state therefore restores only into the scene it came from, or one built the same way. Genesis World checks nothing on restore, and a state from a different scene fails or silently corrupts the simulation.
+
+A `SimState` is a copy outside the autograd graph of a [differentiable rollout](../../concepts/differentiable-simulation.mdx). To compute a loss, read the state through the getters of the entities and solvers, which return tensors that carry gradients:
+
+```python
+qpos = robot.get_qpos()  # shape ([n_envs,] n_qs)
+particles_pos = scene.mpm_solver.get_particles_pos()  # shape ([n_envs,] n_particles, 3)
+```
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py) follows this pattern: it calls `scene.reset()` to start each optimization pass from the same initial state, and computes its loss from `get_particles_pos()`.
+
+### Resetting a subset of environments
+
+In a [parallel simulation](../get-started/parallel-simulation.mdx), the state is batched over environments, and `reset()` takes `envs_idx` to reset some of them while the others keep running. Reinforcement learning resets each environment this way when its episode ends:
+
+```python
+scene.build(n_envs=4096)
+
+init_state = scene.get_state()  # the state every environment resets to
+
+for step in range(episode_length):
+    scene.step()
+    obs, reward, done = get_observations()
+
+    if done.any():
+        scene.reset(state=init_state, envs_idx=torch.where(done)[0])
+```
+
+The `envs_idx` of [`scene.reset()`](api:genesis.engine.scene.Scene.reset) takes any array-like of environment indices, and `None` selects every environment. A scene built without environments takes no `envs_idx`, and raises when given one.
+
+### What a state contains
+
+`SimState.solvers` holds one [`SolverCheckpoint`](api:genesis.engine.states.solvers.SolverCheckpoint) per active solver, under the name of its class, and its `arrays` dictionary holds the arrays of that solver under their internal names. List them to see what a solver stores:
+
+```python
+state = scene.get_state()
+print(list(state.solvers))  # e.g. ['RigidSolver', 'MPMSolver', 'LegacyCoupler']
+print(list(state.solvers["RigidSolver"].arrays))
+```
+
+The arrays are those the next step reads before writing them: the configuration, the velocities, the control inputs, and the warm starts of collision detection and of the constraint solve. A coupler holding state of its own, such as the legacy or the Semi-Analytic Primal (SAP) coupler, contributes its arrays as well.
+
+## Checkpointing a built scene
+
+A checkpoint holds everything a step reads from one step to the next. That is the state, the model parameters the setters write, and what the last step derived: the contacts, the constraint forces, and the poses of links and geoms. A scene restored from a checkpoint therefore steps on bit-for-bit as the original did, on every backend.
+
+The checkpoint is the pickle protocol of the scene. `scene.__getstate__()` returns a [`SceneCheckpoint`](api:genesis.engine.scene.SceneCheckpoint): the description of the scene, the environment layout it was built with, and the arrays of every solver. It copies each array on its own device, so a save and a restore within one process stay on the device. `scene.__setstate__(checkpoint)` restores a scene built from the same description and layout, and rejects a checkpoint from another build, naming what differs. Pickling a scene writes the same record, and unpickling creates and builds the scene before restoring it:
+
+```python
+import pickle
+
+scene.build(n_envs=16)
+for _ in range(100):
+    scene.step()
+
+checkpoint = scene.__getstate__()  # a copy of the scene at step 100, kept on the device
+twin = pickle.loads(pickle.dumps(scene))  # a second built scene, standing at step 100
+
+for _ in range(50):
+    scene.step()
+scene.__setstate__(checkpoint)  # back to step 100, and the next 50 steps land where they did
+```
+
+A restore restarts what surrounds the state, as a reset does: the autograd graph of the rollout, the sensors, and the recorders forget the run that led there, and the viewer redraws. Unlike a reset, it restores the simulated time of each environment, since the time is part of the checkpoint. A differentiable scene restores the gradients of its arrays as well. Every solver supports checkpoints, and a scene coupled by the Incremental Potential Contact (IPC) coupler raises when you checkpoint it.
+
+## Sharing a scene as a file
+
+[`scene.export(path)`](api:genesis.engine.scene.Scene.export) writes a `.gscene` file holding what the scene was authored from and what its build resolved: the description of every entity, with its geometry, textures, and physical coefficients, and every option the scene was created with. The file holds no filesystem path, so it opens on a machine without any of the meshes, model files, or textures the scene came from. [`gs.Scene.load(path)`](api:genesis.engine.scene.Scene.load) creates the scene, ready to build:
+
+```python
+# Wherever the scene was authored.
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+scene.export("franka.gscene")
+```
+
+```python
+# Anywhere else, with no asset on disk.
+scene = gs.Scene.load("franka.gscene")
+scene.build(n_envs=16)
+scene.step()
+```
+
+Adding an entity resolves its description, so you can export a scene before or after building it, and whoever builds the loaded scene chooses its number of environments. Attach a scene file to a bug report: a maintainer can step your exact scene without your script or your assets.
+
+The file names what it holds and carries no code to run. Genesis World creates only the options, descriptions, and meshes the file declares, and rejects a value that contradicts its declared type, so a scene file from a stranger is safe to open. A load also compares the layout of every class in the file with the current one, and refuses a file written when a class held different fields, naming the class. A file written by another version of Genesis World whose classes still match loads with a warning that its simulation may run differently.
+
+Every option a scene was created with travels as one [`SceneOptions`](api:genesis.options.scene.SceneOptions), which `scene.options` returns on any scene, and `gs.Scene(options=other.options)` creates a scene with the options of another. The physics options of a loaded scene stay as recorded, since they size the arrays a recorded state fills. The viewer and visualizer options you pass to `load` override the recorded ones for the fields you set, and a renderer you pass replaces the recorded one. A scene recorded headless thus opens in the viewer:
+
+```python
+scene = gs.Scene.load(
+    "franka.gscene",
+    show_viewer=True,
+    viewer_options=gs.options.ViewerOptions(camera_pos=(2.0, 1.5, 1.0), camera_lookat=(0.0, 0.0, 0.3)),
+)
+```
+
+A description holds what shapes the simulation, and `export` reports what it leaves out:
+
+- **Refused, raising on export:** an emitter and a force field. Both change the physics, so a file without them would restore a different simulation.
+- **Left out, with a warning naming it:** a camera, a sensor, a callback Genesis World calls at every step, a texture read from an HDR or EXR file, and the visual vertices an entity was given at runtime. These observe or draw the simulation, so add them back on the loaded scene. A recorder is left out without a warning.
+
+## Checkpoint and trajectory files
+
+[`scene.save_checkpoint(path)`](api:genesis.engine.scene.Scene.save_checkpoint) writes a `.gstraj` file holding the scene as `export` writes it and every array of the simulation, scratch buffers included, so the exact state of a failing run is kept for inspection. [`gs.Scene.load_checkpoint(path)`](api:genesis.engine.scene.Scene.load_checkpoint) creates and builds the scene and restores that state:
+
+```python
+scene.save_checkpoint("failing.gstraj")
+```
+
+```python
+scene = gs.Scene.load_checkpoint("failing.gstraj", show_viewer=True)
+scene.step()  # continues from the saved state
+```
+
+A trajectory is a checkpoint per step. Register a [`TrajectoryFile`](api:genesis.options.recorders.TrajectoryFile) with [`scene.start_recording()`](api:genesis.engine.scene.Scene.start_recording) before the build, and every step appends a frame until `scene.stop_recording()`, which also records the state the run stopped at:
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+Every frame is kept. A background thread compresses and writes the frames, so recording slows the simulation only when the disk cannot keep up. `mode` trades file size for exactness:
+
+- **`"exact"`:** a replay is bit-for-bit, and the simulation resumes from any frame exactly as it ran, but recording slows large batches down.
+- **`"minimal"`:** frames hold the bare minimum state and are smaller. Seeking a frame recomputes the rest with a full simulation step, which may differ in the last bits, and takes the contacts of hibernated links from the scene as it stood before the seek. A replay that plays every frame in order from the first, in a freshly loaded scene, matches the recording.
+
+With [`mode=None`](api:gs.recorders.TrajectoryFile.mode), the recorder picks exact mode while a frame stays within 4 MiB and minimal mode beyond. [`hz`](api:gs.recorders.TrajectoryFile.hz) samples the steps at a lower rate. [`chunk_size`](api:gs.recorders.TrajectoryFile.chunk_size) sets the frames per chunk: larger chunks compress better and seek slower. [`max_size`](api:gs.recorders.TrajectoryFile.max_size) caps the file. At the cap, the recorder closes the file as a valid log and the next step raises, so a run left recording cannot fill the disk.
+
+[`gs.Scene.load_trajectory(path)`](api:genesis.engine.scene.Scene.load_trajectory) creates and builds the recorded scene and returns a [`Trajectory`](api:genesis.recorders.trajectory.Trajectory) that plays in it. Frame `i` is the state after `i` steps, and a negative index counts from the end:
+
+```python
+trajectory = gs.Scene.load_trajectory("run.gstraj", show_viewer=True)
+trajectory.seek(500)
+trajectory.scene.step()  # steps on from frame 500 as the recorded run did
+trajectory.play(loop=True)  # replays until the viewer is closed
+```
+
+- **`seek(i)`** puts the scene in the state of frame `i`, model parameters included.
+- **`play()`** seeks every frame in turn and redraws the viewer at the pace the recording ran at.
+- **`frame(i)`** returns the arrays of a frame by name, **`time(i)`** the simulated time of each environment, and **`timings(i)`** the wall time of each phase of the step that led to frame `i`, named as `scene.timings` names them.
+
+The last frame, like a checkpoint file, holds every array except the static configuration and constants, solver scratch included, so a failure that depends on the platform can be studied after it stops reproducing. A trajectory replays on another machine, backend, or precision, because the options, the description, and the number of environments shape its frames, and its values are cast to the precision of the session. A file written in an earlier version of the format is refused, with its version named.
+
+From the command line, `gs replay run.gstraj` opens the recorded scene in the viewer and plays it in a loop.
+
+## Reproducibility
+
+A checkpoint or a trajectory frame checks the shape of every array, and carries a digest of the scene description, its entities, and its physics options. It restores only into a scene sharing that digest, whatever its viewer, visualizer, and renderer options.
+
+Precision limits exactness. Genesis World runs in single precision by default (see [Initialization and backends](./initialization.mdx#precision)). Stepping a loaded scene file, seeking a minimal-mode trajectory, or loading a file in another precision reproduces a run to about single precision. Exact checkpoints and exact trajectories restore bit-for-bit. Initialize with `precision="64"` for tighter agreement in the other cases.
+
+## See also
+
+- [Parallel simulation](../get-started/parallel-simulation.mdx): how the state is batched over environments.
+- [Differentiable simulation](../../concepts/differentiable-simulation.mdx): resetting a scene between optimization passes.
+- [Recording data](../sensing/recorders.mdx): the recorder framework that writes trajectories.

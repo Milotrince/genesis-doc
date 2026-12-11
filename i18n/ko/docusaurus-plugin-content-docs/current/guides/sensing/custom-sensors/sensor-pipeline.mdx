@@ -1,0 +1,139 @@
+---
+sidebar_position: 1
+source_hash: bfc007eede52
+---
+
+# 센서 파이프라인
+
+센서 매니저는 `scene.step()`마다 모든 센서를 한 번 계산하고 결과를 저장하므로, `read()`는 아무것도 측정하지 않고 저장된 스냅숏을 복사합니다. [사용자 정의 센서](./writing-a-sensor.mdx)의 훅은 여기 보이는 단계들입니다.
+
+<Diagram id="sensor-pipeline" />
+
+## 읽기는 조회입니다 {/* #read-is-a-lookup */}
+
+실제 로봇은 제어 루프가 값을 요청할 때 값을 측정하는 경우가 드뭅니다. 펌웨어가 자체 주기로 하드웨어를 샘플링하고, 신호를 처리하고, 디지털 스냅숏을 공유 메모리에 쓰며, 애플리케이션은 거기에 있는 스냅숏을 읽습니다. Genesis World도 센서를 같은 방식으로 모델링합니다. 매니저는 `scene.step()` 동안 각 스냅숏을 쓰고, `read()`와 `read_ground_truth()`는 그것을 복사해 옵니다. 여기서 두 가지 성질이 나오며, 파이프라인의 나머지는 이 성질을 유지합니다.
+
+- **읽기는 한 스텝 안에서 멱등입니다.** 그 사이에 아무것도 다시 계산하지 않으므로, 같은 스텝에서 두 번 읽으면 같은 값을 반환합니다. 컨트롤러, 로거, 시각화 도구가 추가 비용 없이, 서로 어긋나지 않고 같은 센서를 읽을 수 있습니다.
+- **불완전성은 캡처 시점에 고정됩니다.** 파이프라인은 스냅숏을 쓸 때 노이즈, 바이어스, 드리프트를 더합니다. 따라서 지연된 읽기는 센서가 과거에 만든 노이즈 섞인 값을 정확히 반환합니다.
+
+## 매니저가 저장하는 것 {/* #what-the-manager-stores */}
+
+[`genesis/engine/sensors/sensor_manager.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/sensor_manager.py)의 `SensorManager`는 모든 센서의 저장소를 소유하고 매 스텝 갱신을 구동합니다. 센서는 자체 버퍼를 갖지 않습니다. 매니저가 저장소의 한 슬라이스를 주고, 센서는 훅 집합을 통해 그 슬라이스에 값을 계산해 넣습니다.
+
+매니저는 센서를 클래스별로 묶어, 한 번의 패스로 한 클래스의 모든 센서를 계산합니다. 클래스 안에서 각 센서는 한 버퍼의 연속된 슬라이스를 차지하며, 부착된 엔티티(entity) 순으로 정렬됩니다. 따라서 한 클래스의 모든 센서는 같은 dtype을 공유하지만 형태는 자유롭습니다. 레이캐스터의 패턴이나 온도 센서의 그리드는 배치 처리를 깨지 않고 판독값의 형태를 바꿉니다.
+
+매니저는 네 종류의 버퍼를 유지합니다.
+
+| 버퍼 | 담는 값 | 읽는 쪽 |
+|---|---|---|
+| 중간 캐시, dtype마다 하나 | `_post_process` 전, 현재 스텝의 작업 값 | 훅 |
+| 타임라인 링, dtype마다 참값(ground truth)용 하나와 측정값용 하나 | `_apply_transform` 후이자 하드웨어 불완전성 적용 전의 과거 스텝 값 | `_apply_transform`의 상태 유지 필터 |
+| 반환 공간 링, 클래스마다 참값용 하나와 측정값용 하나 | 각 과거 스텝의 완성된 스냅숏 | 지연, 이력 |
+| 반환 캐시, 클래스마다 참값용 하나와 측정값용 하나 | `read()`와 `read_ground_truth()`가 복사하는 값 | 읽기 |
+
+매니저는 반환 공간 링을 필요한 클래스, 즉 `delay`나 `history_length`가 있거나 `_post_process`를 재정의한 클래스에만 할당합니다. 링이 없으면 반환 캐시는 중간 캐시의 뷰이며, 스텝이 `read()`가 반환하는 값을 직접 씁니다.
+
+## 스텝별 파이프라인 {/* #per-step-pipeline */}
+
+`SensorManager.step()`은 먼저 타임라인 링을 회전시켜, 계산 훅이 새 슬롯 0에 쓰는 동안 슬롯 1이 이전 스텝을 계속 담도록 합니다. 그런 다음 각 [공유 컨텍스트](#shared-contexts)를 어떤 센서가 읽기 전에 한 번 갱신합니다. 마지막으로 클래스마다 다이어그램의 단계를 실행합니다.
+
+1. `_update_shared_cache`는 클래스의 모든 센서에 대해 참값과 측정 작업 값을 계산합니다. `SimpleSensor`는 이를 다이어그램의 고정된 훅 순서로 구현하며, [사용자 정의 센서 작성](./writing-a-sensor.mdx#optional-pipeline-hooks)에서 하나씩 설명합니다.
+2. `_post_process`는 각 분기를 중간 공간에서 반환 공간으로 변환합니다. 예를 들어 접촉 수를 불리언으로 바꿉니다.
+3. 매니저는 반환 공간 링을 회전시키고 완성된 두 스냅숏을 슬롯 0에 씁니다. 링은 `_post_process` 후에만 회전하므로, 그 호출 동안 슬롯 0에는 여전히 이전 출력이 있으며, 상태를 유지하는 `_post_process`가 이를 읽습니다.
+4. 참값 반환 캐시는 슬롯 0을 가져가고, `_apply_delay`는 `delay`초 전의 슬롯을 지터만큼 이동하여 측정값 반환 캐시에 복사합니다.
+
+매니저는 `_post_process`를 읽을 때마다가 아니라 스텝마다 분기별로 한 번 적용합니다. 그러면 변환 횟수는 읽는 쪽의 수와 무관하며, 상태를 유지하는 변환은 스텝마다 정확히 한 번 실행됩니다.
+
+## 참값과 측정값 {/* #ground-truth-and-measured */}
+
+모든 센서는 다이어그램의 두 분기를 파이프라인 전체에 걸쳐 유지하며, 각각을 자체 메서드로 읽습니다.
+
+- **`read()`** 메서드는 센서의 불완전성과 판독 지연을 적용한 측정값을 반환합니다. 하드웨어로 옮길 컨트롤러는 이 값을 사용해야 합니다.
+- **`read_ground_truth()`** 메서드는 같은 스텝의 값을 불완전성과 지연 없이 같은 형태로 반환합니다. 보상, 로깅, 디버깅에 사용합니다.
+
+참값 분기는 시뮬레이션된 양만 담으므로 판독 지연을 겪지 않습니다. 참값 반환 캐시는 링의 현재 슬롯을 가져가고, 측정값 분기는 더 오래된 슬롯을 샘플링합니다.
+
+## 이력과 지연 {/* #history-and-delay */}
+
+[`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length)를 `N`으로 설정하면, `read()`는 마지막 `N`개의 스냅숏을 배치 축 뒤의 새 축을 따라 쌓아 반환하며, 인덱스 0이 현재 스텝입니다.
+
+```python
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+    )
+)
+# ... after scene.build() and some steps ...
+window = contact.read()  # shape ([n_envs,] 4, 1)
+```
+
+이력과 지연은 모두 각 스텝의 완성된 스냅숏을 담는 측정값 반환 공간 링을 읽습니다. 타임라인 링은 하드웨어 불완전성 적용 전의 값을 담으므로, 그 링을 읽으면 잘못된 이력을 반환합니다. 매니저는 링의 크기를 지연에 지터용 슬롯 하나를 더한 것과 이력 중 더 과거까지 닿는 쪽에 맞춥니다.
+
+## 공유 컨텍스트 {/* #shared-contexts */}
+
+일부 센서는 여러 센서 종류에 공통인 비싼 자원이 필요합니다. 레이캐스터와 깊이 카메라는 같은 지오메트리를 대상으로 레이를 쏘며, 가속 구조를 종류마다 한 번씩 만들면 작업이 반복됩니다. **공유 컨텍스트**는 이런 자원으로, 한 번 만들어지고 이를 선언한 모든 종류가 읽습니다.
+
+[`SharedSensorContext`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/base_sensor.py)가 기반 클래스입니다. 센서 종류는 사용하는 컨텍스트를 두 번째 타입 파라미터로 지정하며, 같은 컨텍스트 클래스를 지정한 모든 종류는 매니저가 소유한 하나의 인스턴스를 받습니다.
+
+```python
+class RaycasterSensor(
+    KinematicSensorMixin, SimpleSensor[RaycasterOptions, RaycastContext, RaycasterSharedMetadata, RaycasterReturnType]
+): ...
+```
+
+컨텍스트는 센서 클래스의 **메타데이터**와 다릅니다. 메타데이터는 한 클래스의 센서별 파라미터를 모아 하나의 커널이 전부에 대해 실행되게 하며, 센서 수에 따라 커집니다. 컨텍스트는 여러 클래스가 읽는 하나의 자원이며, 크기는 센서 수와 무관합니다.
+
+컨텍스트는 최적화일 뿐이므로 모든 결과를 바꾸지 않아야 합니다. 매니저는 고정된 수명 주기로 컨텍스트의 일관성을 유지합니다.
+
+- **`activate()`:** 센서가 씬의 지오메트리가 존재하는 시점인 자신의 `build()`에서 호출합니다. 첫 호출이 자원을 만들고, 이후 호출은 아무것도 하지 않습니다. 어떤 센서도 활성화하지 않은 컨텍스트는 비어 있으며 비용이 들지 않습니다.
+- **`update()`:** 매니저가 클래스를 갱신하기 전에 스텝마다 한 번 호출하므로, 모든 센서가 같은 갱신된 자원을 읽습니다. 컨텍스트가 비활성 상태이면 아무것도 하지 않습니다.
+- **`reset()`, `destroy()`:** 매니저가 `scene.reset()` 시와 씬이 소멸될 때 호출합니다.
+
+비활성 컨텍스트를 읽으면 예외가 발생하므로, 센서는 어떤 센서가 활성화한 자원만 읽을 수 있습니다.
+
+## 클래스 전체를 한 번에 읽기 {/* #reading-a-whole-class-at-once */}
+
+로거나 정책의 관측값처럼 모든 센서를 소비하는 쪽을 위해, `scene.read_sensors()`와 `entity.read_sensors()`는 한 번의 호출로 센서 클래스마다 텐서 하나를 반환합니다. 각각은 센서 종류 태그 `gs.sensors.types.<Name>`을 형태 `([n_envs,] [history,] class_size)`의 텐서에 대응시키며, 이력 축은 클래스의 센서에 이력이 있을 때 존재합니다.
+
+```python
+data = scene.read_sensors()  # every sensor of the scene, grouped by class
+data = robot.read_sensors()  # the sensors attached to this entity
+```
+
+결과는 새 텐서이므로, 호출한 쪽이 매니저의 저장소를 건드리지 않고 수정할 수 있습니다.
+
+## 파이프라인을 결정하는 옵션 {/* #options-that-shape-the-pipeline */}
+
+두 옵션 클래스가 파이프라인에 값을 공급합니다. `SensorOptions`는 모든 센서가 갖는 타이밍 옵션을 담고, `SimpleSensorOptions`는 `SimpleSensor`가 `_apply_hardware_imperfections`에서 적용하는 불완전성을 추가합니다.
+
+| 옵션 | 파이프라인에서의 효과 |
+|---|---|
+| [`delay`](api:genesis.options.sensors.options.SensorOptions.delay) | `read()`가 측정값 반환 공간 링을 몇 초 전까지 거슬러 샘플링하는지입니다. Genesis World는 이를 정수 스텝으로 반올림합니다. |
+| [`jitter`](api:genesis.options.sensors.options.SensorOptions.jitter) | 스텝마다 환경별로 `[0, jitter)`에서 균일하게 뽑는 추가 지연입니다. 최대 `delay`이며, 최대 타임스텝 하나입니다. |
+| [`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) | 양수이면 `read()`가 마지막 `history_length`개의 스냅숏을 반환하며, 인덱스 0이 현재 스텝입니다. |
+| [`noise`](api:genesis.options.sensors.options.SimpleSensorOptions.noise) | 스텝마다 뽑는 평균 0인 가우시안 노이즈의 표준 편차입니다. |
+| [`bias`](api:genesis.options.sensors.options.SimpleSensorOptions.bias) | 일정한 오프셋입니다. |
+| [`random_walk`](api:genesis.options.sensors.options.SimpleSensorOptions.random_walk) | 스텝에 걸쳐 누적되는 드리프트의 한 스텝 표준 편차입니다. |
+| [`resolution`](api:genesis.options.sensors.options.SimpleSensorOptions.resolution) | 양자화 간격으로, 판독값을 그 배수로 반올림합니다. 0.0이면 반올림하지 않습니다. |
+
+`SimpleSensor`는 랜덤 워크, 노이즈, 바이어스 순으로 더하고, 합을 마지막에 반올림합니다. 이를 타임라인 링이 아닌 스텝의 작업 값에 적용하므로, `_apply_transform`의 상태 유지 필터는 판독 노이즈를 보지 않습니다.
+
+## 링 파이프라인 밖의 센서 {/* #sensors-outside-the-ring-pipeline */}
+
+카메라 센서는 읽을 때 렌더링하므로 `uses_ring_pipeline = False`를 설정하고 링을 할당하지 않습니다. 지연, 지터, 이력은 모두 반환 공간 링이 필요하므로, 기반 클래스는 이런 센서를 생성할 때 해당 옵션을 거부합니다.
+
+```python
+# Sensor.__init__
+if not self.uses_ring_pipeline:
+    if options.delay > 0.0:
+        gs.raise_exception(f"{type(self).__name__} does not support `delay`; got delay={options.delay}.")
+```
+
+나머지 모든 내장 센서(IMU, 접촉, 접촉력, 조인트 토크, 레이캐스터, 깊이 카메라, 표면 거리, 온도, 촉각 센서)는 `SimpleSensor`를 상속하며 전체 파이프라인을 실행합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [사용자 정의 센서 작성](./writing-a-sensor.mdx): 자체 센서 종류를 추가하기 위해 재정의할 훅과, 그 형태 및 dtype 계약입니다.
+- [센서](../index.mdx): 내장 센서를 부착하고 읽는 방법입니다.

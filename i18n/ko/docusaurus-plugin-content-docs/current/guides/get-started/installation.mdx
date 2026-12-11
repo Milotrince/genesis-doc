@@ -1,0 +1,52 @@
+---
+sidebar_position: 1
+source_hash: c490819bb7dc
+---
+
+# 설치
+
+0. 사전 요구 사항을 확인합니다. Python 3.12에서 3.14까지가 필요하고, GPU에서 시뮬레이션한다면 그 GPU의 드라이버도 필요합니다. NVIDIA GPU에서는 드라이버가 사용하는 CUDA 버전을 지원해야 합니다.
+1. 사용하는 플랫폼과 CUDA 버전에 맞는 [공식 안내](https://pytorch.org/get-started/locally/)에 따라 PyTorch를 설치합니다.
+2. pip으로 Genesis World를 설치합니다.
+
+   ```bash
+   pip install genesis-world
+   ```
+
+   [uv](https://docs.astral.sh/uv/) 프로젝트에서는 대신 다음과 같이 추가합니다.
+
+   ```bash
+   uv add genesis-world
+   ```
+
+<div className="step-done">
+
+설치를 확인하려면 [안녕, Genesis World](./hello-genesis-world.mdx)를 실행합니다.
+
+</div>
+
+## 지원 플랫폼 {/* #supported-platforms */}
+
+`gs.init()`은 시뮬레이션을 실행할 백엔드를 선택합니다. `gs.gpu`는 머신에 있는 GPU 백엔드로 결정됩니다. NVIDIA는 `gs.cuda`, ROCm을 통한 AMD는 `gs.amdgpu`, Apple Silicon은 `gs.metal`입니다. GPU 백엔드가 없으면 경고와 함께 `gs.cpu`로 대체합니다. `gs.cpu`는 어디서나 실행됩니다.
+
+| 백엔드 | 하드웨어 | OS | PyTorch |
+|---|---|---|---|
+| `gs.cpu` | 모든 CPU | Linux, macOS, Windows | 2.8 이상 |
+| `gs.cuda` | NVIDIA GPU | Linux, Windows | 2.8 이상 |
+| `gs.amdgpu` | AMD GPU | Linux, Windows | 2.11 이상 |
+| `gs.metal` | Apple Silicon GPU | macOS | 2.12 이상 |
+
+뷰어와 오프스크린 렌더링은 모든 플랫폼에서 실행됩니다.
+
+## 선택 구성 요소 {/* #optional-components */}
+
+핵심 물리 엔진 위의 기능을 쓰려면 다음 추가 구성 요소를 설치합니다. 기본 설치에는 이미 강체 솔버와 연성체(soft body) 솔버, 뷰어, 래스터라이저가 포함되어 있습니다.
+
+| 기능 | 설치 | 참고 |
+|---|---|---|
+| 사실적인 프레임을 위한 Nyx 렌더러 | `pip install gs-nyx` | [Nyx 렌더러](../rendering/nyx-renderer.mdx) |
+| [libuipc](https://github.com/spiriMirror/libuipc) 기반 IPC 커플러([`gs.options.IPCCouplerOptions`](api:gs.options.IPCCouplerOptions)) | `pip install pyuipc`, NVIDIA GPU가 있는 Linux 및 Windows x86 | [IPC 커플러](../physics/coupling/ipc-coupler.mdx) |
+| USD 에셋 | `pip install "genesis-world[usd]"` | [USD 가져오기](../assets/usd-import.mdx#installation) |
+| [LuisaCompute](https://github.com/LuisaGroup/LuisaCompute) 기반 레이 트레이서 | 소스에서 빌드 | [카메라](../rendering/cameras.mdx) |
+
+저희는 LuisaCompute 레이 트레이서보다 Nyx를 권장합니다. LuisaCompute 레이 트레이서는 더 이상 사용되지 않습니다.

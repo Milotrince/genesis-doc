@@ -1,0 +1,102 @@
+---
+sidebar_position: 3
+---
+
+# Equality constraints
+
+An **equality constraint** ties two rigid links together, and the rigid solver keeps the geometric relationship between them: two points that coincide, a relative pose that stays fixed, or joint values that move together. A model file declares most of them, and they hold for the whole simulation. You can also add and remove two kinds, the **weld** and the **screw**, while the simulation runs, so a suction gripper can pick an object up and let it go.
+
+[`examples/rigid/suction_cup.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/suction_cup.py) runs that cycle: a Franka arm reaches a cube, welds it to its hand, lifts and carries it, then releases it.
+
+## Welding two links at runtime
+
+A weld freezes the relative pose of two links, in translation and rotation, at the values they have when you add it. The methods belong to the rigid solver rather than to an entity, because a weld usually joins links of two different entities. Reach the solver as `scene.rigid_solver` once the scene is built:
+
+```python
+rigid = scene.rigid_solver
+link_cube = cube.get_link("box_baselink").idx
+link_franka = franka.get_link("hand").idx
+rigid.add_weld_constraint(link_cube, link_franka)
+```
+
+[`add_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_weld_constraint) takes global link indices, the `idx` of each link, and the two links must differ. Bring the end-effector into contact with the object before you weld: the weld holds whatever offset the two links have, so an object welded from a distance hangs in the air beside the gripper.
+
+[`delete_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_weld_constraint) releases the object, given the same two link indices. From then on contact and gravity act on it alone, so it falls unless something supports it:
+
+```python
+rigid.delete_weld_constraint(link_cube, link_franka)
+```
+
+## Selected environments
+
+In a [parallel simulation](../get-started/parallel-simulation.mdx), both calls take `envs_idx` to act on some environments only, and act on all of them when you omit it. The link indices are the same in every environment:
+
+```python
+scene.build(n_envs=4)
+
+rigid.add_weld_constraint(link_cube, link_franka, envs_idx=(0, 1, 2))
+rigid.delete_weld_constraint(link_cube, link_franka, envs_idx=(0, 1))
+```
+
+## Sizing the pool of dynamic constraints
+
+The welds and screws you add at runtime share a pool that the build sizes once. [`max_dynamic_constraints`](api:genesis.options.solvers.RigidOptions.max_dynamic_constraints) on [`gs.options.RigidOptions`](api:genesis.options.solvers.RigidOptions) sets how many of them each environment holds at once:
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(max_dynamic_constraints=16),
+)
+```
+
+:::warning
+
+Adding a constraint to a full pool raises an error that names `max_dynamic_constraints`, and so does adding a second weld between two links that are already welded. In both cases no environment receives the new constraint. Delete the welds you no longer need, and size the pool for the most you hold at once.
+
+:::
+
+## Reading the active welds
+
+[`get_weld_constraints`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.get_weld_constraints) returns the active welds as a dictionary of tensors. `link_a` and `link_b` hold the link indices, padded with `-1`, and `force` holds the force of each constraint:
+
+```python
+welds = rigid.get_weld_constraints()
+welds["link_a"]  # shape (n_envs, n_welds_max)
+welds["force"]  # shape (n_envs, n_welds_max, 6)
+```
+
+`n_welds_max` is the largest number of welds in any one environment, and a scene without parallel environments counts as one environment here. Pass `as_tensor=False` for a tuple with one entry per environment and no padding, and `to_torch=False` for NumPy arrays.
+
+## Screwing one link along another
+
+A screw constraint lets one link turn about an axis attached to another and advance along it by `pitch` meters per full turn, such as a nut on a bolt. [`add_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_screw_constraint) takes the axis in the frame of the first link, an optional travel `limit` in meters counted from the current pose, and an optional dry friction `frictionloss`. This excerpt from [`examples/rigid/screw_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/screw_constraint.py) screws a nut onto a bolt with a 3 mm thread pitch and stops it at the head of the bolt:
+
+```python title="examples/rigid/screw_constraint.py"
+rigid.add_screw_constraint(
+    bolt_idx,
+    nut_idx,
+    axis=(0.0, 0.0, 1.0),
+    pitch=3.0e-3,
+    limit=(NUT_SEAT_X - NUT_START_POS[0], math.inf),
+    frictionloss=0.002,
+)
+```
+
+`pitch` is in meters per turn, positive for a right-handed thread, and `frictionloss` is a torque in N·m about the axis. A pitch of zero gives a revolute motion, and an infinite pitch a prismatic one. The two links stop colliding with each other while the constraint holds. Screw constraints raise when the scene is built with `requires_grad=True`, and the SAP coupler rejects the travel limit and the dry friction. [`delete_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_screw_constraint) removes one.
+
+## Constraint types
+
+Genesis World has four types of equality constraint. A model file declares them in an MJCF `<equality>` block, or a joint constraint in a URDF `<mimic>` tag.
+
+| Type | Holds | Declared in | Runtime methods |
+|---|---|---|---|
+| Connect | One point of each link at the same position (3 dofs removed), as a ball joint does. | MJCF | None |
+| Weld | The relative pose (6 dofs removed). | MJCF, or at runtime | `add_weld_constraint`, `delete_weld_constraint` |
+| Screw | A helical motion about an axis of the first link (5 dofs removed), with optional travel limits and dry friction. | At runtime | `add_screw_constraint`, `delete_screw_constraint` |
+| Joint | One joint value as a polynomial of another, or at a constant offset when the model names a single joint. | MJCF, URDF | None |
+
+A connect or a joint constraint lives as long as the model that declares it, so change the model file to remove one.
+
+## See also
+
+- [Constraint model](../../concepts/physics/rigid-solver/constraints.mdx#equality-constraints): how the solver enforces equality constraints.
+- [Inverse kinematics and motion planning](../robot-control/ik-and-motion-planning.mdx): the IK that brings the hand to the cube in the suction example.

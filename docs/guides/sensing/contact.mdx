@@ -1,0 +1,137 @@
+---
+sidebar_position: 2
+---
+
+# Contact and force sensors
+
+[`Contact`](api:genesis.options.sensors.options.Contact), [`ContactForce`](api:genesis.options.sensors.options.ContactForce), and [`JointTorque`](api:genesis.options.sensors.options.JointTorque) read how a link or a joint of a rigid entity interacts with the rest of the scene, straight from the contacts and forces the rigid solver resolves. They return one value per link or per dof. For a dense field of readings across a surface, use the [tactile sensors](./tactile.mdx).
+
+<Figure src="/media/images/contact_force_sensor.png" alt="A Go2 quadruped standing on a ground plane, with a magenta arrow drawn at each foot showing the contact force reported by that foot's ContactForce sensor" />
+
+| Sensor | `read()` returns | Shape | Frame and units |
+|---|---|---|---|
+| `Contact` | in-contact flag | `([n_envs,] 1)` | bool |
+| `ContactForce` | net contact force on the link | `([n_envs,] 3)` | link frame, N |
+| `JointTorque` | actuator effort per dof | `([n_envs,] n_dofs)` | N·m for a revolute dof, N for a prismatic dof |
+
+## Contact and contact force
+
+`Contact` reports whether one link touches anything, and `ContactForce` reports the net contact force on it, rotated into the frame of the link. The complete script, [`examples/sensors/contact_force_go2.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/contact_force_go2.py), mounts one sensor on each foot of a Go2 quadruped and draws the force as an arrow, as in the figure above. Pass `--no-force` to use `Contact` instead.
+
+```python title="examples/sensors/contact_force_go2.py"
+foot_link_names = ("FR_foot", "FL_foot", "RR_foot", "RL_foot")
+go2 = scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0.0, 0.0, 0.2),
+        links_to_keep=foot_link_names,
+    )
+)
+
+for link_name in foot_link_names:
+    if not args.no_force:
+        sensor_options = gs.sensors.ContactForce(
+            entity_idx=go2.idx,
+            link_idx_local=go2.get_link(link_name).idx_local,
+            draw_debug=True,
+        )
+    # ... a Contact sensor under --no-force, and the options of its plot ...
+    sensor = scene.add_sensor(sensor_options)
+```
+
+After the scene is built and stepped, read the force:
+
+```python
+force = sensor.read()  # N, in the link frame, shape ([n_envs,] 3)
+```
+
+Both sensors take `filter_link_idx`, a list of **global** link indices whose contacts with the sensor link they ignore. Use it to scope a reading, for instance to the force on a foot from the ground without self-contact. `Contact` sets its flag when the number of contacts on the link exceeds [`threshold`](api:genesis.options.sensors.options.Contact.threshold). `ContactForce` zeroes each axis whose magnitude is below [`min_force`](api:genesis.options.sensors.options.ContactForce.min_force) and clips each axis at [`max_force`](api:genesis.options.sensors.options.ContactForce.max_force).
+
+## Joint torque
+
+`JointTorque` measures the effort each actuator delivers at its output shaft: a torque for a revolute dof, a force for a prismatic dof. Contact appears in this reading as a change in the effort the joints supply, so the sensor detects interaction without a contact sensor on the touching link. The reading is
+
+```python
+actuator_force = tau_control - armature * qacc + tau_frictionloss + tau_damping
+```
+
+where `qacc` is the joint acceleration after the constraint solve. Gravity, Coriolis, and contact loads all enter through `qacc`, so an arm moving in free space reads its gravity and Coriolis load, and an arm pressing into an obstacle also reads the contact reaction.
+
+The complete script, [`examples/sensors/joint_torque_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/joint_torque_franka.py), pushes a Franka arm against a fixed box and plots the commanded torque against the sensed one:
+
+```python title="examples/sensors/joint_torque_franka.py"
+motors_dof = (0, 1, 2, 3, 4, 5, 6)
+# ...
+joint_torque = scene.add_sensor(
+    gs.sensors.JointTorque(
+        entity_idx=franka.idx,
+        dofs_idx_local=motors_dof,
+    )
+)
+# ...
+tau_sensor = joint_torque.read()
+```
+
+`read()` returns one effort per dof of `dofs_idx_local`, with shape `([n_envs,] n_dofs)`, and `dofs_idx_local=None` selects every dof of the entity.
+
+## Reading contacts without a sensor
+
+To inspect the individual contacts of the last step, call [`get_contacts()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_contacts) on a rigid entity. It returns a `dict` of tensors with one entry per contact involving the entity, which is convenient for scripts and debugging:
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene()
+plane = scene.add_entity(gs.morphs.Plane())
+ball = scene.add_entity(gs.morphs.Sphere(radius=0.2, pos=(0.0, 0.0, 0.5)))
+
+scene.build()
+for _ in range(200):
+    scene.step()
+
+contacts = ball.get_contacts()
+positions = contacts["position"]  # world frame, m, shape (n_contacts, 3)
+forces = contacts["force_a"]  # force on geom A, N, shape (n_contacts, 3)
+```
+
+Scalar and index fields have shape `([n_envs,] n_contacts)`, and vector fields `([n_envs,] n_contacts, 3)`:
+
+| Key | Meaning |
+|---|---|
+| `geom_a`, `geom_b` | Global indices of the two geoms in contact. `scene.rigid_solver.geoms[idx]` returns the geom. |
+| `link_a`, `link_b` | Global indices of the links that own them. `scene.rigid_solver.links[idx]` returns the link. |
+| `position` | Contact point in the world frame, m. |
+| `normal` | Contact normal, a unit vector in the world frame. |
+| `penetration` | Penetration depth, m, positive when the geoms overlap. |
+| `force_a`, `force_b` | Contact force on geom A and on geom B, equal and opposite, N. |
+| `valid_mask` | Which rows are real contacts. Present with parallel environments only. |
+
+Pass `with_entity` to keep the contacts with one other entity. Passing the entity itself keeps its self-collisions alone, and `exclude_self_contact=True` drops them:
+
+```python
+contacts = ball.get_contacts(with_entity=plane)
+```
+
+`get_contacts()` returns `None` after you change the state of the scene, until the next step finds the contacts again.
+
+:::note
+
+With parallel environments, every field is padded to the largest contact count across the environments, so the tensors stay rectangular. Filter the rows with `valid_mask`, of shape `(n_envs, n_contacts)`, before using them. A scene without parallel environments returns only the real contacts and no `valid_mask`.
+
+:::
+
+For the total contact force on each link instead of the individual points, call [`get_links_net_contact_force()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_links_net_contact_force). It returns the external contact force the solver applied to every link of the entity, in the world frame:
+
+```python
+net = ball.get_links_net_contact_force()  # world frame, N, shape ([n_envs,] n_links, 3)
+```
+
+For a ball at rest on the ground, this force balances its weight. Prefer a sensor over these calls in a control or training loop: `ContactForce` returns the same kind of quantity for one link in its own frame, and adds history, noise, and delay.
+
+## See also
+
+- [Tactile sensors](./tactile.mdx): dense per-taxel contact readings for tactile skins.
+- [Sensors](./index.mdx): measured and ground-truth reads, history, and batched reads with `scene.read_sensors()`.
+- [Custom sensors](./custom-sensors/index.mdx): the sensor pipeline, and how to add your own sensor type.

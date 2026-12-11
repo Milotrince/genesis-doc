@@ -1,0 +1,212 @@
+---
+sidebar_position: 3
+source_hash: 460bae6f1596
+---
+
+# ロボットの制御
+
+<Video src="/media/videos/control_your_robot.mp4" label="状態の直接書き込みで姿勢間を瞬時に切り替え、続いて PD 制御で同じ姿勢間を移動する Franka アーム" />
+
+このチュートリアルでは、[こんにちは、Genesis World](./hello-genesis-world.mdx) の Franka アームを 3 つの方法で動かします。ジョイント位置を直接書き込む方法、組み込みの [PD コントローラー](https://en.wikipedia.org/wiki/Proportional%E2%80%93integral%E2%80%93derivative_controller)に目標値を送る方法、そして力を加える方法です。完全なスクリプトは [`examples/tutorials/control_your_robot.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/control_your_robot.py) で、上の動画はこのスクリプトで作成しています。
+
+コマンドの種類ごとに、シミュレーションに入る箇所が異なります。
+
+<Diagram id="control-entry-points" />
+
+## シーンの準備 {/* #scene-setup */}
+
+シーンはこんにちは、Genesis World のものと同じで、タイムステップは 0.01 秒、ビューアーを開いています。
+
+```python
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,
+    ),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(0, -3.5, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=30,
+    ),
+    show_viewer=True,
+)
+
+plane = scene.add_entity(
+    gs.morphs.Plane(),
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(
+        file="xml/franka_emika_panda/panda.xml",
+    ),
+)
+scene.build()
+```
+
+以下のコマンドはすべてビルドの後に実行します。
+
+## ジョイントと自由度（degree of freedom、dof） {/* #joints-and-dofs */}
+
+**ジョイント**はリンクをその親に接続し、**自由度**はジョイントの 1 つの独立な座標です。回転ジョイントと直動ジョイントは 1 自由度、ボールジョイントは 3 自由度、フリージョイントは 6 自由度を持ちます。Franka アームには腕の 7 つの回転ジョイントと指の 2 つの直動ジョイントがあるので、9 自由度です。
+
+制御メソッドはどれも自由度をインデックスで指定します。そこで、まずモデルファイルのジョイント名を自由度のインデックスに対応付けます。
+
+```python
+joints_name = (
+    "joint1",
+    "joint2",
+    "joint3",
+    "joint4",
+    "joint5",
+    "joint6",
+    "joint7",
+    "finger_joint1",
+    "finger_joint2",
+)
+motors_dof_idx = [franka.get_joint(name).dofs_idx_local[0] for name in joints_name]
+```
+
+[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) は、ジョイントの自由度をエンティティ（entity）内で数えたインデックスで列挙します。ここでは各ジョイントが 1 自由度なので `[0]` を付けています。ローカルインデックスとグローバルインデックスについては[命名とインデックス](../using-the-api/naming-and-indexing.mdx)で説明しています。
+
+## 制御ゲイン {/* #control-gains */}
+
+PD コントローラーは 2 つのゲインから自由度にかかる力を計算します。`kp`（剛性）は位置誤差に比例して自由度を目標へ引き寄せ、`kv`（減衰）は速度に逆らう力を加えてオーバーシュートを防ぎます。モデルファイルにこれらの値がある場合、Genesis World はファイルから読み取ります。挙動がファイルに依存しないよう、明示的に設定します。
+
+```python
+franka.set_dofs_kp(
+    kp=np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 100, 100]),
+    dofs_idx_local=motors_dof_idx,
+)
+franka.set_dofs_kv(
+    kv=np.array([450, 450, 350, 350, 200, 200, 200, 10, 10]),
+    dofs_idx_local=motors_dof_idx,
+)
+franka.set_dofs_force_range(
+    lower=np.array([-87, -87, -87, -87, -12, -12, -12, -100, -100]),  # N*m for revolute dofs, N for prismatic
+    upper=np.array([87, 87, 87, 87, 12, 12, 12, 100, 100]),
+    dofs_idx_local=motors_dof_idx,
+)
+```
+
+[`set_dofs_force_range`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_force_range) はコントローラーの出力に上限を設けます。これらのメソッドはいずれも、値の配列と、その値を適用する自由度のインデックスを要素ごとに対応させて受け取ります。制御 API の他の部分も同じパターンに従います。2 つのゲインを調整するインタラクティブな図は[ジョイントとアクチュエーター](../physics/joints-and-actuators.mdx)にあります。
+
+## 状態の設定と制御 {/* #set-the-state-or-control-it */}
+
+`set_*` と `control_*` は見た目は似ていますが、動作は異なります。
+
+- **`set_*`** は動力学を介さずに状態を直接書き込みます。自由度は即座に新しい値になります。
+- **`control_*`** は PD コントローラーに目標値を与えます。コントローラーは力の範囲内で力を生成し、数ステップかけて自由度を目標へ動かします。
+
+[`set_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_position) は、エピソードのリセットや、ロボットを開始姿勢に置くために使い、制御ループの中では使いません。デフォルトではエンティティのすべての自由度の速度もゼロにするため、ロボットは静止状態から始まります。速度を保持するには `zero_velocity=False` を渡します。
+
+```python
+for i in range(150):
+    if i < 50:
+        franka.set_dofs_position(np.array([1, 1, 0, 0, 0, 0, 0, 0.04, 0.04]), motors_dof_idx)
+    elif i < 100:
+        franka.set_dofs_position(np.array([-1, 0.8, 1, -2, 1, 0.5, -0.5, 0.04, 0.04]), motors_dof_idx)
+    else:
+        franka.set_dofs_position(np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]), motors_dof_idx)
+    scene.step()
+```
+
+ビューアーでは、アームが 50 ステップごとに新しい姿勢へ瞬時に移ります。
+
+## PD 制御と力制御 {/* #pd-and-force-control */}
+
+[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) は、同じ目標値をコントローラーを通して送ります。コントローラーは目標値を置き換えるまで保持するので、呼び出しは 1 回で足ります。
+
+```python
+franka.control_dofs_position(
+    np.array([1, 1, 0, 0, 0, 0, 0, 0.04, 0.04]),
+    motors_dof_idx,
+)
+```
+
+コマンドは指定した自由度にだけ適用され、他の自由度は以前のコマンドを保持します。そのため、異なる自由度を異なる制御モードで同時に動かせます。ここでは最初の自由度が速度目標に従い、残りは位置制御のままです。
+
+```python
+# control first dof with velocity, and the rest with position
+franka.control_dofs_position(
+    np.array([0, 0, 0, 0, 0, 0, 0, 0, 0])[1:],
+    motors_dof_idx[1:],
+)
+franka.control_dofs_velocity(
+    np.array([1.0, 0, 0, 0, 0, 0, 0, 0, 0])[:1],
+    motors_dof_idx[:1],
+)
+```
+
+[`control_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_force) はコントローラーを経由せず、トルク（直動の自由度では力）を直接加えます。力がゼロの場合、アームは重力に任され、落下します。
+
+```python
+franka.control_dofs_force(
+    np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    motors_dof_idx,
+)
+```
+
+## 力の読み取り {/* #read-the-forces-back */}
+
+2 つのゲッターが、直前のステップで各自由度にかかった力を返します。
+
+```python
+print("control force:", franka.get_dofs_control_force(motors_dof_idx))
+print("internal force:", franka.get_dofs_force(motors_dof_idx))
+```
+
+[`get_dofs_control_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_control_force) は、コントローラーが加えた力を力の範囲でクランプしたものです。力制御では、与えたコマンドと等しくなります。[`get_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_force) は、これに受動的な減衰力と剛性による力を加え、重力、コリオリ効果、遠心効果によるバイアス力を差し引いたものです。拘束力、接触力、外力は含みません。
+
+どちらも直前のステップの値を返すため、その後に設定した目標値は次のステップの後にはじめて反映されます。`set_*` を呼び出した後は、次のステップで力が再計算されるまで、どちらも `None` を返します。
+
+## リンクを押す {/* #push-a-link */}
+
+`control_*` メソッドは自由度に作用します。代わりにデカルト空間でリンクを押したりひねったりするには、[`apply_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.apply_external_wrench) で**レンチ**（力とトルクの組）を加えます。スラスター、風、搭載物の引っ張り、あるいはコントローラーの回復性能を試す外乱に使います。
+
+レンチは 1 ステップだけ作用した後に消去されます。作用させたいステップごとに、毎回加え直します。
+
+```python
+hand = franka.get_link("hand")
+
+for i in range(150):
+    # push the hand straight up in the world frame, 50 N
+    hand.apply_external_wrench(force=(0.0, 0.0, 50.0))
+    scene.step()
+```
+
+力の単位はニュートン、トルクの単位はニュートンメートルで、どちらも省略できます。`apply_external_force` と `apply_external_torque` は、片方だけを加えるためのショートカットです。1 回の呼び出しで複数のリンクを押すには、[`RigidEntity.apply_links_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.apply_links_external_wrench) を使います。同じ引数に加えて `links_idx_local` を受け取り、力とトルクの形状は `([n_envs,] n_links, 3)` です。
+
+3 つのキーワード引数で、レンチが作用する位置と、レンチを与える座標系を指定します。
+
+- **[`ref`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.apply_external_wrench):** 基準座標系です。リンクの原点（[`gs.link_ref_frame.link_origin`](api:gs.link_ref_frame)）か、リンクの重心（`gs.link_ref_frame.link_COM`）のいずれかです。`pos` を指定しない場合、力はこの座標系の原点に作用します。
+- **`local`:** `local=True` の場合、力、トルク、`pos` を基準座標系の軸で与え、メソッドの呼び出し時に Genesis World がワールド座標系に変換します。ステップごとに加え直すと、ローカルな力はリンクの向きに追従します。
+- **`pos`:** 力が作用する点で、力が生むトルクのモーメントアームを決めます。`local=True` の場合は基準座標系の原点からのオフセット、それ以外の場合はワールド座標での位置です。
+
+重心から離れた点に加えた力は、リンクを押すと同時に回転させます。ビューアーの[マウス操作プラグイン](../viewer/viewer-plugins.mdx)はこの仕組みで動作します。つかんだ点を引っ張るので、リンクはカーソルに追従して振れます。
+
+## 吸着カップによるピックアンドプレース {/* #pick-and-place-with-a-suction-cup */}
+
+産業用の吸着グリッパーは、オンの間は物体を剛に保持します。そのため、把持している間は物体をグリッパーに weld することでモデル化できます。剛体ソルバーの [`add_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_weld_constraint) と [`delete_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_weld_constraint) は、取り付けまたは切り離す 2 つのリンクのインデックスを受け取ります。実行可能な版は [`examples/rigid/suction_cup.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/suction_cup.py) です。ハンドを立方体の上に動かし、両者を weld し、立方体を運んでから放します。
+
+[逆運動学（inverse kinematics）](../robot-control/ik-and-motion-planning.mdx)でハンドを立方体の上に動かし、立方体のリンクを `hand` リンクに weld します。
+
+```python title="examples/rigid/suction_cup.py"
+# ... hand moved above the cube with inverse_kinematics and control_dofs_position ...
+rigid = scene.rigid_solver
+link_cube = cube.get_link("box_baselink").idx
+link_franka = franka.get_link("hand").idx
+rigid.add_weld_constraint(link_cube, link_franka)
+```
+
+weld が有効な間、立方体はハンドに追従するので、運ぶには IK の目標値を送り続けます。1 回の呼び出しで放します。
+
+```python title="examples/rigid/suction_cup.py"
+rigid.delete_weld_constraint(link_cube, link_franka)
+```
+
+weld は 2 つのリンクの相対姿勢を固定し、コンプライアンスも保持力の上限もありません。物理的に妥当な把持にするには、代わりに指で物体をつかみます。weld やその他の実行時の拘束については[等式拘束](../physics/equality-constraints.mdx)で説明しています。
+
+## 関連項目 {/* #see-also */}
+
+- [ジョイントとアクチュエーター](../physics/joints-and-actuators.mdx): 自由度のパラメーターとアクチュエーターのモデル。
+- [逆運動学と動作計画（motion planning）](../robot-control/ik-and-motion-planning.mdx): 目標とするエンドエフェクターの姿勢から求めるジョイントの目標値。

@@ -1,0 +1,128 @@
+---
+sidebar_position: 3
+source_hash: 085927426b8d
+---
+
+# 구속 조건 모델
+
+구속 조건 풀이는 강체 서브스텝의 세 번째 계층입니다. [충돌 감지](./collision-detection.mdx)에서 나온 접촉, 조인트 한계, 등식 구속 조건을 받아, 이 모두를 함께 만족하는 가속도를 찾습니다. 모든 구속 조건은 하나의 최적화 문제의 행 하나 이상이 되며, 솔버는 서브스텝마다 이 문제를 한 번 최소화합니다. 이 정식화는 *소프트*합니다. 구속 조건은 강하고 감쇠가 있는 스프링처럼 작용하며 작은 위반을 허용합니다.
+
+<Diagram id="constraint-solve" />
+
+## 구속 조건 시스템 {/* #constraint-system */}
+
+모든 자유도(degree of freedom)의 가속도를 $a = \ddot q$, 질량 행렬(mass matrix)을 $M(q)$, [순동역학](./forward-dynamics.mdx)이 계산한 구속되지 않은 가속도를 $a^{\text{unc}} = M^{-1}\tau$라고 씁니다. 각 구속 조건 행은 가속도를 그 행이 구속하는 좌표로 대응시키는 $J$의 자코비안 행과, 그 좌표에 대한 기준 가속도 $a_{\text{ref}}$를 가집니다.
+
+솔버는 질량 행렬을 계량으로 하여 $a^{\text{unc}}$에 가장 가까우면서 $Ja$를 $a_{\text{ref}}$쪽으로 이끄는 가속도를 찾습니다.
+
+$$
+\min_{a}\;
+\tfrac12\,(a - a^{\text{unc}})^\top M\,(a - a^{\text{unc}})
+\;+\;
+\tfrac12\,(Ja - a_{\text{ref}})^\top D\,(Ja - a_{\text{ref}}).
+$$
+
+대각 행렬 $D$는 각 행의 강성입니다. $D_{ii}$가 크면 $Ja$를 $a_{\text{ref}}$가까이 유지하고, 작으면 벗어나게 둡니다. $D$는 유한하므로 어떤 구속 조건도 정확히 지켜지지 않으며, 여기서 *소프트*는 이것을 뜻합니다.
+
+활성 행에서 목적 함수는 이차식이며, 그래디언트와 헤세 행렬은 다음과 같습니다.
+
+$$
+g = M\,(a - a^{\text{unc}}) + J^\top D\,(Ja - a_{\text{ref}}),
+\qquad
+H = M + J^\top D\,J.
+$$
+
+등식 구속 조건은 양방향으로 당기며 항상 활성입니다. 접촉과 조인트 한계는 *부등식*입니다. 접촉은 밀기만 하고, 한계는 조인트가 한계에 도달해야 작용합니다. 부등식 행은 위반되는 동안에만 활성이며, 접촉의 마찰 행은 마찰 원뿔(friction cone)로 제한됩니다. 풀이가 진행되는 동안 직선 탐색이 어떤 부등식 행이 활성인지 결정합니다.
+
+## 구속 조건 유형 {/* #constraint-types */}
+
+모든 구속 조건은 자코비안 행, 기준 가속도, 강성이라는 같은 세 부분으로 귀결됩니다. 유형마다 이들을 만드는 방식이 다릅니다.
+
+### 접촉과 마찰 {/* #contacts-and-friction */}
+
+각 접촉점은 마찰 원뿔과 켜 둔 추가 마찰 행에 따라 3~10개의 행으로 이루어진 블록이 됩니다. [`RigidOptions`](api:gs.options.RigidOptions)의 `max_contacts`가 접촉점의 수를 제한합니다. 두 원뿔 모두에서 기준 가속도는 침투 깊이에 따라 커지므로, 더 깊은 접촉일수록 더 세게 밀어냅니다.
+
+[`friction_cone`](api:genesis.options.solvers.RigidOptions.friction_cone)은 행이 마찰을 제한하는 방식을 선택합니다. 아래 그림에서 힘을 드래그하거나 $\mu$를 바꾸어, 법선력이 1인 접촉의 접평면에서 두 원뿔을 비교합니다.
+
+<FrictionCone />
+
+**각뿔 원뿔.** `friction_cone=gs.friction_cone.pyramidal`이면 접촉점 하나가 네 개의 행이 됩니다. 각 행은 법선 방향과 접선 방향 하나를 섞은 각뿔의 모서리입니다. 접촉 법선을 $\mathbf n$, 접선 방향을 $\mathbf d_1, \mathbf d_2$, 마찰 계수를 $\mu$라 하면 네 모서리는 다음과 같습니다.
+
+$$
+\pm\,\mu\,\mathbf d_1 - \mathbf n
+\qquad\text{and}\qquad
+\pm\,\mu\,\mathbf d_2 - \mathbf n .
+$$
+
+각 모서리를 따라 음이 아닌 힘을 두면 전체 힘이 각뿔 안, 즉 $|f_{t_1}| + |f_{t_2}| \le \mu f_n$에 머뭅니다. 그림에서는 45도 돌린 정사각형입니다.
+
+**타원 원뿔.** `friction_cone=gs.friction_cone.elliptic`이면 법선 행과 두 마찰 행이 분리된 채로 남고, 마찰은 모든 방향에서 똑같이 $\sqrt{f_{t_1}^2 + f_{t_2}^2} \le \mu f_n$으로 제한됩니다. 그림의 원판입니다. 정사각형은 원판에 내접하므로 두 원뿔은 접선 축 방향에서 일치하며, 각뿔은 대각선 방향에서 더 적은 마찰을 허용합니다. 타원 원뿔에서는 법선 강성에 대한 마찰 강성의 비인 [`impratio`](api:genesis.options.solvers.RigidOptions.impratio)를 높게 두면 정지한 적층물이 서서히 미끄러지지 않습니다. 미분 가능 시뮬레이션(differentiable simulation)은 타원 원뿔을 지원하지 않습니다.
+
+**접촉 해결.** [`contact_resolution`](api:genesis.options.solvers.RigidOptions.contact_resolution)은 접촉의 법선력과 마찰력을 서로에 대해 어떻게 해결할지 정합니다.
+
+- **`gs.contact_resolution.convex`:** MuJoCo와 같이 접촉이 하나의 볼록 비용입니다. 한계 $\mu f_n$이 법선 부분과 마찰 부분을 함께 제한하므로, 솔버는 $f_n$을 키워 큰 마찰 요구를 충족할 수 있고, 충분히 빠르게 미끄러지는 강체는 바닥에서 떠오릅니다.
+- **`gs.contact_resolution.signorini`:** 마찰은 접촉에 생긴 법선력으로 제한되므로, 미끄러짐이 법선력을 키우지 않으며 미끄러지는 강체는 $\mu g$로 감속합니다. 솔버는 이를 연속 근사로 달성하며, 반복이 추가로 듭니다.
+
+`signorini`에는 법선 행이 마찰 행과 분리되는 타원 원뿔과, 연속 근사의 고정점에 도달하는 유일한 솔버인 Newton 솔버가 필요합니다. `contact_resolution`을 설정하지 않으면 두 조건이 모두 성립할 때 `signorini`로, 그렇지 않으면 `convex`로 결정되며, `enable_mujoco_compatibility=True`이면 `convex`를 유지합니다. 사용할 수 없는 곳에서 `signorini`를 요청하면 Genesis World는 씬을 생성할 때 오류를 발생시킵니다.
+
+**비틀림 마찰과 구름 마찰.** 접촉점은 토크를 전달하지 않으므로, 추가 행이 없으면 제자리에서 회전하는 강체나 영원히 구르는 공을 멈추는 것이 없습니다. [`enable_torsional_friction`](api:genesis.options.solvers.RigidOptions.enable_torsional_friction)은 접촉점마다 법선 축 회전에 저항하는 행 하나를 추가합니다. 비틀림 마찰을 필요로 하는 [`enable_rolling_friction`](api:genesis.options.solvers.RigidOptions.enable_rolling_friction)은 접선 축 방향의 구름에 저항하는 행 두 개를 추가합니다. [`gs.materials.Rigid`](api:gs.materials.Rigid)의 계수 `friction_torsional`과 `friction_rolling`은 geom마다 그 세기를 미터 단위의 접촉 면 유효 반지름으로 설정하며, 접촉 쌍은 두 값 중 큰 값을 사용합니다. 이 행들은 모든 접촉에서 풀이 비용을 늘립니다.
+
+### 조인트 한계 {/* #joint-limits */}
+
+회전 조인트나 직선 조인트는 위치의 하한과 상한을 가질 수 있습니다. 범위 안에서는 조인트에 한계 행이 없습니다. 한계까지의 거리가 음수가 되면,
+
+$$
+\phi = q - q_{\min} < 0
+\qquad\text{or}\qquad
+\phi = q_{\max} - q < 0,
+$$
+
+솔버는 그 자유도에 자코비안 $J = \pm 1$을 갖는 부등식 행 하나와, 조인트를 범위 안으로 되돌리는 기준 가속도를 추가합니다. `enable_joint_limit`은 씬 전체에서 한계를 켜고 끕니다.
+
+범위는 모델 파일에서 오며, 빌드된 씬에서는 `entity.set_dofs_limit(lower, upper, dofs_idx_local)`로 바꿉니다. 일부 환경에서만 바꾸려면 다른 환경별 자유도 파라미터와 마찬가지로 `envs_idx`를 넘기고 `RigidOptions`에 `batch_dofs_info=True`를 설정합니다.
+
+조인트의 건마찰도 같은 방식으로 동작합니다. 마찰 손실 계수가 0이 아닌 자유도는 한계 근처에 있든 없든 제한된 힘까지 운동에 저항하는 행을 하나 가집니다.
+
+### 등식 구속 조건 {/* #equality-constraints */}
+
+등식 구속 조건은 존재하는 동안 두 강체를 서로 묶습니다. Genesis World는 네 종류를 지원합니다.
+
+- **connect:** 한 강체의 점을 다른 강체의 점에 고정하여, 볼 소켓 조인트처럼 병진 자유도 3개를 제거합니다.
+- **weld:** 두 프레임을 고정된 상대 자세로 유지하여 자유도 6개를 모두 제거합니다. [흡착 컵 예제](../../../guides/get-started/control-your-robot.mdx#pick-and-place-with-a-suction-cup)는 실행 중에 weld를 추가하고 제거합니다.
+- **조인트:** 기어처럼 한 스칼라 조인트가 4차 다항식을 통해 다른 조인트를 따르게 하여 자유도 1개를 제거합니다.
+- **screw:** 볼트와 너트처럼 두 링크의 상대 운동을 첫 번째 링크의 축을 중심으로 한 나선으로 제한하여 자유도 5개를 제거합니다. [`add_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_screw_constraint)는 실행 중에 screw 구속 조건을 추가합니다.
+
+각 종류는 구속된 상대 속도를 0으로 이끄는 행을 $J$에 씁니다. `disable_constraint=True`는 접촉을 포함한 모든 구속 조건을 끕니다.
+
+## 기준 가속도와 소프트함 {/* #reference-acceleration-and-softness */}
+
+기준 가속도는 각 구속 조건을 감쇠 스프링으로 만듭니다. 위반이 $\phi$이고 그 변화율이 $\dot\phi$인 행에 대해 다음과 같습니다.
+
+$$
+a_{\text{ref}} = -b\,\dot\phi - k\,\phi .
+$$
+
+게인 $b$와 $k$는 시간 상수와 감쇠비에서 정해집니다. $\phi$는 오버슈트 없이 약 `constraint_timeconst`초 안에 0으로 감소합니다. 시간 상수가 짧을수록 구속 조건이 더 강해져 더 빨리 보정하지만 풀이의 조건수가 나빠집니다. 시간 상수는 서브스텝의 두 배보다 작아지지 않습니다. 강성 $D_{ii}$는 행의 역관성으로 크기가 조정되므로, 가벼운 강체와 무거운 강체가 똑같이 반응합니다. 모델 파일은 MJCF의 `solref`와 `solimp` 속성으로 geom 또는 조인트마다 두 값을 설정할 수 있습니다.
+
+## 시스템 풀이 {/* #solving-the-system */}
+
+[`constraint_solver`](api:genesis.options.solvers.RigidOptions.constraint_solver)는 알고리즘을 선택합니다. 두 방식 모두 같은 목적 함수를 최소화하고 같은 직선 탐색을 공유합니다.
+
+- **`gs.constraint_solver.Newton`:** 헤세 행렬 $H = M + J^\top D J$를 만들고, 매 반복마다 촐레스키 분해로 $H\,\Delta a = -g$를 풉니다. CPU에서는 $H$의 띠 구조를 이용한 희소 분해(`sparse_solve`)를 사용할 수 있습니다. GPU에서는 조밀한 타일 분해를 사용합니다. 몇 번의 반복으로 수렴하며, 반복마다 분해를 한 번 계산합니다.
+- **`gs.constraint_solver.CG`:** 질량 행렬을 전처리기로 쓰고 Polak-Ribière 갱신을 사용하는 전처리 켤레 기울기법입니다. 헤세 행렬 자체가 아니라 행렬-벡터 곱만 필요하므로, 자유도나 구속 조건이 많은 씬에서 메모리를 덜 사용합니다.
+
+각 반복은 탐색 방향을 고르고, **직선 탐색**이 그 방향을 따라 목적 함수를 최소화하는 스텝 길이 $\alpha$를 찾습니다. 직선 위에서 목적 함수는 부등식 행이 활성과 비활성 사이를 전환하는 점들 사이에서 이차식이므로, 탐색은 그 전환을 고려하여 정확한 최소점을 계산합니다. `ls_iterations`와 `ls_tolerance`가 탐색의 작업량을 제한합니다.
+
+풀이는 [`iterations`](api:genesis.options.solvers.RigidOptions.iterations)회 반복 후에 멈추거나, 그래디언트 노름과 한 반복에서의 목적 함수 개선량이 모두 다음 값 아래로 내려가면 더 일찍 멈춥니다.
+
+$$
+\varepsilon = \texttt{tolerance} \cdot \overline{m} \cdot n_{\text{dof}},
+$$
+
+여기서 $\overline{m}$은 씬의 평균 관성이고 [`tolerance`](api:genesis.options.solvers.RigidOptions.tolerance)는 `RigidOptions`의 옵션입니다. 각 서브스텝은 이전 서브스텝의 해가 있으면 그 해에서, 없으면 $a^{\text{unc}}$에서 시작합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [등식 구속 조건](../../../guides/physics/equality-constraints.mdx): 등식 구속 조건을 선언하고 실행 중에 weld를 켜고 끄는 방법입니다.
+- [강체](../../../guides/physics/rigid-bodies.mdx): 씬에 맞는 마찰과 솔버 옵션을 고르는 방법입니다.
+- [MuJoCo 구속 조건 모델](https://mujoco.readthedocs.io/en/latest/computation/index.html#constraint-model): 소프트 구속 조건 정식화를 더 깊이 유도합니다.

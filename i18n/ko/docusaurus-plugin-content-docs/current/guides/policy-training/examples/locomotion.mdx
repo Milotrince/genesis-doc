@@ -1,0 +1,179 @@
+---
+sidebar_position: 1
+source_hash: fe05817f772e
+---
+
+# RL로 보행 정책 학습하기
+
+<Video src="/media/videos/locomotion_eval.mp4" label="학습된 정책으로 뷰어에서 앞으로 걷는 Unitree Go2" />
+
+이 튜토리얼은 강화 학습(reinforcement learning, RL)으로 Unitree Go2 사족 보행 로봇의 보행 정책을 학습시킨 다음, 뷰어에서 재생합니다. 파이프라인은 의도적으로 최소한으로 구성했습니다. gym 스타일의 환경, 외부 RL 라이브러리의 PPO, 짧은 평가 루프로 이루어지며, 보상 항도 단순합니다. 이 예제는 보행 스택의 출발점으로 삼습니다. 구조는 [Legged Gym](https://github.com/leggedrobotics/legged_gym)을 따릅니다.
+
+예제는 세 개의 스크립트로 이루어집니다.
+
+- [`go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py): 씬, 제어, 관측, 보상, 리셋을 갖춘 환경입니다.
+- [`go2_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_train.py): 설정과 학습 진입점입니다.
+- [`go2_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_eval.py): 체크포인트를 불러와 정책을 실행합니다.
+
+## 사전 준비 {/* #prerequisites */}
+
+학습은 [rsl-rl](https://github.com/leggedrobotics/rsl_rl)의 PPO를 사용하고 TensorBoard에 로그를 남깁니다. 둘 다 Genesis World와 함께 설치합니다.
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+스크립트는 버전 5의 관측 그룹과 `TensorDict` 관측에 의존하므로, 이전 버전의 `rsl-rl-lib`에서는 시작할 때 `ImportError`를 발생시킵니다.
+
+## 환경 {/* #environment */}
+
+`Go2Env`는 `n_envs`개의 [병렬 환경](../../get-started/parallel-simulation.mdx)으로 빌드한 Genesis World [씬](../../../api/engine/scene.mdx)을 소유하며, `reset()`과 `step(actions)`를 제공합니다. 학습은 하나의 GPU에서 수천 대의 로봇을 실행하므로, 모든 버퍼는 맨 앞에 `n_envs` 차원을 가지며 스텝은 디바이스에서 배치 상태로 유지됩니다([효율적인 RL 환경 작성하기](../../performance/efficient-environments.mdx) 참고. 이 페이지는 이 환경을 기준으로 삼습니다).
+
+생성자는 모든 환경에 대해 하나의 씬을 빌드하며, 실제 로봇의 50 Hz 제어 주기인 `dt = 0.02`초로 스텝을 진행합니다.
+
+```python title="examples/locomotion/go2_env.py"
+self.scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=self.dt,
+        substeps=2,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        enable_self_collision=False,
+        # For this locomotion policy, there are usually no more than 20 collision pairs. Setting a low value
+        # can save memory. Violating this condition will raise an exception.
+        max_collision_pairs=20,
+        tolerance=1e-5,
+    ),
+    # ... viewer and visualization options ...
+)
+# ... add the plane and the Go2 ...
+self.scene.build(n_envs=num_envs)
+```
+
+### 제어 {/* #control */}
+
+조인트 공간의 PD 컨트롤러가 12개의 다리 조인트를 구동합니다. 환경은 이름으로 조인트를 찾고, 빌드 후 설정의 `kp = 20`과 `kd = 0.5`로 게인을 한 번 설정합니다.
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_dofs_kp([self.env_cfg["kp"]] * self.num_actions, self.motors_dof_idx)
+self.robot.set_dofs_kv([self.env_cfg["kd"]] * self.num_actions, self.motors_dof_idx)
+```
+
+정책은 기본 서 있는 자세로부터의 오프셋을 출력하며, `step`은 이를 `action_scale`(0.25 rad)로 스케일한 뒤 그 자세에 더해 위치 목표를 만듭니다.
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+서 있는 자세를 중심으로 행동하면 초기 탐색이 안정적인 자세 근처에 머무르므로, 기본 실행인 101번의 반복으로 보행을 얻기에 충분합니다. 환경은 이전 스텝의 행동을 적용하기도 하는데(`simulate_action_latency`), 이는 실제 Go2의 한 스텝(20 ms) 구동 지연을 재현합니다.
+
+### 관측 {/* #observations */}
+
+`scene.step()` 이후 환경은 로봇의 상태를 읽고, 베이스 속도를 로봇 좌표계로 회전한 다음, 형태 `(n_envs, 45)`의 45차원 관측을 조립합니다. 순서대로 로봇 좌표계의 베이스 각속도와 중력 방향, 그리고 명령인 목표 x, y 속도와 목표 yaw 각속도를 담습니다. 그 뒤에 12개 조인트의 기본 자세로부터의 오프셋, 조인트 속도, 이전 행동이 옵니다.
+
+```python title="examples/locomotion/go2_env.py"
+self.obs_buf = torch.concatenate(
+    (
+        self.base_ang_vel * self.obs_scales["ang_vel"],  # 3
+        self.projected_gravity,  # 3
+        self.commands * self.commands_scale,  # 3
+        (self.dof_pos - self.default_dof_pos) * self.obs_scales["dof_pos"],  # 12
+        self.dof_vel * self.obs_scales["dof_vel"],  # 12
+        self.actions,  # 12
+    ),
+    dim=-1,
+)
+```
+
+고정된 스케일은 각 항이 네트워크에 도달하기 전에 비슷한 크기가 되도록 맞춥니다. `get_observations()`는 버퍼를 rsl-rl이 기대하는 형식인 `"policy"` 키 아래의 `TensorDict`로 감쌉니다.
+
+**명령**이 곧 작업입니다. 각 환경의 목표 전진 속도, 측면 속도, yaw 각속도이며, 리셋 시와 `resampling_time_s`마다 설정된 범위 안에서 무작위로 뽑습니다. 기본 설정은 모든 범위를 하나의 명령, 즉 0.5 m/s 전진으로 고정합니다. 범위 안의 어떤 명령이든 따르는 정책을 학습하려면 `go2_train.py`에서 `lin_vel_x_range`, `lin_vel_y_range`, `ang_vel_range`를 넓힙니다.
+
+### 보상 {/* #rewards */}
+
+보상은 여섯 항의 가중합이며, 각 항은 환경의 메서드입니다. 두 항은 작업을 보상하고, 네 항은 움직임을 정규화합니다.
+
+| 항 | 목적 | 스케일 |
+|---|---|---|
+| `tracking_lin_vel` | 명령된 x, y 속도를 따름 | `1.0` |
+| `tracking_ang_vel` | 명령된 yaw 각속도를 따름 | `0.2` |
+| `lin_vel_z` | 수직 방향 튐에 페널티 | `-1.0` |
+| `base_height` | 베이스를 목표 높이 0.3 m 근처로 유지 | `-50.0` |
+| `action_rate` | 행동의 급격한 변화에 페널티 | `-0.005` |
+| `similar_to_default` | 기본 조인트 자세 근처에 머무름 | `-0.1` |
+
+추적 항은 음의 제곱 오차에 지수 함수를 취하며, 이는 거의 완벽한 추적에 과도한 가중치를 주지 않으면서 목표에 가까워지는 것을 보상합니다.
+
+```python title="examples/locomotion/go2_env.py"
+def _reward_tracking_lin_vel(self):
+    # Tracking of linear velocity commands (xy axes)
+    lin_vel_error = torch.sum(torch.square(self.commands[:, :2] - self.base_lin_vel[:, :2]), dim=1)
+    return torch.exp(-lin_vel_error / self.reward_cfg["tracking_sigma"])
+```
+
+환경은 각 스케일에 `dt`를 곱하므로, 가중치는 초당 비율로 읽히며 다른 제어 주기에서도 유효합니다. 스케일은 `go2_train.py`의 `get_cfgs()`에 있으므로, 동작은 환경이 아니라 그곳에서 조정합니다.
+
+### 리셋 {/* #resets */}
+
+환경은 에피소드가 `episode_length_s`(20초)에 도달할 때, 베이스의 roll 또는 pitch가 10도를 넘을 때(로봇이 넘어졌다는 뜻입니다), 또는 솔버가 수치 오류를 보고할 때 리셋됩니다. 환경은 새 명령과 함께 그 자리에서 초기 자세로 리셋하며, 다른 환경은 계속 진행합니다.
+
+## 학습 {/* #training */}
+
+`go2_train.py`는 환경을 rsl-rl의 `OnPolicyRunner`에 전달하며, 이 러너가 PPO 정책을 학습합니다. actor와 critic은 모두 은닉층 `[512, 256, 128]`과 ELU 활성화를 가진 MLP이며, 나머지 하이퍼파라미터는 `get_train_cfg()`에 있습니다. 스크립트는 Genesis World를 GPU에서 성능 모드로 초기화하는데, 이 모드는 씬의 고정된 형태에 맞춰 커널을 컴파일하여 긴 실행에서 스텝이 더 빨라집니다.
+
+```python title="examples/locomotion/go2_train.py"
+gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
+```
+
+저장소의 루트에서 학습을 시작합니다.
+
+```bash
+python examples/locomotion/go2_train.py
+```
+
+기본적으로 실험 `go2-walking`으로 4096개 환경에서 101번 반복하며, 체크포인트와 사용한 설정인 `cfgs.pkl`을 `logs/go2-walking/`에 씁니다. 이 값들은 `-b/--num-envs`, `--max-iterations`, `-e/--exp-name`으로 바꿉니다. TensorBoard에서 학습 과정을 확인합니다.
+
+```bash
+tensorboard --logdir logs
+```
+
+<Figure src="/media/images/locomotio_curve.png" alt="Go2 보행 정책의 학습 반복에 따라 상승하는 TensorBoard 보상 곡선" />
+
+## 평가 {/* #evaluation */}
+
+`go2_eval.py`는 저장된 설정을 다시 불러와 환경 하나와 뷰어로 `Go2Env`를 빌드하고, 체크포인트를 복원한 뒤 정책을 실행합니다.
+
+```python title="examples/locomotion/go2_eval.py"
+runner.load(os.path.join(log_dir, f"model_{args.ckpt}.pt"))
+policy = runner.get_inference_policy(device=gs.device)
+
+obs_dict = env.reset()
+with torch.no_grad():
+    while True:
+        actions = policy(obs_dict)
+        obs_dict, rews, dones, infos = env.step(actions)
+```
+
+평가는 CPU에서 실행되며(`gs.init(backend=gs.cpu)`), 환경 하나에는 이것으로 충분합니다. 실험 이름과 체크포인트 반복 번호를 전달합니다.
+
+```bash
+python examples/locomotion/go2_eval.py -e go2-walking --ckpt 100
+```
+
+학습된 정책은 조인트 위치 컨트롤러이며, 실제 Go2에서 실행됩니다.
+
+<Video src="/media/videos/locomotion_real.mp4" label="실제 Unitree Go2를 걷게 하는 학습된 정책" />
+
+## 백플립 {/* #backflips */}
+
+`go2_backflip.py`는 백플립에 `Go2Env`를 재사용합니다. 환경을 상속하여 관측에 위상을 추가하고, `examples/locomotion/backflip/`에 있는 사전 학습된 정책 `single` 또는 `double` 중 하나를 실행합니다. `-v`는 뷰어를 엽니다.
+
+```bash
+python examples/locomotion/go2_backflip.py -e single -v
+```
+
+## 참고 항목 {/* #see-also */}
+
+- [도메인 무작위화](../domain-randomization.mdx): 정책이 하드웨어로 전이되도록 물리를 무작위화합니다.
+- [RL로 드론 호버링 정책 학습하기](./drone-hover.mdx): 쿼드로터에 적용한 같은 파이프라인입니다.

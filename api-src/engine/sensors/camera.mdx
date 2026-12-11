@@ -1,0 +1,38 @@
+---
+sidebar_position: 1
+---
+
+# Camera sensor
+
+A camera sensor renders an RGB image of the scene each step and returns it through the sensor `read()` interface, so a camera reads like any other sensor: attach it, step, read.
+
+Create one with `scene.add_sensor(gs.sensors.*CameraOptions(...))`, and its `read()` returns a `CameraReturnType` carrying a single `rgb` field. Genesis World has a second, similarly named camera: the visualization camera, created with `scene.add_camera(...)`, whose `render()` returns RGB together with depth, segmentation, and surface normals. Use that one when you need those extra channels or the interactive viewer; see [Camera](../../visualization/camera.mdx).
+
+Each backend is a separate options class and sensor, all returning the same `CameraReturnType(rgb)`. For usage and how to choose a backend, see the [camera sensing guide](../../../guides/sensing/camera-sensors.mdx).
+
+## Return type
+
+<ApiObject target="genesis.engine.sensors.camera.CameraReturnType" />
+
+## Rasterizer camera
+
+<ApiObject target="genesis.options.sensors.camera.RasterizerCameraOptions" />
+
+<ApiObject target="genesis.engine.sensors.camera.RasterizerCameraSensor" members inheritedMembers undocMembers showInheritance />
+
+## Raytracer camera
+
+<ApiObject target="genesis.options.sensors.camera.RaytracerCameraOptions" />
+
+<ApiObject target="genesis.engine.sensors.camera.RaytracerCameraSensor" members inheritedMembers undocMembers showInheritance />
+
+## Batch renderer camera
+
+<ApiObject target="genesis.options.sensors.camera.BatchRendererCameraOptions" />
+
+<ApiObject target="genesis.engine.sensors.camera.BatchRendererCameraSensor" members inheritedMembers undocMembers showInheritance />
+
+## See also
+
+- [Sensors](./index.mdx): sensor overview and return-shape table.
+- [Camera](../../visualization/camera.mdx): the visualization camera (`scene.add_camera().render()`) for depth, segmentation, and normals.

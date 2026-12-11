@@ -1,0 +1,139 @@
+---
+sidebar_position: 1
+source_hash: bfefa0a4b042
+---
+
+# Visualisation
+
+La **visionneuse** est la fenêtre interactive qui montre une scène Genesis World pendant son exécution, et la commande `gs` l'ouvre sur un asset sans script. Les deux servent au développement sur une machine dotée d'un écran. Pour effectuer le rendu d'images hors écran, ou pour enregistrer une vidéo, utilisez les [Caméras](../rendering/cameras.mdx).
+
+Chaque scène possède un visualiseur, `scene.visualizer`, qui pilote la visionneuse et chaque caméra ajoutée avec `scene.add_camera()`. Chaque `scene.step()` lui transmet le nouvel état :
+
+<Diagram id="visualizer-step" />
+
+## Ouvrir la visionneuse {/* #opening-the-viewer */}
+
+Passez `show_viewer=True` à la scène. `viewer_options` configure la fenêtre, et `vis_options` configure ce que dessinent la visionneuse et chaque caméra, comme les repères, l'éclairage et les réflexions :
+
+```python title="examples/tutorials/visualization.py"
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(
+        show_world_frame=True,
+        world_frame_size=1.0,
+        show_cameras=False,
+        plane_reflection=True,
+        ambient_light=(0.1, 0.1, 0.1),
+    ),
+    viewer_options=gs.options.ViewerOptions(
+        res=(1280, 960) if "PYTEST_VERSION" not in os.environ else (64, 64),
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    renderer=gs.renderers.Rasterizer(),
+    show_viewer=True,
+)
+```
+
+Cet extrait vient de [`examples/tutorials/visualization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/visualization.py). [`res`](api:genesis.options.vis.ViewerOptions.res) est la taille de la fenêtre en pixels, `camera_pos` et `camera_lookat` s'expriment en mètres dans le repère du monde, et `camera_fov` est le champ de vision vertical en degrés. `show_world_frame` dessine les axes du monde à l'origine, d'une longueur de `world_frame_size` mètres. La visionneuse effectue toujours son rendu avec le rastériseur, quel que soit le [moteur de rendu](../rendering/cameras.mdx#rendering-backends) qu'utilisent les caméras de la scène. Elle s'exécute dans un thread d'arrière-plan, sauf sous macOS, où la boucle de pas la pilote depuis le thread principal.
+
+Une fois la scène construite, `scene.viewer` lit et définit le point de vue :
+
+```python
+pose = scene.viewer.camera_pose  # 4x4 transform
+scene.viewer.set_camera_pose(pos=(3.5, 0.0, 2.5), lookat=(0, 0, 0.5))
+```
+
+## Cadence et rafraîchissement {/* #pacing-and-refresh */}
+
+[`ViewerOptions.realtime_factor`](api:genesis.options.vis.ViewerOptions.realtime_factor) fixe la cadence de la simulation : combien de secondes de temps simulé s'écoulent par seconde de temps réel, 1,0 pour le temps réel et 2,0 pour deux fois plus vite. Tant que la visionneuse est affichée, Genesis World ralentit chaque pas à cette cadence, et laisse la simulation prendre du retard quand elle ne peut pas suivre. Réglez-le sur `None` pour aller aussi vite que possible. `scene.viewer.realtime_factor` le modifie pendant l'exécution de la scène. La même valeur fixe la vitesse de lecture des vidéos qu'enregistrent les [caméras](../rendering/cameras.mdx#recording-a-video), avec ou sans visionneuse.
+
+[`refresh_rate`](api:genesis.options.vis.ViewerOptions.refresh_rate) limite la fréquence à laquelle la fenêtre se redessine, en images par seconde, indépendamment du pas de temps.
+
+Genesis World ne cadence que les pas. [`update_on_setters`](api:genesis.options.vis.ViewerOptions.update_on_setters) décide si la visionneuse montre immédiatement, sans pas, la modification d'un setter comme `entity.set_qpos()`. Réglez-le sur `False` pour reporter ces modifications au rafraîchissement suivant, ce qui accélère une boucle qui appelle des setters à chaque pas. `scene.reset()` redessine immédiatement la visionneuse. Pendant que vous mettez la simulation en pause depuis la visionneuse, la boucle de pas attend plutôt le rafraîchissement de la visionneuse.
+
+`scene.step(update_visualizer=False)` laisse la visionneuse intacte et saute la cadence. Appelez `scene.visualizer.update(force=False)` après un tel pas pour l'afficher et le cadencer comme les autres, ou `scene.visualizer.update()` pour tout redessiner d'un coup.
+
+## Vue de débogage {/* #debug-view */}
+
+La vue de débogage montre la scène telle que la simulation la voit plutôt que telle qu'elle apparaît : la géométrie de collision d'une entité (entity) rigide, les particules d'une entité MPM, SPH ou PBD, et les tétraèdres d'une entité FEM. Utilisez-la pour vérifier que les maillages de collision correspondent aux maillages visuels (voir [Traitement des maillages](../assets/mesh-processing.mdx)), ou pour voir comment une entité déformable est discrétisée. Activez-la avec `VisOptions(debug=True)`, ou basculez la case « Debug View » du [panneau GUI](./interactive-debugging.mdx#interactive-gui-panel).
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(debug=True),
+)
+```
+
+Une caméra ajoutée avec `scene.add_camera(debug=True)` montre ce que montre la visionneuse, vue de débogage comprise, si bien qu'elle enregistre la vue de débogage sans affichage.
+
+Pour examiner quelques entités pendant que les autres gardent leur apparence, définissez `vis` dans la spec de chacune avec [`gs.options.EntityVisOptions`](api:genesis.options.vis.EntityVisOptions). Avec `debug=True`, l'entité affiche sa représentation de débogage quelle que soit la valeur de `VisOptions.debug` :
+
+```python
+duck = scene.add_entity(
+    spec=gs.entities.Rigid(
+        morph=gs.morphs.Mesh(file="meshes/duck/duck.obj", scale=0.05),
+        vis=gs.options.EntityVisOptions(debug=True),
+    ),
+)
+```
+
+### Marqueurs des solveurs {/* #solver-markers */}
+
+Chaque solveur configure par ses propres options les marqueurs qu'il dessine par-dessus la scène, dans la visionneuse et les caméras de débogage. [`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) dessine les repères des segments et les flèches des forces de contact, et chaque solveur de particules dessine la boîte qui délimite son domaine, comme [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions) pour MPM. Passez-les comme `vis` des options du solveur :
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        vis=gs.options.RigidVisOptions(link_frames=True),
+    ),
+    mpm_options=gs.options.MPMOptions(
+        vis=gs.options.MPMVisOptions(boundary=True),
+    ),
+)
+```
+
+`RigidVisOptions` colore aussi les segments dans la vue de débogage, si bien que vous pouvez regarder les [îlots de contact (contact islands)](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands) se former et s'endormir. Avec `islands=True`, les segments que le solveur résout ensemble partagent une même teinte. Avec `hibernation=True`, les segments endormis tirent vers le gris, ce qui exige `use_hibernation=True`. Les cases « Islands » et « Hibernation » du panneau GUI basculent les mêmes couleurs à l'exécution.
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        use_hibernation=True,
+        vis=gs.options.RigidVisOptions(
+            islands=True,
+            hibernation=True,
+        ),
+    ),
+    vis_options=gs.options.VisOptions(debug=True),
+)
+```
+
+## Outils en ligne de commande {/* #command-line-tools */}
+
+L'installation de Genesis World ajoute une commande `gs` qui ouvre la visionneuse sans script. Lancez `gs` seul pour lister ses sous-commandes. Chaque sous-commande s'exécute par défaut sur le CPU, qui compile plus vite et convient à quelques environnements. Passez `-b gpu`, `cuda`, `amdgpu` ou `metal` pour simuler plus vite de nombreux environnements sur un GPU, où `gpu` choisit le premier backend GPU disponible et se rabat sur le CPU.
+
+| Commande | Effet | Options |
+|---|---|---|
+| `gs launch [file]` | ouvre un asset en pause dans la visionneuse, avec le [panneau GUI](./interactive-debugging.mdx#interactive-gui-panel) pour les curseurs par articulation et la lecture, la pause, le pas et la réinitialisation | `-c` géométrie de collision, `-r` rotation, `-s SCALE`, `-l` repères des segments |
+| `gs play [file]` | ouvre un asset et le simule, si bien qu'il bouge sous l'effet de la gravité et des contacts | `-c`, `-s SCALE` |
+| `gs replay file.gstraj` | rejoue en boucle une trajectoire enregistrée dans la visionneuse | `-e` indices des environnements à dessiner |
+| `gs animate 'pattern'` | assemble dans `video.mp4` toutes les images qui correspondent à un glob | `--fps` |
+
+`gs launch` accepte un fichier Mesh, URDF, MJCF ou USD, et charge chaque entité rigide d'un stage USD. Il ouvre aussi un fichier `.gscene` écrit par `scene.export`, avec chaque entité et chaque option physique de la scène exportée (voir [Checkpoints et état de la simulation](../using-the-api/checkpoints.mdx)). Sans fichier, il ouvre une scène vide à laquelle le panneau GUI ajoute des entités. `gs play` sans fichier charge un bras Franka sur un plan de sol.
+
+```bash
+gs launch xml/franka_emika_panda/panda.xml
+```
+
+`gs replay` ouvre la scène depuis laquelle une trajectoire a été enregistrée et lit l'enregistrement à la cadence à laquelle la simulation s'exécuterait, en respectant `realtime_factor`. Dessiner quelques environnements avec `-e` rejoue plus vite un enregistrement de nombreux environnements :
+
+```bash
+gs replay run.gstraj -b gpu -e 0 3
+```
+
+`gs view` est un alias obsolète de `gs launch`.
+
+## Voir aussi {/* #see-also */}
+
+- [GUI interactive et débogage](./interactive-debugging.mdx) : examiner les objets, dessiner de la géométrie de débogage, et le panneau GUI.
+- [Interaction avec la visionneuse et plugins](./viewer-plugins.mdx) : raccourcis clavier et plugins de la visionneuse.
+- [Caméras](../rendering/cameras.mdx) : images hors écran, vidéo, éclairage et moteurs de rendu.

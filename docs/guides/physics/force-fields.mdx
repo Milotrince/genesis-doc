@@ -1,0 +1,91 @@
+---
+sidebar_position: 10
+---
+
+# Force fields
+
+A force field adds an acceleration to the particles of a scene at every substep, as a function of their position, velocity, and the simulated time. Use one to blow a liquid sideways with wind, swirl particles into a vortex, add drag, or stir them with turbulence. Here a vortex about the x-axis swirls a block of PBD particles:
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=1e-2, substeps=2, gravity=(0.0, 0.0, 0.0)))
+particles = scene.add_entity(
+    morph=gs.morphs.Box(pos=(0.0, 1.0, 0.5), size=(0.05, 0.05, 0.05)),
+    material=gs.materials.PBD.Particle(),
+)
+vortex = scene.add_force_field(
+    gs.force_fields.Vortex(
+        direction=(1.0, 0.0, 0.0),  # axis of the vortex
+        center=(0.0, 1.0, 0.5),  # a point on the axis, meters
+        strength_perpendicular=10.0,  # swirl, counter-clockwise about the axis
+        strength_radial=3.0,  # pull toward the axis
+        falloff_max=0.5,  # no effect beyond 0.5 m from the axis
+    )
+)
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## What a force field acts on
+
+A force field returns an **acceleration** in m/s², independent of mass, rather than a force in newtons, since a field takes a value at every point of space where force has no density to divide by. Genesis World integrates it into the velocity of each affected point as `vel += acc * substep_dt`.
+
+Every field registered on the scene acts on the particles of the PBD and SPH solvers and on the background grid of the MPM solver. Rigid and FEM entities ignore force fields; push a rigid link with [`apply_links_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.apply_links_external_wrench) on its entity instead. A PBD particle fixed in place with `fix_particles` ignores them too.
+
+Each field computes its acceleration from four arguments. `pos` and `vel` are the position and the velocity of the point, in meters and m/s. `t` is the simulated time of its environment in seconds, which `scene.reset()` restarts. `i` is the index of the particle in its solver, or `-1` for an MPM grid node.
+
+## Lifecycle
+
+1. Create the field from `gs.force_fields`.
+2. Register it with [`scene.add_force_field`](api:genesis.engine.scene.Scene.add_force_field) before `scene.build()`, since the solvers compile the fields into their kernels at build. The call returns the field, and calling it after the build raises.
+3. Step the scene. Every substep sums the active fields into the acceleration of each affected point.
+
+A field is active once created. Call `field.deactivate()` to stop its contribution and `field.activate()` to resume it, at any time after the build, without recompiling anything. `field.active` reads the current state.
+
+## Available fields
+
+Every field subclasses [`gs.force_fields.ForceField`](api:genesis.engine.force_fields.ForceField). Vectors follow the right-handed, Z-up frame of the scene, and Genesis World normalizes every `direction` and raises on a zero or non-finite one.
+
+| Field | Acceleration | Parameters |
+|---|---|---|
+| [`Constant`](api:genesis.engine.force_fields.Constant) | `strength * direction` everywhere | `direction`, `strength` (m/s²) |
+| [`Wind`](api:genesis.engine.force_fields.Wind) | `strength * direction` inside an infinite cylinder along `direction`, zero outside | `direction`, `strength` (m/s²), `radius` (m), `center` (m) |
+| [`Point`](api:genesis.engine.force_fields.Point) | Toward `position` for a positive `strength`, away from it for a negative one, scaled by `1 / (r + 1)^falloff_pow` at distance `r` | `strength` (m/s²), `position` (m), `falloff_pow`, `flow` |
+| [`Drag`](api:genesis.engine.force_fields.Drag) | `-linear * vel - quadratic * \|vel\| * vel` | `linear` (1/s), `quadratic` (1/m) |
+| [`Noise`](api:genesis.engine.force_fields.Noise) | A random value in `[-strength, strength]` on each axis, drawn anew at every evaluation | `strength` (m/s²) |
+| [`Vortex`](api:genesis.engine.force_fields.Vortex) | A swirl about an axis and a pull toward it, full within `falloff_min` of the axis, decaying beyond it, and zero past `falloff_max`, minus `damping * vel` | `direction`, `center` (m), `strength_perpendicular`, `strength_radial`, `falloff_pow`, `falloff_min` (m), `falloff_max` (m), `damping` |
+| [`Turbulence`](api:genesis.engine.force_fields.Turbulence) | 3D Perlin noise of position, varying smoothly through space | `strength` (m/s²), `frequency`, `flow`, `seed` |
+| [`Custom`](api:genesis.engine.force_fields.Custom) | Any function of `pos`, `vel`, `t`, and `i` | `func` |
+
+`Point` and `Turbulence` take a `flow` coefficient that adds `(acc - vel) * flow` to the acceleration, which pulls the velocity of each point toward the field. A positive `strength_perpendicular` of `Vortex` swirls counter-clockwise about `direction`, and a positive `strength_radial` pulls inward.
+
+## Custom fields
+
+`Custom` takes a Quadrants function, a Python function decorated with `@qd.func`, of signature `f(pos, vel, t, i)`, returning the acceleration in m/s² as a 3-vector. This one accelerates the particles along +x at a rate growing with time:
+
+```python
+import quadrants as qd
+
+@qd.func
+def acc_growing_with_time(pos, vel, t, i):
+    return qd.Vector([t, 0.0, 0.0], dt=gs.qd_float)  # m/s2
+
+scene.add_force_field(gs.force_fields.Custom(acc_growing_with_time))
+```
+
+For coherent noise in a custom field, build a [`gs.force_fields.PerlinNoiseField`](api:genesis.engine.force_fields.PerlinNoiseField), the 3D Perlin noise generator behind `Turbulence`.
+
+## Notes
+
+- **Fields add up.** A `Constant` offset, a `Drag` term, and a `Turbulence` gust combine into one acceleration, and each solver applies the sum on top of its own gravity.
+- **Fields are not exported.** [`scene.export`](../using-the-api/checkpoints.mdx) refuses a scene holding a force field, since a scene file cannot describe one.
+
+## See also
+
+- [Particle emitters](./emitters.mdx): streams of particles for a force field to push.
+- [Deformables and fluids](./deformables-and-fluids.mdx): the PBD, SPH, and MPM solvers that force fields act on.
+- [Force field API](../../api/engine/force-field.mdx): the parameters and defaults of every field.

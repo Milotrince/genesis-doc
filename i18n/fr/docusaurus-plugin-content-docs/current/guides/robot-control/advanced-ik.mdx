@@ -1,0 +1,118 @@
+---
+sidebar_position: 2
+source_hash: 076a69e6999b
+---
+
+# IK avancée et parallèle
+
+<Video src="/media/videos/ik_multilink.mp4" label="Un bras Franka qui déplace ses deux bouts de doigts le long d'un cercle pour suivre deux repères cibles dessinés dans la visionneuse" />
+
+Les sources exécutables sont [`examples/tutorials/advanced_IK_multilink.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_IK_multilink.py) et [`examples/tutorials/batched_IK.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/batched_IK.py).
+
+## IK pour plusieurs segments {/* #ik-for-several-links */}
+
+[`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics) place un seul segment avec le solveur de cinématique inverse (inverse kinematics, IK) de [Cinématique inverse et planification de mouvement](./ik-and-motion-planning.mdx). Quand une tâche contraint plusieurs segments, comme les deux bouts de doigts d'une pince ou les deux mains d'un robot à deux bras, résolvez pour tous ensemble avec [`inverse_kinematics_multilink()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink). Des résolutions séparées déplaceraient chacune les articulations partagées, et une résolution ultérieure déferait une résolution antérieure. La résolution conjointe trouve une configuration qui satisfait toutes les cibles.
+
+L'appel prend des listes parallèles, avec un segment, une position et une orientation par cible :
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+left_finger = robot.get_link("left_finger")
+right_finger = robot.get_link("right_finger")
+# ...
+q = robot.inverse_kinematics_multilink(
+    links=[left_finger, right_finger],
+    poss=[target_pos_left, target_pos_right],
+    quats=[target_quat, target_quat],
+    rot_mask=[False, False, True],  # only restrict direction of z-axis
+)
+```
+
+Une cible n'a pas besoin d'être une pose complète à 6 degrés de liberté (dof). [`pos_mask` et `rot_mask`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics_multilink) sont des masques booléens de longueur 3 qui sélectionnent les axes de position et les axes de rotation que le solveur doit respecter. `rot_mask=[False, False, True]` demande seulement que l'axe z de chaque bout de doigt pointe selon l'axe z de `target_quat`, ce qui laisse libre le cap du bout de doigt dans le plan horizontal. Chaque contrainte que vous retirez donne plus de liberté au solveur, qui converge donc plus souvent.
+
+Pour placer sur la cible un autre point que l'origine d'un segment, comme le point central d'un outil, passez `local_points`, un point par segment dans le repère de ce segment (`local_point` pour `inverse_kinematics()`). Passez `return_error=True` pour obtenir aussi l'erreur de pose restante de chaque cible, afin de vérifier que le solveur a convergé. Les quaternions ont le scalaire en premier, `(w, x, y, z)`, si bien que `target_quat = np.array([0, 1, 0, 0])` oriente l'axe z du bout de doigt droit vers le bas.
+
+L'exemple montre le solveur seul, sans dynamique. Il écrit chaque solution directement dans le robot au lieu de faire avancer la simulation, et fixer l'état redessine la visionneuse. [`gs.tools.Rate`](api:genesis.utils.tools.Rate) maintient chaque pose pendant la durée réelle d'un pas de temps, pour que les poses défilent au rythme de la simulation :
+
+```python title="examples/tutorials/advanced_IK_multilink.py"
+# The poses follow the target along a continuous path, so they are shown at the pace of the simulation
+rate = gs.tools.Rate(1.0 / scene.dt)
+# ...
+# Note that this IK is for visualization purposes, so here we do not call scene.step(), but only set the state,
+# which redraws the viewer. In actual control applications, you should instead use robot.control_dofs_position()
+# and scene.step().
+robot.set_dofs_position(q)
+rate.sleep()
+```
+
+Les repères cibles de la vidéo sont des marqueurs de débogage : [`scene.draw_debug_frame()`](api:gs.Scene.draw_debug_frame) les dessine et [`scene.update_debug_objects()`](api:gs.Scene.update_debug_objects) les déplace à chaque itération. Ils ne prennent aucune part à la simulation. Consultez [Débogage interactif](../viewer/interactive-debugging.mdx) pour les fonctions de dessin de débogage.
+
+## IK sur des environnements parallèles {/* #ik-across-parallel-environments */}
+
+Dans une scène construite avec plusieurs environnements, un seul appel résout tous les environnements. Servez-vous-en pour générer des démonstrations ou piloter des rollouts de politique sans boucle Python sur les environnements. L'exemple construit 16 environnements et fait tourner la main de chaque robot sur un cercle à sa propre vitesse.
+
+<Video src="/media/videos/batched_IK.mp4" label="Seize bras Franka disposés en grille, chacun faisant tourner sa main sur un cercle à une vitesse différente" />
+
+Le seul changement par rapport à un environnement unique est la dimension de lot des cibles, dont le premier axe est `n_envs` :
+
+```python title="examples/tutorials/batched_IK.py"
+n_envs = 16
+scene.build(n_envs=n_envs, env_spacing=(1.0, 1.0))
+
+target_quat = np.tile(np.array([0, 1, 0, 0]), [n_envs, 1])  # pointing downwards
+center = np.tile(np.array([0.4, -0.2, 0.25]), [n_envs, 1])
+angular_speed = np.random.uniform(-10, 10, n_envs)
+r = 0.1
+ee_link = robot.get_link("hand")
+```
+
+Dans la boucle, `pos` et `quat` portent la dimension de lot, et le solveur renvoie une configuration par environnement. Ici, `target_pos` a la forme `(n_envs, 3)` et `target_quat` la forme `(n_envs, 4)` :
+
+```python title="examples/tutorials/batched_IK.py"
+target_pos = np.zeros([n_envs, 3])
+target_pos[:, 0] = center[:, 0] + np.cos(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 1] = center[:, 1] + np.sin(i / 360 * np.pi * angular_speed) * r
+target_pos[:, 2] = center[:, 2]
+# ...
+q = robot.inverse_kinematics(
+    link=ee_link,
+    pos=target_pos,
+    quat=target_quat,
+    rot_mask=[False, False, True],  # for demo purpose: only restrict direction of z-axis
+)
+
+robot.set_qpos(q)
+scene.step()
+```
+
+Le `q` renvoyé a la forme `([n_envs,] n_dofs)`. Une cible de forme `(3,)` ou `(4,)` s'applique à tous les environnements, et une cible de forme `(n_envs, 3)` ou `(n_envs, 4)` donne à chaque environnement la sienne. Les masques ont une longueur de 3 et s'appliquent à tous les environnements. `inverse_kinematics_multilink()` traite les lots de la même manière, chaque entrée de `poss` et de `quats` portant le premier axe `n_envs`. Passez `envs_idx` pour ne résoudre qu'une partie des environnements.
+
+:::tip
+
+Sur un backend GPU, le solveur traite tous les environnements en parallèle. Consultez [Simulation parallèle](../get-started/parallel-simulation.mdx) pour le fonctionnement des environnements en lot, et [Contrôler votre robot](../get-started/control-your-robot.mdx) pour faire suivre la solution par les contrôleurs au lieu de la fixer directement.
+
+:::
+
+## Cinématique directe et jacobienne {/* #forward-kinematics-and-the-jacobian */}
+
+L'IK repose sur deux opérations de plus bas niveau que le solveur expose aussi. La **cinématique directe (forward kinematics)** associe à une configuration articulaire les poses des segments. La **jacobienne** associe aux vitesses articulaires la vitesse spatiale d'un segment : l'IK l'utilise à chaque itération, et elle est la base de la commande par transposée de la jacobienne et de l'analyse de manipulabilité.
+
+[`get_jacobian()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_jacobian) est une méthode de l'entité (entity) et utilise sa configuration actuelle. [`forward_kinematics_query()`](api:genesis.engine.solvers.kinematic_solver.KinematicSolver.forward_kinematics_query) est une méthode du solveur, car elle évalue une configuration que vous fournissez au lieu de celle que contient le solveur :
+
+```python
+ee_link = robot.get_link("hand")
+
+# Rows 0-2 are linear and rows 3-5 angular, with one column per dof.
+jacobian = robot.get_jacobian(link=ee_link)  # shape ([n_envs,] 6, n_dofs)
+
+qpos = robot.get_qpos()
+links_pos, links_quat = robot.solver.forward_kinematics_query(robot, qpos)
+# links_pos: m, world frame, shape ([n_envs,] n_links, 3)
+# links_quat: (w, x, y, z), world frame, shape ([n_envs,] n_links, 4)
+```
+
+`get_jacobian()` prend un `local_point` optionnel, un point dans le repère du segment où évaluer la jacobienne au lieu de l'origine du segment. `forward_kinematics_query()` renvoie la pose de chaque segment de l'entité, et prend `envs_idx` pour n'évaluer qu'une partie des environnements. Elle restaure la configuration du solveur avant de rendre la main, si bien que la requête laisse la simulation inchangée.
+
+## Voir aussi {/* #see-also */}
+
+- [Planification de chemin](./path-planning.mdx) : des chemins sans collision vers les configurations que renvoie l'IK.
+- [Contrôler votre robot](../get-started/control-your-robot.mdx) : la commande en position, en vitesse et en force en détail.

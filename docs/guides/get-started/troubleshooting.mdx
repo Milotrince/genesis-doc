@@ -1,0 +1,80 @@
+---
+sidebar_position: 5
+---
+
+# Troubleshooting
+
+If rendering is slow or fails to start, see [OpenGL platform](../rendering/cameras.mdx#opengl-platform).
+
+## The simulation raises an error
+
+When a solver detects an error during a step, it flags the environment, and the next `scene.step()` raises a `gs.GenesisException` that names the cause. The table lists the messages of the rigid solver and what to change for each:
+
+| Message | Fix |
+|---|---|
+| `Invalid constraint forces causing 'nan'`, or `Invalid accelerations causing 'nan' or 'inf'` | The integration is unstable. Reduce `dt` or raise `substeps` in [`SimOptions`](api:gs.options.SimOptions), and check the commands you send to the dofs. [Tuning simulation parameters](../physics/tuning.mdx) explains how to choose them. |
+| `Exceeding max number of broad phase candidate contact pairs` | Raise `multiplier_collision_broad_phase` in [`RigidOptions`](api:gs.options.RigidOptions). |
+| `Exceeding max number of candidate contact points` | Raise `max_collision_pairs` in `RigidOptions`. |
+| `Exceeding max number of post-pruning contact points` | Raise `max_contacts` in `RigidOptions`. |
+| `Collision between a non-convex geom and a terrain is not supported` | Set `convexify=True` on the morph, or exclude the pair with `contype` and `conaffinity`. |
+| `Collision detection reported a contact whose position, normal or penetration is not finite` | This is an internal solver error. Capture the run and report it. |
+
+## Objects pass through each other or jitter
+
+- **Thin or fast objects pass through.** Reduce `dt` or raise `substeps`, so that an object moves less than its own thickness in one substep.
+- **Resting objects jitter or creep.** Check the collision geometry and the timestep first. Then try `friction_cone=gs.friction_cone.elliptic` in `RigidOptions`. [Rigid bodies](../physics/rigid-bodies.mdx) explains the friction options.
+- **A robot collides with itself at rest.** Run `gs launch robot.urdf -c` to show its collision geometry in the viewer.
+
+## The first build takes longer
+
+Genesis World compiles its kernels the first time a scene builds, and caches them. The first `scene.build()` of a new scene takes longer, and later builds of the same scene reuse the cache and build faster. [Initialization and backends](../using-the-api/initialization.mdx) lists the options that affect compile time.
+
+## Capture a failing run
+
+Attach the script that reproduces the problem and a `.gstraj` file that holds the scene and its state. A `.gstraj` file covers every solver and every coupler except IPC, so a scene coupled by IPC needs the script alone. [Checkpoints and simulation state](../using-the-api/checkpoints.mdx) lists what the file holds.
+
+### Save a checkpoint
+
+Save the state at the moment the run fails, for example around the step loop:
+
+```python
+try:
+    for i in range(10_000):
+        scene.step()
+except gs.GenesisException:
+    scene.save_checkpoint("failing.gstraj")
+    raise
+```
+
+If the problem builds up over several steps, record a trajectory instead, so that the file holds the steps that lead to the failure. Start the recording before `scene.build()`:
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+### Inspect the recording
+
+Replay the recorded steps in the viewer:
+
+```bash
+gs replay run.gstraj
+```
+
+Replay shows the run as it was recorded. To test a change of solver settings, geometry, or control, run the reproducing script again with that change.
+
+The file leaves out sensors, cameras, and pre-step callbacks, and Genesis World logs a warning that names them. A scene loaded from the file is already built, so you cannot add a sensor to it. If your controller reads a sensor, reproduce the failure with the original script instead.
+
+## Report the bug
+
+Read the [contributing guidelines](https://github.com/Genesis-Embodied-AI/genesis-world?tab=contributing-ov-file) first. Then open an issue with the [bug report template](https://github.com/Genesis-Embodied-AI/genesis-world/issues/new/choose), and include:
+
+- The smallest script that reproduces the problem, with its model files or links to them.
+- The `.gstraj` file, when the scene supports one.
+- The full log, which starts with the Genesis World version and the backend.
+- What you expected to happen, and what happened instead.
+
+Pass `debug=True` to `gs.init()` when you capture the log. It turns on debug logging and out-of-bound checks in the kernels, and selects the CPU backend when you pass no backend.

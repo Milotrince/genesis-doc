@@ -1,0 +1,9 @@
+.preview-figure { margin: 1em 0; padding: 1em; border: 1px solid #888; }
+.preview-figure svg { display: block; width: 100%; height: auto; }
+.preview-figure svg line, .preview-figure svg path { stroke: currentColor; }
+.preview-figure svg text { font-size: 12px; fill: currentColor; stroke: none; }
+.preview-figure label { display: inline-flex; gap: .5em; margin: .5em; }
+.preview-figure button { margin: .25em; }
+video, img { max-width: 100%; }
+:root { --color-fg: #222; --color-fg-muted: #555; --color-line: #888; --color-line-strong: #666; --color-chart-red-6: #a22; --figure-accent: #333; --figure-ground: #eee; }
+[data-theme="dark"] { --color-fg: #ddd; --color-fg-muted: #bbb; --color-line: #aaa; }

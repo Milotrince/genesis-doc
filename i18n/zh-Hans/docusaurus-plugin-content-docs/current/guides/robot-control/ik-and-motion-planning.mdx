@@ -1,0 +1,160 @@
+---
+sidebar_position: 1
+source_hash: 4b5cb4ee7b77
+---
+
+# 逆运动学与运动规划
+
+本教程让一台 Franka 机械臂抓起一个立方体。它为手部的目标位姿求解**逆运动学**（inverse kinematics，IK），规划一条通往所得关节构型的无碰撞路径，然后合拢夹爪并抬起。
+
+<Figure src="/media/images/IK_mp_grasp.png" alt="Franka 机械臂在地面上处于初始姿态，它要抓取的小立方体放在它的前方" />
+
+完整脚本为 [`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py)。任务分为四个阶段，每个阶段为手部设定一个目标，并为机械臂和手指各指定一种控制器：
+
+<Diagram id="grasp-phases" />
+
+规划器内置于 Genesis World 中，因此该示例不需要额外的依赖。
+
+## 场景与机器人设置 {/* #scene-and-robot-setup */}
+
+场景包含一个地面、一个待抓取的 4 cm 立方体，以及 Franka 机械臂。立方体放在地面上，中心高出地面 2 cm：
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+cube = scene.add_entity(
+    gs.morphs.Box(
+        size=(0.04, 0.04, 0.04),
+        pos=(0.65, 0.0, 0.02),
+    )
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+scene.build()
+```
+
+Franka 有九个**自由度**（**dof**）：七个机械臂关节和两个夹爪手指。用两个索引数组即可分别控制机械臂和手指：
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+motors_dof = np.arange(7)
+fingers_dof = np.arange(7, 9)
+```
+
+位置控制是一个比例-微分（PD）控制器，因此每个自由度需要一个刚度增益 `kp`、一个阻尼增益 `kv`，以及限制其输出的力范围。下面的数值适用于 Franka，其他机器人需要各自的数值：
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+franka.set_dofs_kp(
+    np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 100, 100]),
+)
+franka.set_dofs_kv(
+    np.array([450, 450, 350, 350, 200, 200, 200, 10, 10]),
+)
+franka.set_dofs_force_range(
+    np.array([-87, -87, -87, -87, -12, -12, -12, -100, -100]),
+    np.array([87, 87, 87, 87, 12, 12, 12, 100, 100]),
+)
+```
+
+## 求解逆运动学 {/* #solving-inverse-kinematics */}
+
+IK 求出把某个连杆放到给定位姿的关节位置。[`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics) 是机器人的一个方法：指定作为末端执行器的连杆，给出它的目标位姿，它就返回机器人所有自由度的构型 `qpos`。
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+end_effector = franka.get_link("hand")
+
+# move to pre-grasp pose
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),
+    quat=np.array([0, 1, 0, 0]),
+)
+```
+
+`pos` 以米为单位，`pos` 和 `quat` 都在右手系、Z 轴朝上的世界坐标系中表示。四元数采用标量在前的 `(w, x, y, z)` 形式。`(0, 1, 0, 0)` 表示绕世界 X 轴旋转 180 度，使夹爪竖直朝下对准立方体。
+
+返回的 `qpos` 包含两个手指自由度。把每根手指设为 0.04 m，即可在接近阶段张开夹爪：
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# gripper open pos
+qpos[-2:] = 0.04
+```
+
+## 规划到达该构型的路径 {/* #planning-a-path-to-the-configuration */}
+
+IK 给出的是目标构型，而不是到达它的方式。[`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) 寻找一条从当前构型到 `qpos_goal` 的无碰撞路径并返回其路径点，循环每一步把一个路径点发送给 PD 控制器。200 个路径点在 `dt = 0.01` s 下构成 2 s 的运动：
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+path = franka.plan_path(
+    qpos_goal=qpos,
+    num_waypoints=200 if "PYTEST_VERSION" not in os.environ else 10,  # 2s duration
+)
+# ...
+# execute the planned path
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+# ...
+# allow robot to reach the last waypoint
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+`PYTEST_VERSION` 在测试套件运行该示例时缩短运行时间。
+
+额外的 100 步是必要的，因为 PD 控制器总是滞后于目标：发送最后一个路径点时，机械臂尚未到达，下一阶段就会从错误的位姿开始。规划器及其选项参见[路径规划](./path-planning.mdx)。
+
+:::tip
+
+`scene.draw_debug_path(path, franka)` 在查看器中绘制规划出的路径，`scene.clear_debug_object()` 将其移除。示例在机械臂沿路径运动时绘制该路径。
+
+:::
+
+## 抓取与抬起 {/* #grasping-and-lifting */}
+
+任务的其余部分交替进行 IK 求解和控制指令。要下探到立方体，就为更低的目标求解 IK，并只用位置控制驱动机械臂的七个自由度，手指保持原有指令：
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# reach
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.130]),
+    quat=np.array([0, 1, 0, 0]),
+)
+# ...
+franka.control_dofs_position(qpos[:-2], motors_dof)
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+抓取时，把手指从位置控制切换为**力控制**。手指的位置目标取决于立方体的精确宽度，并要求手指恰好到达该位置。力目标则以恒定的力夹紧立方体，手指在被立方体挡住的地方停下。每根手指以 0.5 N 的力闭合：
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# grasp
+franka.control_dofs_position(qpos[:-2], motors_dof)
+franka.control_dofs_force(np.array([-0.5, -0.5]), fingers_dof)
+
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+最后，为抬高的目标求解 IK，并在手指持续夹紧的同时移动机械臂：
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# lift
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.28]),
+    quat=np.array([0, 1, 0, 0]),
+)
+# ...
+franka.control_dofs_position(qpos[:-2], motors_dof)
+for i in range(200 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+从抓取开始，手指一直处于力控制之下，因此立方体随夹爪一起升起。
+
+## 另请参阅 {/* #see-also */}
+
+- [高级与并行 IK](./advanced-ik.mdx)：多个连杆的 IK、一次为所有环境求解的 IK、正运动学（forward kinematics），以及雅可比矩阵。
+- [路径规划](./path-planning.mdx)：各种规划器、它们的选项，以及持物时的规划。
+- [控制你的机器人](../get-started/control-your-robot.mdx)：深入介绍位置、速度和力控制。

@@ -1,0 +1,77 @@
+---
+sidebar_position: 1
+source_hash: 0f9160226080
+---
+
+# Corps rigides
+
+Une entité (entity) rigide est un solide qui garde sa forme, simulé par le solveur de corps rigides. C'est le type d'entité par défaut de Genesis World, et il couvre l'essentiel de la robotique : bras, pinces, bases mobiles et les objets qu'ils manipulent. Son matériau, [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid), est aussi le `material` par défaut de [`scene.add_entity`](api:genesis.engine.scene.Scene.add_entity), si bien qu'un morph suffit à en ajouter une :
+
+```python
+box = scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+franka = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+```
+
+Les deux appels renvoient une [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity). La boîte est un corps unique, tandis que le Franka est **articulé** : un arbre de **segments** rigides reliés par des **articulations**. Chaque segment porte des **geoms** de collision, les formes qui entrent en contact, et chaque articulation ajoute les **degrés de liberté** (degrees of freedom, **dofs**) selon lesquels elle se déplace :
+
+<Diagram id="rigid-entity-tree" />
+
+## Structure d'une entité {/* #structure-of-an-entity */}
+
+Une entité expose sa structure sous la forme de `entity.links` et `entity.joints`, avec leurs nombres `n_links` et `n_joints`, et son nombre de degrés de liberté sous la forme de `n_dofs`. Un corps libre a 6 degrés de liberté, 3 en translation et 3 en rotation, et un corps fixe n'en a aucun. Lisez la pose de la base avec `get_pos()` et `get_quat()`, qui renvoie un quaternion dans l'ordre `(w, x, y, z)`, et les positions des articulations avec `get_dofs_position()`. [Contrôler votre robot](../get-started/control-your-robot.mdx) pilote ces degrés de liberté avec le contrôleur intégré.
+
+Le morph décide si la base de l'entité est fixée au monde ou libre. Un fichier MJCF déclare lui-même l'articulation de sa base. Une base URDF et une primitive sont libres, sauf si vous passez `fixed=True` au morph. [Charger des assets](../assets/loading-assets.mdx) couvre les options des morphs.
+
+## Propriétés physiques {/* #physical-properties */}
+
+Le matériau fixe la densité et le frottement de chaque geom de collision de l'entité :
+
+```python
+box = scene.add_entity(
+    gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)),
+    material=gs.materials.Rigid(
+        rho=1000.0,  # density in kg/m^3, which sets the mass
+        friction=1.0,  # sliding (Coulomb) friction coefficient
+        friction_torsional=0.005,  # resists spin about the contact normal, in meters
+        friction_rolling=0.0001,  # resists rolling about the contact tangents, in meters
+    ),
+)
+```
+
+Si vous ne fixez pas [`rho`](api:genesis.engine.materials.rigid.Rigid.rho), Genesis World utilise une densité typique, plus faible pour un objet simple que pour un robot articulé. Fixez-la donc dès que la masse compte.
+
+Les frottements de torsion et de roulement ajoutent chacun du travail à la résolution des contraintes à chaque contact, et s'activent donc au niveau de la scène. Activez-les avec [`enable_torsional_friction`](api:genesis.options.solvers.RigidOptions.enable_torsional_friction) et [`enable_rolling_friction`](api:genesis.options.solvers.RigidOptions.enable_rolling_friction) sur [`gs.options.RigidOptions`](api:genesis.options.solvers.RigidOptions), avec le cône de frottement (friction cone) elliptique si les objets au repos doivent rester en place :
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        friction_cone=gs.friction_cone.elliptic,  # exact isotropic cone
+        enable_torsional_friction=True,
+        enable_rolling_friction=True,  # requires enable_torsional_friction
+    ),
+)
+```
+
+Le [`friction_cone`](api:genesis.options.solvers.RigidOptions.friction_cone) pyramidal se résout plus facilement, mais laisse une pile au repos glisser lentement. Le cône elliptique la maintient. Avec le [`constraint_solver`](api:genesis.options.solvers.RigidOptions.constraint_solver) de Newton, il sélectionne aussi la résolution de contact `signorini`, qui borne le frottement par la force normale que le contact a développée. Un corps qui glisse sur un sol plat décélère alors à `friction` fois la gravité au lieu de décoller. Fixez vous-même `contact_resolution` pour passer outre ce choix. [Modèle de contraintes](../../concepts/physics/rigid-solver/constraints.mdx) montre les deux cônes.
+
+Deux exemples isolent chacun un coefficient. [`examples/rigid/torsional_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/torsional_grasp.py) pince une balle entre deux plaques et la fait tourner, et seul `friction_torsional` résiste à la rotation du contact ponctuel. [`examples/rigid/rolling_coast.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/rolling_coast.py) fait rouler deux balles côte à côte, et seule celle qui a un coefficient `friction_rolling` finit par s'arrêter.
+
+## Propriétés de segments et de geoms choisis {/* #properties-of-selected-links-and-geoms */}
+
+Pour donner à certains segments ou geoms leur propre densité ou frottement, construisez l'entité à partir d'une spécification d'entité, [`gs.entities.Rigid`](api:genesis.options.entities.Rigid), et sélectionnez-y ces parties avant de l'ajouter. Ici, les doigts d'un Franka agrippent plus fort que le reste du bras :
+
+```python
+franka_spec = gs.entities.Rigid(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+franka_spec.select(gs.indices.Link.named("left_finger", "right_finger")).set_friction(1.5)
+franka = scene.add_entity(spec=franka_spec)
+```
+
+[`gs.indices.Link`](api:genesis.options.indices.Link) sélectionne des segments par nom ou par motif glob, et [`gs.indices.Geom`](api:genesis.options.indices.Geom) sélectionne des geoms de collision par nom ou par leur ordre dans l'asset. Une sélection fixe `set_rho`, `set_friction`, `set_friction_torsional` et `set_friction_rolling`. Le niveau le plus fin l'emporte : une valeur fixée sur des geoms remplace celle fixée sur leurs segments, qui remplace celle du matériau. [`examples/rigid/franka_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/franka_cube.py) restreint la sélection aux coussinets du bout des doigts, et [Spécification d'entité et sélection de parties](../../api/engine/entity/entity-spec.mdx) liste chaque sélecteur et chaque setter.
+
+## Voir aussi {/* #see-also */}
+
+- [Articulations et actionneurs](./joints-and-actuators.mdx) : l'amortissement, l'armature et les gains du contrôleur de chaque degré de liberté.
+- [Contrôler votre robot](../get-started/control-your-robot.mdx) : le contrôle en position, en vitesse et en force d'un robot rigide.
+- [Solveur de corps rigides](../../concepts/physics/rigid-solver/index.mdx) : le modèle de contact et de contraintes derrière la dynamique rigide.

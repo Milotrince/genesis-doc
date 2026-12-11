@@ -1,0 +1,109 @@
+---
+sidebar_position: 1
+source_hash: 8a580287e8ae
+---
+
+# SAP 커플러
+
+Semi-Analytic Primal (SAP) 커플러는 [Drake](https://drake.mit.edu/)의 볼록 접촉 솔버([논문](https://arxiv.org/abs/2110.10107))로 강체와 유한 요소법(finite element method, FEM) 연성체(soft body) 사이의 접촉을 해결합니다. 강체 로봇이 적당히 변형되는 부피 물체를 잡거나 누르거나 들어 올리고, 지속적인 하중 아래에서도 접촉력이 안정적이어야 할 때 사용합니다.
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu, precision="64")  # SAP also runs in 32-bit
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=1 / 60, substeps=2),
+    fem_options=gs.options.FEMOptions(use_implicit_solver=True),  # SAP requires the implicit FEM solver
+    coupler_options=gs.options.SAPCouplerOptions(),
+)
+```
+
+커플러를 선택하려면 [`SAPCouplerOptions`](api:genesis.options.solvers.SAPCouplerOptions)를 `coupler_options`로 전달하고, [`FEMOptions`](api:genesis.options.solvers.FEMOptions)에 `use_implicit_solver=True`를 설정합니다. 그렇지 않으면 빌드에서 예외가 발생합니다. 전체 스크립트는 [`examples/sap_coupling/fem_sphere_and_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/fem_sphere_and_cube.py)이며, 지면에 놓인 FEM 구 위로 FEM 큐브를 떨어뜨립니다.
+
+```python title="examples/sap_coupling/fem_sphere_and_cube.py"
+scene.add_entity(
+    gs.morphs.Plane(),
+)
+sphere = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.0, 0.0, 0.1),
+        radius=0.1,
+    ),
+    material=gs.materials.FEM.Elastic(
+        E=1e5,
+        nu=0.4,
+        model="linear_corotated",
+    ),
+)
+```
+
+## SAP가 푸는 문제 {/* #what-sap-solves */}
+
+SAP는 강체 솔버와 FEM 솔버의 모든 접촉과 구속 조건을 넘겨받아, 서브스텝마다 한 번씩 하나의 볼록 문제로 함께 풉니다.
+
+SAP를 쓰면 강체 솔버는 자체 구속 조건 풀이를 건너뛰므로, 씬의 강체-강체 접촉과 [등식 구속 조건](../equality-constraints.mdx)도 SAP를 거칩니다. SAP는 강체 솔버와 FEM 솔버만 커플링하므로, 물질점법(material point method, MPM), 평활 입자 유체역학(smoothed particle hydrodynamics, SPH), 위치 기반 동역학(position-based dynamics, PBD) 엔티티(entity)는 이들과 접촉하지 않습니다. SAP에서는 미분 가능 시뮬레이션(differentiable simulation)을 사용할 수 없으며, `requires_grad=True`인 씬은 빌드 시 예외를 발생시킵니다. 두 경우 모두 [레거시 커플러](./index.mdx)를 사용하고, 천과 큰 변형에는 [IPC 커플러](./ipc-coupler.mdx)를 사용합니다.
+
+SAP는 접촉을 유연하게 모델링합니다. 접촉 압력은 겹침 깊이에 따라 커집니다. 이를 계산하기 위해 Genesis World는 빌드 시 다른 강체 geom과 닿을 수 있는 각 강체 geom을 사면체로 메시화합니다. `hydroelastic_stiffness`와 `sap_beta`가 이 접촉의 강성을 정합니다.
+
+## 바닥과 마찰 {/* #floor-and-friction */}
+
+바닥은 `gs.morphs.Plane()`으로 추가한 씬의 강체 지면 평면입니다. SAP는 위를 향한 고정 평면 하나를 지원하며, 지형, 두 번째 평면, 기울어지거나 움직일 수 있는 평면이 있으면 빌드 시 예외를 발생시킵니다. 지면 평면이 없는 씬에는 바닥 접촉이 없습니다.
+
+각 종류의 접촉은 양쪽 재질에서 마찰 계수를 읽습니다.
+
+| 접촉 | 계수 |
+|---|---|
+| FEM - 바닥 | FEM 재질의 `friction_mu` |
+| FEM - FEM | 두 `friction_mu`의 기하 평균 |
+| 강체 - 바닥 | 강체 재질의 `coup_friction` |
+| 강체 - FEM | `coup_friction`과 `friction_mu`의 기하 평균 |
+| 강체 - 강체 | 두 `friction`의 기하 평균 |
+
+## 정밀도와 수렴 {/* #precision-and-convergence */}
+
+SAP는 두 정밀도 모두에서 실행됩니다. 각 서브스텝은 Newton 반복을 실행합니다. 전처리된 켤레 기울기법(preconditioned conjugate gradient, PCG)이 각 반복을 풀고, 선 탐색이 그 결과를 다듬습니다. 각 루프는 수렴하면 멈추므로, 아래의 반복 횟수는 고정 비용이 아니라 상한입니다. 허용 오차 [`sap_convergence_rtol`](api:genesis.options.solvers.SAPCouplerOptions.sap_convergence_rtol)의 기본값은 정밀도에 따라 다릅니다. 기본값을 쓰는 단정밀도가 가장 빠르며, 배정밀도는 더 많은 Newton 반복을 들여 접촉을 더 정확하게 풉니다.
+
+정지 접촉이 미끄러지거나 파지가 조금씩 어긋나면 `sap_convergence_rtol`을 낮춥니다. 풀이의 다른 옵션은 다음과 같이 작용합니다.
+
+- [`sap_beta`](api:genesis.options.solvers.SAPCouplerOptions.sap_beta)는 강체 접촉의 강성을 정합니다. 물체가 서로 파고들거나 밀었을 때 흔들리면 낮추고, 풀이에 반복이 너무 많이 필요하면 높입니다.
+- [`enable_lagged_friction`](api:genesis.options.solvers.SAPCouplerOptions.enable_lagged_friction)은 미끄러지는 물체를 그 물체가 미끄러지는 표면 위에 유지하며, 하중을 받는 고착 접촉이 서서히 밀리게 합니다. 잡고 있는 물체가 서서히 밀리면 [`stiction_tolerance`](api:genesis.options.solvers.SAPCouplerOptions.stiction_tolerance)를 낮춥니다. 대신 Newton 반복이 늘어납니다.
+- [`sap_convergence_atol`](api:genesis.options.solvers.SAPCouplerOptions.sap_convergence_atol)은 상대 허용 오차에 절대 허용 오차를 더합니다. 이 옵션은 느리게 움직이는 씬의 풀이를 더 일찍 멈추는 대신 정지 상태 근처의 정확도를 낮춥니다.
+- [`n_sap_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_sap_iterations), [`n_pcg_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_pcg_iterations), [`n_linesearch_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_linesearch_iterations)는 세 루프의 상한을 정합니다. 일찍 멈춘 풀이는 접촉을 만족시키지 못한 채로 남기므로, 서브스텝의 비용을 제한할 때만 상한을 낮춥니다.
+
+`pcg_threshold`, 선 탐색 허용 오차, `sap_taud`, `sap_sigma`를 비롯한 나머지 옵션은 [`SAPCouplerOptions`](api:genesis.options.solvers.SAPCouplerOptions)에 설명되어 있습니다.
+
+## 접촉 용량과 자기 충돌 {/* #contact-capacity-and-self-collision */}
+
+SAP는 접촉 버퍼를 미리 할당합니다. [`max_collision_pairs`](api:genesis.options.solvers.SAPCouplerOptions.max_collision_pairs)와 [`max_contacts`](api:genesis.options.solvers.SAPCouplerOptions.max_contacts)는 환경마다 접촉 종류별 충돌 쌍과 접촉점의 상한을 정합니다. 런타임에 둘 중 하나를 초과하면 해당 옵션을 언급하는 오류와 함께 시뮬레이션이 멈춥니다. 크거나 촘촘하게 메시화된 접촉 영역에는 그 값을 높입니다. 메모리 비용은 값과 환경 수에 비례합니다.
+
+[`enable_fem_self_collision`](api:genesis.options.solvers.SAPCouplerOptions.enable_fem_self_collision)은 긴 물체가 스스로 접히는 경우처럼 한 FEM 엔티티의 멀리 떨어진 부분끼리 충돌하게 합니다. 서로 다른 FEM 엔티티는 항상 충돌합니다. 스스로 접히는 FEM 엔티티가 없으면 이 옵션을 꺼서 해당 접촉 탐색을 건너뜁니다. [`enable_fem_neutral_collision`](api:genesis.options.solvers.SAPCouplerOptions.enable_fem_neutral_collision)을 켜면 정지 형상에서 인접한 부분끼리도 충돌하며, 이는 면이 서로 눌리는 얇은 물체를 위한 옵션입니다. 이 옵션은 촘촘한 메시의 충돌 쌍을 크게 늘리므로, 보통 훨씬 큰 `max_collision_pairs`가 필요합니다.
+
+## 변형 가능한 물체 파지 {/* #grasping-a-deformable-object */}
+
+[`examples/sap_coupling/franka_grasp_fem_sphere.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/franka_grasp_fem_sphere.py)에서는 기본 허용 오차로 Franka 팔이 FEM 구를 잡아 들어 올립니다. 씬은 손가락이 완전히 닫힐 수 있도록 팔의 자기 충돌을 끕니다.
+
+```python title="examples/sap_coupling/franka_grasp_fem_sphere.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=1.0 / 60,
+        substeps=2,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        enable_self_collision=False,
+    ),
+    fem_options=gs.options.FEMOptions(
+        use_implicit_solver=True,
+    ),
+    coupler_options=gs.options.SAPCouplerOptions(),
+    # ...
+)
+```
+
+[`franka_grasp_rigid_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/franka_grasp_rigid_cube.py)는 대신 SAP의 강체-강체 접촉으로 강체 큐브를 잡습니다. FEM 정점을 목표 위치에 고정하기 위해 [`fem_fixed_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/fem_fixed_constraint.py)는 [`set_vertex_constraints`](api:genesis.engine.entities.fem_entity.FEMEntity.set_vertex_constraints)를 호출합니다. [`FEMOptions.max_vertex_constraints`](api:genesis.options.solvers.FEMOptions.max_vertex_constraints)는 환경마다 구속되는 정점 수의 상한을 정하며, 정점을 하나 더 구속하면 예외가 발생합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [IPC 커플러](./ipc-coupler.mdx): 천과 변형이 큰 물체를 위한 배리어 기반 접촉입니다.
+- [커플링](./index.mdx): 레거시, SAP, IPC 커플러 중에서 선택하는 방법입니다.
+- [FEM 솔버 옵션](../../../api/engine/solvers/fem-solver.mdx)과 [FEM 탄성 재질](../../../api/engine/material/fem/elastic.mdx): SAP가 커플링하는 변형체를 설정합니다.

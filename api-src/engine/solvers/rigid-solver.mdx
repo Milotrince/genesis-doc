@@ -1,0 +1,42 @@
+---
+sidebar_position: 1
+---
+
+# RigidSolver
+
+The `RigidSolver` handles rigid body dynamics, including articulated bodies, robots, and rigid objects. For usage, see [Rigid bodies](../../../guides/physics/rigid-bodies.mdx).
+
+## Options
+
+<ApiObject target="genesis.options.solvers.RigidOptions" />
+
+<ApiObject target="genesis.options.solvers.RigidVisOptions" />
+
+### Option enums
+
+The values accepted by the `RigidOptions` fields above. The model each one selects is described in
+[Constraint model](../../../concepts/physics/rigid-solver/constraints.mdx).
+
+<ApiObject target="genesis.constants.integrator" />
+
+<ApiObject target="genesis.constants.constraint_solver" />
+
+<ApiObject target="genesis.constants.friction_cone" />
+
+<ApiObject target="genesis.constants.contact_resolution" />
+
+<ApiObject target="genesis.constants.broadphase_traversal" />
+
+## Reference frames
+
+The frame a per-link getter expresses its result in, and the frame an external wrench is read in.
+
+<ApiObject target="genesis.constants.link_ref_frame" />
+
+## RigidSolver
+
+<ApiObject target="genesis.engine.solvers.rigid.rigid_solver.RigidSolver" members undocMembers showInheritance />
+
+## See also
+
+- [Rigid entity](../entity/rigid-entity/index.mdx): RigidEntity.

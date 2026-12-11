@@ -1,0 +1,52 @@
+---
+sidebar_position: 2
+source_hash: 8ac53b6e54c6
+---
+
+# 軟体ソルバー
+
+[剛体ソルバー](../rigid-solver/index.mdx)のほかに、Genesis World には変形や流動をするマテリアルのための 4 つのソルバーがあります。物質点法（material point method、MPM）、有限要素法（finite element method、FEM）、位置ベース動力学（position-based dynamics、PBD）、平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）です。エンティティ（entity）に与えるマテリアルは、そのエンティティを進めるソルバーと、その**構成則**の両方を選択します。構成則は、変形を応力に変える規則です。MPM と FEM のマテリアルは変形から力を導き、PBD と SPH は粒子の位置と密度に拘束を課します。
+
+## ソルバー {/* #solvers */}
+
+| ソルバー | 対象 | 表現 |
+|---|---|---|
+| [**MPM**](./mpm.mdx)（物質点法） | 弾性固体、塑性体、砂、雪、液体 | 粒子が状態を持ち、背景グリッドが力を解きます。 |
+| [**FEM**](./fem.mdx)（有限要素法） | 硬い弾性固体、体積を持つ筋肉、薄いシェル | 四面体メッシュ。 |
+| [**PBD**](./pbd.mdx)（位置ベース動力学） | 布、ロープ、トポロジーを保つ変形体 | 拘束で結ばれた粒子。 |
+| [**SPH**](./sph.mdx)（平滑化粒子流体力学） | 自由表面を持つ液体 | 粒子。 |
+
+シミュレーターは、少なくとも 1 つのエンティティを保持しているソルバーだけを有効にします。5 つ目のマテリアルである [`gs.materials.Kinematic`](api:gs.materials.Kinematic) は、描画されるだけで物理には関与しないエンティティを作ります。駆動するツールでソフトボディ（soft body）を押したりかき混ぜたりするには、代わりに剛体エンティティを使ってください。[レガシーカプラー](api:genesis.options.solvers.LegacyCouplerOptions)は、剛体エンティティを MPM、SPH、PBD、FEM のエンティティとカップリングします。
+
+## 変形と応力 {/* #deformation-and-stress */}
+
+連続体マテリアルはすべて**変形勾配** $\mathbf F$ を追跡します。これは、小さな近傍の静止形状から変形後の形状への局所的な写像です。その行列式 $J = \det \mathbf F$ は局所的な体積比で、$J = 1$ は体積を保ち、$J < 1$ は圧縮、$J > 1$ は膨張を表します。構成則は $\mathbf F$ を応力に変換します。通常はひずみエネルギー密度 $\psi(\mathbf F)$ を介し、その微分が力を与えます。
+
+ほとんどの固体は 3 つのパラメーターを取ります。
+
+- **`E`:** ヤング率（Pa）。`E` を大きくすると物体は硬くなり、系が硬くなる分だけ短いサブステップが必要になります。
+- **`nu`:** ポアソン比。`0.5` に近い値ではマテリアルがほぼ非圧縮になります。
+- **`rho`:** 密度（kg/m³）。PBD の布では kg/m² です。
+
+Genesis World はこれらからラメ定数を導きます。$\mu$ はせん断に対する抵抗、$\lambda$ は体積変化に対する抵抗です。
+
+$$\mu = \frac{E}{2(1+\nu)}, \qquad \lambda = \frac{E\,\nu}{(1+\nu)(1-2\nu)}.$$
+
+いくつかのモデルは、まず $\mathbf F$ を分解します。極分解 $\mathbf F = \mathbf R \mathbf S$ は、$\mathbf F$ を回転と対称な伸長に分けます。特異値分解 $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$ は主伸長を $\boldsymbol\Sigma$ の対角に並べ、塑性モデルはここに作用します。
+
+## モデルの選び方 {/* #choosing-a-model */}
+
+| 挙動 | マテリアル | 主なパラメーター |
+|---|---|---|
+| 元の形に戻る | `MPM.Elastic`、`FEM.Elastic`、`PBD.Elastic` | `model`、PBD ではコンプライアンス |
+| へこみ、へこみが残る | `MPM.ElastoPlastic` | `use_von_mises`、`von_mises_yield_stress` |
+| 粒状体のように流れる | `MPM.Sand` | `friction_angle` |
+| 雪のように押し固まる | `MPM.Snow` | `yield_lower`、`yield_higher` |
+| 液体のように流れる | `MPM.Liquid`、`SPH.Liquid`、`PBD.Liquid` | MPM では `viscous`、SPH では `mu` と `surface_tension` |
+| 指令に応じて収縮する | `MPM.Muscle`、`FEM.Muscle` | `n_groups` |
+| 布とシェル | `PBD.Cloth`、`FEM.Cloth` | コンプライアンス、FEM では `thickness` |
+
+## 関連項目 {/* #see-also */}
+
+- [変形体と流体](../../../guides/physics/deformables-and-fluids.mdx): これらの各ソルバーによるシーンの構築と実行。
+- [カップリング](../../../guides/physics/coupling/index.mdx): ソルバー間で力が受け渡される仕組み。

@@ -1,0 +1,125 @@
+---
+sidebar_position: 2
+---
+
+# Hello, Genesis World
+
+<Figure src="/media/images/hello_genesis.png" alt="A Franka arm resting on the ground plane in the Genesis World viewer" />
+
+This complete Genesis World program loads a Franka arm above a ground plane and lets it fall under gravity:
+
+```python title="examples/tutorials/hello_genesis.py"
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+
+plane = scene.add_entity(
+    gs.morphs.Plane(),
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+
+scene.build()
+for i in range(1000):
+    scene.step()
+```
+
+The same script is [`examples/tutorials/hello_genesis.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/hello_genesis.py). Every Genesis World simulation runs these four steps in this order: initialize, describe a scene, build it, and step it.
+
+## Initialize
+
+`gs.init()` runs once, before any other call, because it selects the device that every later call allocates on. Its main argument is the compute **backend**:
+
+```python
+gs.init(backend=gs.cpu)
+```
+
+`gs.cpu` runs anywhere. `gs.gpu` picks the GPU of your machine (CUDA, ROCm, or Metal) and falls back to the CPU when there is none. [Parallel simulation](./parallel-simulation.mdx) runs on the GPU backend. `gs.init()` also sets the float precision, the log level, and the random seed. [Initialization and backends](../using-the-api/initialization.mdx) covers every argument, including `performance_mode` for long training runs.
+
+## Describe the scene
+
+A [`gs.Scene`](api:gs.Scene) holds everything that is simulated or drawn. It owns a simulator, which runs the physics solvers, and a visualizer, which draws the viewer and the cameras.
+
+```python
+scene = gs.Scene()
+```
+
+Without arguments, the scene is headless and uses default options. Pass options objects to change the physics and the view, and `show_viewer=True` to open the interactive window:
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -10.0)),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+[`SimOptions`](api:gs.options.SimOptions) sets the timestep `dt` in seconds and `gravity` in m/s², which points down `-Z` because the world frame is Z-up. [`ViewerOptions`](api:gs.options.ViewerOptions) sets the initial camera pose. [Options system](../using-the-api/options-system.mdx) explains how options compose.
+
+### Add entities
+
+An **entity** is one object in the scene: a robot, a box, a body of fluid. [`scene.add_entity()`](api:gs.Scene.add_entity) returns the entity, and you control and read it through its own methods.
+
+```python
+plane = scene.add_entity(gs.morphs.Plane())
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+```
+
+The first argument is a **morph**: the geometry of the entity and its initial pose. Build one from a shape primitive (`gs.morphs.Plane`, `Box`, `Sphere`, `Cylinder`), or load one from a file:
+
+| Morph | Loads |
+|---|---|
+| [`gs.morphs.MJCF`](api:gs.morphs.MJCF) | MuJoCo `.xml` models |
+| [`gs.morphs.URDF`](api:gs.morphs.URDF) | robot descriptions, `.urdf` and `.xacro` |
+| [`gs.morphs.USD`](api:gs.morphs.USD) | Universal Scene Description: `.usd`, `.usda`, `.usdc`, `.usdz` ([USD import](../assets/usd-import.mdx)) |
+| [`gs.morphs.Mesh`](api:gs.morphs.Mesh) | meshes without joints: `.obj`, `.stl`, `.glb`, `.gltf` ([up-axis rules](../../concepts/conventions.mdx#axis-conversion-at-import-time)) |
+
+Genesis World resolves a relative file path against your working directory and against the bundled `genesis/assets` directory, so `xml/franka_emika_panda/panda.xml` loads the Franka model that ships with Genesis World.
+
+A morph also takes the pose and the scale. Give the orientation as `euler` or as `quat`:
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(
+        file="xml/franka_emika_panda/panda.xml",
+        pos=(0, 0, 0),  # m
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+A quaternion is `(w, x, y, z)`, scalar first. [Conventions](../../concepts/conventions.mdx) defines both.
+
+:::note
+
+An MJCF file declares the joint between the robot's base and the world, and a URDF file does not. A URDF base is therefore free to move in 6 dofs unless you pass `fixed=True` to the morph. The same holds for `gs.morphs.Mesh`.
+
+:::
+
+## Build and step
+
+```python
+scene.build()
+for i in range(1000):
+    scene.step()
+```
+
+Genesis World compiles its GPU kernels just-in-time for the exact contents of the scene, so [`scene.build()`](api:gs.Scene.build) is an explicit step. It lays out the simulation data, allocates device memory, and compiles the kernels. After the build, you cannot add entities.
+
+Each [`scene.step()`](api:gs.Scene.step) advances the simulation by one `dt`. With the viewer open, Genesis World paces the steps to real time. Pass `gs.options.ViewerOptions(realtime_factor=None)` to step as fast as the hardware allows.
+
+:::note
+
+The first build of a new scene takes longer because it compiles the kernels. Genesis World caches them, so later builds of the same scene reuse the cache and build faster. Genesis World writes the cache when the program exits normally or on `Ctrl-C`. Exiting with `Ctrl-\` loses it.
+
+:::

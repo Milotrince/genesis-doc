@@ -1,0 +1,152 @@
+---
+sidebar_position: 4
+source_hash: 17d69d997865
+---
+
+# 지형
+
+[`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain)은 2D 고도 격자인 **높이 필드**로 정의되는 고정된 강체 지면을 추가합니다. 그러면 로봇은 평평한 [`Plane`](api:genesis.options.morphs.Plane) 대신 경사, 계단, 장애물 위를 걷게 됩니다. Genesis World는 절차적 **하위 지형**의 격자로 높이 필드를 생성하거나, 사용자가 제공한 높이 필드를 사용합니다.
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),  # meters per tile
+        subterrain_types="pyramid_stairs_terrain",
+    ),
+)
+scene.build()
+for _ in range(1000):
+    scene.step()
+```
+
+실행 가능한 세 예제가 지형을 만드는 세 가지 방법을 다룹니다. [`terrain_subterrain.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_subterrain.py)는 하위 지형을 생성하고, [`terrain_height_field.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_height_field.py)는 NumPy 배열을 받으며, [`terrain_from_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_from_mesh.py)는 삼각형 메시를 샘플링합니다.
+
+## 지형이 만들어지는 방식 {/* #how-a-terrain-is-built */}
+
+<Diagram id="terrain-build" />
+
+높이 필드는 규칙적인 격자 위의 높이 배열 `height_field[i, j]`입니다. 두 스케일이 이를 씬의 Z-up 좌표계에서 미터 단위로 변환합니다.
+
+- [`horizontal_scale`](api:genesis.options.morphs.Terrain.horizontal_scale): 인접한 격자점 사이의 거리(미터)로, 셀 크기입니다.
+- [`vertical_scale`](api:genesis.options.morphs.Terrain.vertical_scale): 높이 필드 단위당 미터입니다.
+
+격자점 `(i, j)`는 `(i * horizontal_scale, j * horizontal_scale, height_field[i, j] * vertical_scale)`에 놓이며, morph의 `pos`만큼 이동합니다. 빌드 시 Genesis World는 격자를 충돌 형상과 렌더링용 메시로 변환합니다. 충돌용 부호 거리장의 해상도는 직접 계산하며, `gs.materials.Rigid`에 설정된 값은 무시합니다.
+
+## 절차적 하위 지형 {/* #procedural-sub-terrains */}
+
+지면을 하위 지형으로 타일링하며, 각 하위 지형은 이름이 지정된 생성기가 채웁니다. 세 옵션이 격자를 설정합니다.
+
+- [`n_subterrains=(nx, ny)`](api:genesis.options.morphs.Terrain.n_subterrains): x와 y 방향의 타일 수입니다.
+- [`subterrain_size=(sx, sy)`](api:genesis.options.morphs.Terrain.subterrain_size): 각 타일의 크기(미터)이며, `horizontal_scale`의 배수입니다.
+- [`subterrain_types`](api:genesis.options.morphs.Terrain.subterrain_types): 모든 타일에 쓸 생성기 이름 하나, 또는 `n_subterrains` 형태의 2D 리스트입니다.
+
+```python
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),
+        horizontal_scale=0.25,
+        vertical_scale=0.005,
+        subterrain_types=[
+            ["flat_terrain", "random_uniform_terrain"],
+            ["pyramid_sloped_terrain", "discrete_obstacles_terrain"],
+        ],
+    ),
+)
+```
+
+| 생성기 | 생성하는 지형 |
+|---|---|
+| `flat_terrain` | 평평한 타일 |
+| `random_uniform_terrain` | 균일한 무작위 요철 |
+| `sloped_terrain` | 일정한 단일 경사 |
+| `pyramid_sloped_terrain` | 중앙 꼭대기로 오르는 경사 |
+| `discrete_obstacles_terrain` | 흩어져 있는 솟거나 꺼진 블록 |
+| `wave_terrain` | 사인파 |
+| `stairs_terrain` | 평행한 계단 |
+| `pyramid_stairs_terrain` | 중앙 플랫폼으로 오르는 계단 |
+| `stepping_stones_terrain` | 사이에 틈이 있는 독립된 디딤돌 |
+| `fractal_terrain` | 프랙탈 노이즈 |
+
+무작위성이 있는 생성기는 고정된 시드를 사용하므로, 빌드할 때마다 같은 지형이 만들어집니다. 빌드할 때마다 새 파라미터를 뽑으려면 `randomize=True`를 설정합니다. `random_uniform_terrain`의 높이 범위처럼 생성기의 파라미터를 바꾸려면, 생성기 이름을 키로 하는 딕셔너리 `subterrain_parameters`를 사용합니다. 기본값은 [`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain)에 나와 있습니다.
+
+## 사용자 정의 높이 필드 {/* #custom-height-field */}
+
+디지털 고도 모델처럼 직접 가진 데이터로 지형을 만들려면 `height_field`를 전달합니다. 이 옵션은 모든 하위 지형 옵션보다 우선합니다.
+
+```python
+horizontal_scale = 0.25
+vertical_scale = 0.005
+height_field = np.zeros([40, 40])
+heights_range = np.arange(-10, 20, 10)
+height_field[5:35, 5:35] = 200 + np.random.choice(heights_range, (30, 30))
+
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=vertical_scale,
+        height_field=height_field,
+        name="example",
+    ),
+)
+```
+
+값은 높이 필드 단위입니다. `vertical_scale=0.005`일 때 `200`인 항목은 1.0 m 높이에 놓입니다. 빌드 후 지형이 사용하는 높이 필드는 `terrain.geoms[0].metadata["height_field"]`이며, 예제는 이를 읽어 모든 격자점에 디버그 구를 그립니다.
+
+## 메시에서 만드는 높이 필드 {/* #height-field-from-a-mesh */}
+
+`genesis.utils.terrain.mesh_to_heightfield`는 삼각형 메시에 수직 광선을 쏘아 `Terrain`용 높이 필드를 반환합니다. 그러면 지형은 높이 필드로 충돌하며, 그 대가로 메시에 있던 돌출부와 수직 벽은 사라집니다.
+
+```python
+from genesis.utils.terrain import mesh_to_heightfield
+
+horizontal_scale = 2.0  # grid spacing, in the units of the mesh
+hf_terrain, xs, ys = mesh_to_heightfield(path_terrain, spacing=horizontal_scale, oversample=1)
+
+# The height field starts at the origin, so shift it under the mesh
+translation = np.array([np.nanmin(xs), np.nanmin(ys), 0.0])
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=1.0,  # heights are already in mesh units
+        height_field=hf_terrain,
+        pos=translation,
+    ),
+)
+```
+
+`hf_terrain`의 형태는 `(nx, ny)`이고, `xs`와 `ys`는 격자선의 좌표를 담습니다. `oversample`은 셀 안의 봉우리를 보존하도록 셀마다 추가 광선을 쏘며, 메모리는 그 제곱에 비례해 늘어납니다. glTF처럼 Y-up으로 작성된 메시에는 `up_axis="y"`를 전달합니다. 그러면 함수가 샘플링 전에 메시를 Z-up으로 회전합니다. 광선이 하나도 닿지 않은 셀은 `NaN`으로 반환됩니다.
+
+## 표면 높이 조회 {/* #querying-the-surface-height */}
+
+`scene.add_entity`는 지형 morph에 대해 [`TerrainEntity`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity)를 반환합니다. 이 엔티티(entity)의 [`get_terrain_height`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity.get_terrain_height)는 월드 좌표계의 x-y 위치에서 표면 높이를 반환하며, 물체가 놓이는 것과 같은 구간별 평면 표면을 사용합니다. 따라서 보행 정책은 각 발 아래의 지면을 읽을 수 있습니다.
+
+```python
+positions = torch.tensor([[1.0, 1.0], [2.0, 3.5]], device=gs.device)  # x-y, meters
+heights = terrain.get_terrain_height(positions)  # shape ([n_envs,] n_points), meters
+```
+
+조회는 지형의 이동과 yaw를 적용하므로, 월드 좌표를 전달합니다. `positions`의 형태가 배치 방식을 정합니다.
+
+| `positions`의 형태 | 의미 |
+|---|---|
+| `(2,)` | 점 하나이며, 결과에서 점 차원이 빠집니다. |
+| `(n_points, 2)` | 모든 환경이 공유하는 점입니다. |
+| `(n_envs, n_points, 2)` | 환경별 점입니다. |
+
+환경의 일부만 조회하려면 `envs_idx`를 전달합니다. 지형 밖으로 격자 셀 하나 이내인 위치는 가장자리로 고정됩니다. 그보다 먼 위치, `NaN`이나 무한대를 담은 위치, 그리고 월드 수직에서 0.001 rad보다 많이 기운 지형의 모든 위치에 대해 조회는 `NaN`을 반환합니다.
+
+## 생성된 지형 캐싱 {/* #caching-generated-terrains */}
+
+Genesis World는 빌드할 때마다 높이 필드와 두 메시를 생성합니다. `name`을 전달하면 주어진 옵션 조합에 대해 한 번만 생성하고, 이후 빌드에서는 캐시에서 불러옵니다. 캐시는 `randomize=True`에서도 유지되므로, 이름이 지정된 지형은 무작위화된 지형을 실행 간에 정확히 재현합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [보행 학습](../policy-training/examples/locomotion.mdx): 지형 위에서 학습한 보행 정책입니다.
+- [gs.morphs.Terrain](../../api/engine/entity/morph/file-morph/terrain.mdx)과 [TerrainEntity](../../api/engine/entity/terrain-entity.mdx): morph의 모든 옵션과 `add_entity`가 반환하는 엔티티입니다.

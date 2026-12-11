@@ -1,0 +1,111 @@
+{
+  "width": 640,
+  "height": 453,
+  "alt": {
+    "en": "One rigid substep: forward kinematics places the links, which gives the mass matrix M(q), the forces tau and the contacts of collision detection. M(q) and tau give the unconstrained acceleration M inverse tau, which the constraint solve corrects with the contacts. The integration then computes the new qvel, then qpos, before forward kinematics runs again.",
+    "ja": "剛体の 1 substep。順運動学がリンクを配置し、そこから質量行列 M(q)、力 τ、衝突検出による接触が得られます。M(q) と τ から拘束なしの加速度 M⁻¹τ を求め、拘束の求解が接触を使ってそれを補正します。続いて積分が新しい qvel、次に qpos を求めてから、順運動学が再び動きます。",
+    "ko": "강체 substep 하나: 순기구학이 링크를 배치하고, 이로부터 질량 행렬 M(q), 힘 tau, 충돌 감지의 접촉을 얻습니다. M(q)와 tau로 비구속 가속도 M 역행렬 tau를 구하고, 구속 조건 풀이가 접촉을 사용해 이를 보정합니다. 이어서 적분이 새 qvel, 이어서 qpos를 계산한 뒤 순기구학이 다시 실행됩니다.",
+    "fr": "Un substep rigide : la cinématique directe place les segments, ce qui donne la matrice de masse M(q), les forces tau et les contacts de la détection de collisions. M(q) et tau donnent l'accélération non contrainte M inverse tau, que la résolution des contraintes corrige avec les contacts. L'intégration calcule ensuite les nouveaux qvel, puis qpos, avant que la cinématique directe tourne à nouveau.",
+    "zh-Hans": "刚体的一个 substep：正运动学放置各连杆，由此得到质量矩阵 M(q)、力 τ 和碰撞检测给出的接触。M(q) 和 τ 给出无约束加速度 M⁻¹τ，约束求解利用接触对其修正。积分随后计算新的 qvel，再计算 qpos，然后再次进行正运动学。"
+  },
+  "nodes": [
+    {
+      "id": "fk",
+      "x": 320,
+      "y": 37,
+      "w": 260,
+      "label": {
+        "en": "Forward kinematics",
+        "ja": "順運動学",
+        "ko": "순기구학",
+        "fr": "Cinématique directe",
+        "zh-Hans": "正运动学"
+      }
+    },
+    {
+      "id": "mass",
+      "x": 125,
+      "y": 127.5,
+      "w": 170,
+      "label": { "en": "Mass matrix", "ja": "質量行列", "ko": "질량 행렬", "fr": "Matrice de masse", "zh-Hans": "质量矩阵" },
+      "detail": { "en": "M(q)", "ja": "M(q)", "ko": "M(q)", "fr": "M(q)", "zh-Hans": "M(q)" }
+    },
+    {
+      "id": "forces",
+      "x": 310,
+      "y": 127.5,
+      "w": 170,
+      "label": { "en": "Forces", "ja": "力", "ko": "힘", "fr": "Forces", "zh-Hans": "力" },
+      "detail": { "en": "τ", "ja": "τ", "ko": "τ", "fr": "τ", "zh-Hans": "τ" }
+    },
+    {
+      "id": "collision",
+      "x": 525,
+      "y": 127.5,
+      "w": 220,
+      "label": {
+        "en": "Collision detection",
+        "ja": "衝突検出",
+        "ko": "충돌 감지",
+        "fr": "Détection de collisions",
+        "zh-Hans": "碰撞检测"
+      },
+      "detail": { "en": "contacts", "ja": "接触", "ko": "접촉", "fr": "contacts", "zh-Hans": "接触" },
+      "href": "/concepts/physics/rigid-solver/collision-detection/"
+    },
+    {
+      "id": "acc",
+      "x": 217,
+      "y": 226.5,
+      "w": 260,
+      "label": {
+        "en": "Unconstrained acceleration",
+        "ja": "拘束なしの加速度",
+        "ko": "비구속 가속도",
+        "fr": "Accélération non contrainte",
+        "zh-Hans": "无约束加速度"
+      },
+      "detail": { "en": "M⁻¹τ", "ja": "M⁻¹τ", "ko": "M⁻¹τ", "fr": "M⁻¹τ", "zh-Hans": "M⁻¹τ" },
+      "tone": "accent"
+    },
+    {
+      "id": "solve",
+      "x": 320,
+      "y": 317,
+      "w": 260,
+      "label": {
+        "en": "Constraint solve",
+        "ja": "拘束の求解",
+        "ko": "구속 조건 풀이",
+        "fr": "Résolution des contraintes",
+        "zh-Hans": "约束求解"
+      },
+      "href": "/concepts/physics/rigid-solver/constraints/"
+    },
+    {
+      "id": "integrate",
+      "x": 320,
+      "y": 407.5,
+      "w": 260,
+      "label": { "en": "Integration", "ja": "積分", "ko": "적분", "fr": "Intégration", "zh-Hans": "积分" },
+      "detail": {
+        "en": "new qvel, then qpos",
+        "ja": "新しい qvel、次に qpos",
+        "ko": "새 qvel, 이어서 qpos",
+        "fr": "nouveau qvel, puis qpos",
+        "zh-Hans": "新的 qvel，再 qpos"
+      }
+    }
+  ],
+  "edges": [
+    { "from": "fk", "to": "mass" },
+    { "from": "fk", "to": "forces" },
+    { "from": "fk", "to": "collision" },
+    { "from": "mass", "to": "acc" },
+    { "from": "forces", "to": "acc" },
+    { "from": "acc", "to": "solve", "fromSide": "bottom", "toSide": "top" },
+    { "from": "collision", "to": "solve", "fromSide": "bottom", "toSide": "right" },
+    { "from": "solve", "to": "integrate" },
+    { "from": "integrate", "to": "fk", "fromSide": "left", "toSide": "left", "via": [[20, 407.5], [20, 37]] }
+  ]
+}

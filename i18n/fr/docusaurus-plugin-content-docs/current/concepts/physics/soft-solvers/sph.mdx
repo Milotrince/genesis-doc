@@ -1,0 +1,146 @@
+---
+sidebar_position: 4
+source_hash: d2668edfd8ff
+---
+
+# SPH
+
+Le solveur SPH simule un liquide avec des particules seules, par hydrodynamique des particules lissées (smoothed particle hydrodynamics, SPH) : chaque grandeur d'une particule, à commencer par sa densité, est une somme pondérée sur les voisines situées à moins d'une distance fixe. Genesis World garde le liquide incompressible avec le SPH à divergence nulle (DFSPH), qui calcule la pression maintenant chaque particule à sa densité au repos. Une entité (entity) rejoint ce solveur quand vous lui donnez le matériau [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid), et [`gs.options.SPHOptions`](api:gs.options.SPHOptions) configure le solveur. Un sous-pas exécute ces étapes :
+
+<Diagram id="sph-substep" />
+
+Les deux résolutions corrigent la vitesse des particules et laissent leurs positions en place : un sous-pas trie donc les particules dans la grille de hachage une seule fois, et chaque étape ultérieure parcourt les mêmes cellules. Le coupleur (coupler) s'exécute entre la résolution de densité et l'advection, qui déplace chaque particule selon sa vitesse corrigée. [Déformables et fluides](../../../guides/physics/deformables-and-fluids.mdx#sph-free-surface-liquids) construit et exécute une scène SPH.
+
+## Noyau et rayon de support {/* #kernel-and-support-radius */}
+
+Le **noyau** $W$ pondère une voisine selon sa distance $r$, et tombe à zéro au **rayon de support** $h$, que Genesis World fixe au double de [`particle_size`](api:genesis.options.solvers.SPHOptions.particle_size). Le noyau est la spline cubique, avec $q = r/h$ :
+
+$$
+W(r) = \frac{8}{\pi h^3}
+\begin{cases}
+6q^3 - 6q^2 + 1 & 0 \le q \le \tfrac12 \\
+2(1-q)^3 & \tfrac12 < q \le 1 \\
+0 & q > 1 .
+\end{cases}
+$$
+
+L'échantillonneur du matériau place une particule par cube de côté `particle_size` : chaque particule représente donc le volume au repos $V = \texttt{particle\_size}^3$ et porte la masse $V \rho_0$, où $\rho_0$ est la densité au repos [`rho`](api:genesis.engine.materials.SPH.liquid.Liquid.rho). Sur ce réseau, la somme du noyau vaut un : une particule au cœur d'un liquide au repos compte 26 voisines et se trouve à sa densité au repos. [`SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid.sampler) utilise par défaut l'échantillonneur `"regular"`, qui place les particules sur ce réseau. Un `particle_size` plus petit résout des nappes plus fines et des gouttes plus petites, et multiplie le nombre de particules par 8 chaque fois que vous le divisez par deux.
+
+## Densité {/* #density */}
+
+La densité de la particule $i$ somme le noyau sur ses voisines $j$, la particule elle-même étant comptée par $W(0)$ :
+
+$$
+\rho_i = \rho_0 \Big( V\,W(0) + \sum_j V\,W(\lVert \mathbf x_i - \mathbf x_j \rVert) + V_i^{\text{wall}} \Big).
+$$
+
+Chaque voisine compte pour son volume au repos $V$ : $\rho_i / \rho_0$ est donc la densité relative, et au-dessus de 1 le liquide autour de $i$ est comprimé. Une particule près d'une paroi du domaine a moins de voisines : sans correction, elle paraîtrait sous-dense, et le liquide se tasserait contre la paroi. Le terme $V_i^{\text{wall}}$ ajoute les parois sous forme de **particules fantômes** : du liquide au repos sur le réseau, prolongé au-delà de chaque paroi, que décrit [Parois et frontières mobiles](#walls-and-moving-boundaries).
+
+Le même parcours des voisines donne le **gradient de couleur** $\mathbf n_i = \sum_j V\,\nabla W_{ij}$, plus le gradient du terme de paroi. Il est proche de zéro à l'intérieur du liquide et pointe vers le liquide à travers sa surface libre, là où agit la tension superficielle.
+
+## Pression : SPH à divergence nulle {/* #pressure-divergence-free-sph */}
+
+DFSPH exécute deux résolutions par sous-pas, chacune une série d'itérations de Jacobi sur les vitesses :
+
+- **Résolution de divergence :** avant que les autres forces agissent, elle annule le taux de croissance de la densité de chaque particule, $\dot\rho_i = \sum_j V\,(\mathbf v_i - \mathbf v_j)\cdot\nabla W_{ij}$. Elle ne corrige qu'un taux positif, car un liquide est libre de se dilater. Elle exclut une particule éloignée des parois qui a moins de 20 voisines, comme une particule dans une éclaboussure.
+- **Résolution de densité :** après que la gravité, la viscosité et la tension superficielle ont mis à jour les vitesses, elle annule l'erreur de densité que les particules atteindraient à la fin du sous-pas, $\rho_i/\rho_0 + \Delta t\,\dot\rho_i - 1$.
+
+Les deux résolutions transforment l'erreur de chaque particule en une **raideur** $\kappa_i$, par un facteur calculé une fois par sous-pas à partir des gradients du noyau :
+
+$$
+\alpha_i = \frac{-1}{\big\lVert \sum_j V\,\nabla W_{ij} \big\rVert^2 + \sum_j \big\lVert V\,\nabla W_{ij} \big\rVert^2},
+\qquad
+\Delta \mathbf v_i = \sum_j (\kappa_i + \kappa_j)\, V\,\nabla W_{ij} .
+$$
+
+La résolution de divergence applique directement $\Delta\mathbf v_i$, et la résolution de densité l'applique sur le sous-pas, mis à l'échelle par $\Delta t$, avec $\alpha_i$ divisé par $\Delta t^2$. Chaque itération de la résolution de densité modifie la raideur de la moitié de $\alpha_i$ fois l'erreur. Un pas complet laisse non amorti un mode qui alterne d'une particule à la suivante, et ce pas dépasse la cible quand le liquide se comprime brusquement. La raideur sommée sur les itérations, multipliée par $-\rho_0$, est la pression $p_i$, que Genesis World borne à zéro ou plus, si bien que la pression ne fait qu'écarter les particules. Une particule sous pression compte sa dilatation comme une erreur, que les itérations corrigent en retirant de la pression, et une particule sans pression ne compte que sa compression.
+
+La résolution de densité part de la moitié de la pression du sous-pas précédent, un **démarrage à chaud** qui économise des itérations. Après un démarrage à chaud, l'erreur moyenne peut respecter la tolérance alors que certaines particules dépassent la cible : la résolution exécute donc au moins une itération après le démarrage à chaud. Chaque environnement s'arrête ensuite de lui-même :
+
+- **Résolution de densité :** dès que l'erreur de densité moyennée sur les particules actives tombe à [`max_density_error_percent`](api:genesis.options.solvers.SPHOptions.max_density_error_percent) pour cent de $\rho_0$, ou après [`max_density_solver_iterations`](api:genesis.options.solvers.SPHOptions.max_density_solver_iterations).
+- **Résolution de divergence :** dès que le taux moyen tombe à [`max_divergence_error`](api:genesis.options.solvers.SPHOptions.max_divergence_error) pour cent de $\rho_0$ par sous-pas, ou après [`max_divergence_solver_iterations`](api:genesis.options.solvers.SPHOptions.max_divergence_solver_iterations). Un champ de vitesses qui respecte déjà cette tolérance saute la résolution.
+
+DFSPH est le seul solveur de pression du solveur SPH : le liquide n'a donc ni constante de raideur ni vitesse du son à régler, et c'est la tolérance qui fixe son degré d'incompressibilité. Une tolérance plus stricte garde le liquide plus proche de l'incompressibilité et sa pression plus stable d'un sous-pas à l'autre, au prix de plus d'itérations. Une tolérance plus lâche économise des itérations, mais laisse la pression osciller entre les sous-pas, ce qui peut agiter un liquide au repos et les corps qui y flottent. Quand Genesis World s'exécute avec des algorithmes déterministes, il somme les erreurs dans un ordre fixe, si bien que la résolution exécute le même nombre d'itérations à chaque exécution.
+
+Le liquide est monophasique, sans air pour amortir ses impacts : la pression qu'il exerce sur une paroi qu'il frappe dépasse donc les valeurs mesurées. La référence de `SPHOptions` donne les chiffres pour une rupture de barrage, et le remède : lire les pressions et les forces sur les parois moyennées sur l'échelle de temps qui vous intéresse.
+
+## Viscosité et tension superficielle {/* #viscosity-and-surface-tension */}
+
+La gravité, la viscosité, la tension superficielle et les [champs de force](../../../guides/physics/force-fields.mdx) de la scène composent l'accélération que corrige la résolution de densité. La gravité est l'option [`gravity`](api:genesis.options.solvers.SPHOptions.gravity) de `SPHOptions`, ou celle de [`SimOptions`](api:gs.options.SimOptions) si elle n'est pas renseignée.
+
+La viscosité ajoute, pour chaque voisine $j$ au décalage $\mathbf x_{ij} = \mathbf x_i - \mathbf x_j$ :
+
+$$
+\mathbf a_i \mathrel{+}= 2(d+2)\, \bar\mu_{ij}\, \frac{V \rho_0}{\bar\rho_{ij}}\, \frac{\mathbf v_{ij}\cdot\mathbf x_{ij}}{\lVert\mathbf x_{ij}\rVert^2 + 0.01\,h^2}\, \nabla W_{ij},
+$$
+
+avec $d = 3$ la dimension, et $\bar\mu_{ij}$ et $\bar\rho_{ij}$ les moyennes des viscosités et des densités de la paire. La paire prend la même moyenne des deux côtés : les forces entre deux particules s'annulent donc, et la viscosité conserve la quantité de mouvement. Le terme est une accélération : [`mu`](api:genesis.engine.materials.SPH.liquid.Liquid.mu) est donc une viscosité cinématique en m²/s, et sa valeur par défaut de 0,005 m²/s est bien au-dessus des 1e-6 m²/s de l'eau. La viscosité est explicite, et la construction journalise un avertissement quand le sous-pas $\Delta t$ et le plus grand `mu` donnent $\Delta t\,\mu > 0.01\,h^2$. Au-delà de cette limite, la viscosité peut ajouter de l'énergie au lieu d'en retirer : réduisez le sous-pas ou `mu`, ou augmentez `particle_size`.
+
+La tension superficielle est une force de surface continue. Une particule se trouve à la surface libre quand $\lVert\mathbf n\rVert > 0.2/h$, et pour une telle particule, la courbure de la surface, sommée sur les voisines elles aussi à la surface, et l'accélération qu'elle donne valent
+
+$$
+C_i = -\sum_j \frac{m_j}{\rho_j}\,(\hat{\mathbf n}_j - \hat{\mathbf n}_i)\cdot\nabla W_{ij},
+\qquad
+\mathbf a_i \mathrel{+}= \frac{\sigma\,C_i}{\rho_i}\,\mathbf n_i ,
+$$
+
+avec $\hat{\mathbf n} = \mathbf n / \lVert\mathbf n\rVert$, $m_j = V\rho_0$, et $\sigma$ la [`surface_tension`](api:genesis.engine.materials.SPH.liquid.Liquid.surface_tension) en N/m. Les particules situées sous les deux premières couches sont exclues, car leur gradient de couleur est un bruit dont la direction fausserait la courbure. La force tire une surface libre courbe vers son centre de courbure : les gouttes s'arrondissent et les jets se brisent en gouttes. Sa valeur par défaut, 0,0728 N/m, est la tension superficielle de l'eau à 20 °C. Une valeur plus élevée maintient le liquide plus fermement, au prix d'un pas de temps stable plus petit pour les petites gouttes, et 0 désactive la tension superficielle.
+
+## Recherche des voisines {/* #neighbor-search */}
+
+Le solveur trouve les voisines de chaque particule dans une grille de hachage spatiale. Au début de chaque sous-pas, il trie les particules selon la cellule où elles se trouvent, pour que les particules d'une cellule soient contiguës en mémoire. Chaque particule visite ensuite le bloc de 3 × 3 × 3 cellules autour de la sienne, en sautant celles situées au-delà du rayon de support.
+
+L'arête d'une cellule est [`hash_grid_cell_size`](api:genesis.options.solvers.SPHOptions.hash_grid_cell_size), qui vaut par défaut le rayon de support, et Genesis World lève une exception quand elle est plus petite que celui-ci. La grille se répète dans l'espace : sa taille en cellules est le domaine divisé par l'arête d'une cellule, plafonnée à 150 cellules par axe, ou [`hash_grid_res`](api:genesis.options.solvers.SPHOptions.hash_grid_res), en mètres, divisé par l'arête d'une cellule. Au-delà du plafond, des régions éloignées du domaine partagent des cellules, ce qui coûte du temps sur les cellules qu'une particule visite, sans jamais donner de mauvaise voisine, car le solveur vérifie la distance à chacune.
+
+## Parois et frontières mobiles {/* #walls-and-moving-boundaries */}
+
+Le liquide reste dans la boîte qui va de [`lower_bound`](api:genesis.options.solvers.SPHOptions.lower_bound) à [`upper_bound`](api:genesis.options.solvers.SPHOptions.upper_bound). Les parois de cette boîte entrent dans la densité sous forme des particules fantômes de [Densité](#density), et entrent aussi dans les résolutions. Là, les fantômes prennent la raideur du liquide autour de chaque particule, pondérée par le noyau, plus la pression hydrostatique de la gravité entre eux au démarrage à chaud. Une particule située à moins d'un quart de `particle_size` d'une paroi cesse de s'en approcher, et l'advection borne les particules à l'intérieur de la boîte.
+
+Les surfaces des entités rigides et FEM sont des frontières mobiles du liquide. Le [coupleur historique](api:genesis.options.solvers.LegacyCouplerOptions) les découpe en triangles et ajoute à la densité et aux résolutions le volume de noyau du solide derrière chaque triangle, de la même façon que pour les parois. Le corps reçoit l'opposé de l'impulsion qu'il donne au liquide. Le liquide échantillonné à l'intérieur d'un corps couplé, ou à moins d'une demi-taille de particule de sa surface, est retiré à la construction de la scène. Les indicateurs [`rigid_sph`](api:genesis.options.solvers.LegacyCouplerOptions.rigid_sph) et [`fem_sph`](api:genesis.options.solvers.LegacyCouplerOptions.fem_sph) activent chaque paire, et [Couplage](../../../guides/physics/coupling/index.mdx) couvre les coupleurs.
+
+## Options et pas de temps {/* #options-and-timestep */}
+
+| Option | Effet |
+|---|---|
+| [`particle_size`](api:genesis.options.solvers.SPHOptions.particle_size) | L'espacement des particules, en mètres, et la moitié du rayon de support. Il fixe le plus fin détail et le coût. |
+| `lower_bound`, `upper_bound` | Les parois du domaine, en mètres. Une boîte serrée garde aussi la grille de hachage sous son plafond. |
+| `max_density_error_percent` | L'incompressibilité qu'atteint la résolution de densité. Une valeur plus basse coûte plus d'itérations. |
+| `max_density_solver_iterations` | La borne sur ces itérations, qu'un impact violent peut atteindre avant la tolérance. |
+| `max_divergence_error`, `max_divergence_solver_iterations` | La même paire pour la résolution de divergence. |
+| `hash_grid_cell_size`, `hash_grid_res` | La grille des voisines, décrite dans [Recherche des voisines](#neighbor-search). |
+
+Le solveur avance du sous-pas `dt / substeps` de [`SimOptions`](api:genesis.options.solvers.SimOptions.dt), ou de son propre [`dt`](api:genesis.options.solvers.SPHOptions.dt), et n'adapte rien à l'écoulement. Choisissez [`substeps`](api:genesis.options.solvers.SimOptions.substeps) pour que la particule la plus rapide se déplace d'une fraction de `particle_size` par sous-pas. Un liquide qui tombe de 1 m atteint environ 4,4 m/s, et un sous-pas de 0,5 ms le déplace donc de 2,2 mm, un cinquième du `particle_size` de 0,01 m ci-dessous.
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=4e-3, substeps=8),  # 0.5 ms per substep
+    sph_options=gs.options.SPHOptions(
+        particle_size=0.01,  # meters
+        lower_bound=(-0.5, -0.5, 0.0),
+        upper_bound=(0.5, 0.5, 1.0),
+        max_density_error_percent=0.05,
+    ),
+)
+liquid = scene.add_entity(
+    material=gs.materials.SPH.Liquid(mu=0.002, surface_tension=0.0728),
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.3), size=(0.3, 0.3, 0.3)),
+)
+```
+
+La figure ci-dessous exécute le même modèle en 2D : le noyau normalisé en deux dimensions, les parois sous forme de particules fantômes, les deux résolutions DFSPH, la viscosité et la tension superficielle. Augmentez `mu` et le liquide se stabilise plus tôt, avec des éclaboussures plus basses, et bien au-delà de la limite d'avertissement il reste agité et projette des gouttes. Resserrez la tolérance de densité et la résolution de densité prend plus d'itérations pour l'atteindre, alors qu'une tolérance lâche s'arrête après l'unique itération qui suit le démarrage à chaud. À cette taille de particule, la tension superficielle de l'eau est trop faible pour se voir, et une valeur 100 fois plus grande tire sur les coins de la colonne à peu près aussi fort que la gravité.
+
+<SphDamBreak />
+
+## Pour aller plus loin {/* #further-reading */}
+
+- [Physics-Based Simulation](https://phys-sim-book.github.io/), un livre gratuit. Son chapitre sur les fluides basés sur les positions construit la même estimation de densité par noyau, dans [Density Constraints](https://phys-sim-book.github.io/position-based-simulations/case-study-position-based-fluids/density_constraints.html), et son chapitre sur les systèmes linéaires couvre la méthode de Jacobi des résolutions, dans [Basic Iterative Methods](https://phys-sim-book.github.io/special-topics/linear-system/basic_iterative_methods.html).
+- Bender, J., Koschier, D. "Divergence-Free Smoothed Particle Hydrodynamics." SCA 2015.
+- Bender, J., Koschier, D. "Divergence-Free SPH for Incompressible and Viscous Fluids." IEEE TVCG 2017.
+- Koschier, D., Bender, J., Solenthaler, B., Teschner, M. "Smoothed Particle Hydrodynamics Techniques for the Physics Based Simulation of Fluids and Solids." Eurographics 2019 Tutorials.
+- Brackbill, J. U., Kothe, D. B., Zemach, C. "A Continuum Method for Modeling Surface Tension." Journal of Computational Physics, 1992.
+
+## Voir aussi {/* #see-also */}
+
+- [Déformables et fluides](../../../guides/physics/deformables-and-fluids.mdx#sph-free-surface-liquids) : une scène SPH, de sa préparation à la lecture des positions des particules.
+- [Émetteurs de particules](../../../guides/physics/emitters.mdx) : injecter du liquide SPH dans une scène en cours d'exécution.
+- [Solveurs de corps mous](./index.mdx) : les autres solveurs pour les matériaux qui se déforment ou s'écoulent.

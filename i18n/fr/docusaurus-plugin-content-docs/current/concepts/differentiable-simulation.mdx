@@ -1,0 +1,93 @@
+---
+sidebar_position: 3
+source_hash: 64e8b8f92758
+---
+
+# Simulation différentiable
+
+En mode différentiable, chaque pas, chaque appel de setter et chaque appel de getter d'une scène Genesis World est un nœud du graphe autograd de PyTorch. `loss.backward()` propage donc une perte calculée à partir de la simulation jusqu'aux entrées qui l'ont produite. Utilisez-le pour optimiser des signaux de commande, ajuster des paramètres physiques ou entraîner une politique à travers la dynamique.
+
+<Diagram id="autodiff-graph" />
+
+## Exemple minimal {/* #minimal-example */}
+
+Activez le mode différentiable avec `requires_grad=True` sur [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions), exécutez la simulation vers l'avant à partir d'une entrée qui exige des gradients, puis appelez `backward()` sur une perte. Ici, la perte mesure à quelle distance d'une cible atterrit une boîte qui tombe, et le gradient indique comment modifier sa vitesse initiale pour atterrir plus près :
+
+```python
+import torch
+
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,  # seconds
+        requires_grad=True,
+    ),
+)
+box = scene.add_entity(gs.morphs.Box(pos=(0.0, 0.0, 1.0), size=(0.1, 0.1, 0.1)))
+scene.build()
+
+vel = torch.zeros(box.n_dofs, dtype=gs.tc_float, device=gs.device, requires_grad=True)
+box.set_dofs_velocity(vel)
+for _ in range(100):
+    scene.step()
+
+target = torch.tensor([0.5, 0.0, 1.0], dtype=gs.tc_float, device=gs.device)
+loss = ((box.get_pos() - target) ** 2).sum()
+loss.backward()  # propagates through every step back to vel
+print(vel.grad)
+```
+
+## Comment circulent les gradients {/* #how-gradients-flow */}
+
+- **Un seul indicateur sur la scène.** [`requires_grad=True`](api:gs.options.SimOptions.requires_grad) sur `SimOptions` fait enregistrer à chaque pas l'état dont il part, pour que sa passe arrière rejoue le pas à partir de là et inverse les noyaux qu'il a exécutés. Laissez-le désactivé dans une scène qui n'a pas besoin de gradients (voir [Limitations](#limitations)).
+- **Les états interrogés portent des gradients.** Les getters d'entité (entity) (`get_pos()`, `get_qpos()`, `get_dofs_position()`, `get_dofs_velocity()`, `get_links_pos()`, `get_dofs_control_force()`, `get_dofs_force()`, `get_particles_pos()` et les autres) renvoient de simples `torch.Tensor` qui suivent les gradients. Une requête dans `torch.no_grad()`, pour la journalisation par exemple, renvoie des valeurs sans gradients. [`scene.get_state()`](api:genesis.engine.scene.Scene.get_state) renvoie une copie hors du graphe, destinée à restaurer la scène plutôt qu'à calculer une perte.
+- **Les entrées sont des tenseurs torch quelconques.** Les forces de commande, les cibles PD (`control_dofs_position`, `control_dofs_velocity`, `control_dofs_position_velocity`), et les positions et vitesses passées aux setters peuvent être des tenseurs feuilles créés avec `requires_grad=True`, ou la sortie d'un calcul torch comme un réseau de politique.
+- **Les deux points d'entrée d'autograd fonctionnent.** `loss.backward()` et `torch.autograd.grad(loss, params)` différencient à travers la physique, jusqu'à ce qui a produit chaque entrée, en une seule passe.
+
+Le déroulé se comporte comme un tenseur que le simulateur modifie en place. Passez `retain_graph=True` pour exécuter la passe arrière plusieurs fois sur le même déroulé. Chacune des opérations suivantes fait lever une erreur à toute passe arrière ultérieure à travers le déroulé, donc appelez la passe arrière avant elle : `scene.reset()`, une modification du modèle (comme `set_dofs_kv`), ou un appel de setter dans `torch.no_grad()`. Réinitialisez ensuite la scène avant la passe avant suivante, en général une fois par pas d'optimisation.
+
+[`scene.backward(loss)`](api:genesis.engine.scene.Scene.backward) exécute la passe arrière puis restaure l'état physique dans lequel se trouvait la scène avant elle, pour que le déroulé puisse continuer à partir de là. Un gradient non fini lève une erreur pendant la passe arrière, en nommant le pas où il est apparu.
+
+## Entraîner une politique à travers la dynamique {/* #training-a-policy-through-the-dynamics */}
+
+Une entrée peut dépendre d'états interrogés plus tôt dans le même déroulé, ce qui ferme la boucle entre une politique et la simulation. Le gradient atteint les paramètres de la politique à travers chaque pas, et une pénalité sur les actions peut partager la perte avec les états sans `retain_graph=True`. Ici, `robot` est une entité rigide, et la scène a été construite avec `scene.build(n_envs=16)`, si bien que les actions ont une ligne par environnement :
+
+```python
+n_qs, n_dofs = robot.n_qs, robot.n_dofs
+policy = torch.nn.Linear(n_qs + n_dofs, n_dofs).to(device=gs.device, dtype=gs.tc_float)
+optimizer = torch.optim.Adam(policy.parameters(), lr=1e-3)
+target_qpos = robot.get_qpos().detach() + 0.1
+
+for _ in range(100):  # optimization iterations
+    scene.reset()
+    loss = 0.0
+    for _ in range(50):  # horizon
+        force = policy(torch.cat((robot.get_qpos(), robot.get_dofs_velocity()), dim=-1))
+        robot.control_dofs_force(force)
+        scene.step()
+        loss = loss + 1e-4 * (force**2).sum()
+    loss = loss + ((robot.get_qpos() - target_qpos) ** 2).sum()
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+Une entrée donnée après le dernier état que lit la perte ne peut pas influer sur la perte. Son gradient reste donc `None`, comme pour tout tenseur qui ne contribue pas à une perte PyTorch. Appelez `detach()` sur un état interrogé pour empêcher les gradients de remonter à travers lui.
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py) optimise la vitesse à chaque pas d'un bâton rigide qui pousse deux objets MPM, avec une perte sur les positions de leurs particules.
+
+## Limitations {/* #limitations */}
+
+- **Solveurs pris en charge.** Le solveur de corps rigides et le solveur cinématique, le solveur MPM sans CPIC, et le solveur FEM, explicite ou implicite, prennent en charge les gradients. Les solveurs PBD et SPH ne les prennent pas en charge. `scene.build()` lève une erreur qui nomme chaque composant non pris en charge.
+- **Coupleurs pris en charge.** Le coupleur (coupler) historique, qu'une scène utilise sauf si vous passez [`coupler_options`](api:gs.options.SceneOptions.coupler), porte les gradients, sauf pour le couplage des entités FEM avec des entités rigides, MPM ou SPH. Les coupleurs SAP et IPC n'en portent aucun. Voir [Couplage](../guides/physics/coupling/index.mdx).
+- **Options du solveur de corps rigides.** Avec `requires_grad=True`, le cône de frottement (friction cone) elliptique, `box_box_detection=True`, noslip, les frottements de torsion et de roulement, les contraintes screw et les intégrateurs autres que `approximate_implicitfast` lèvent une erreur. La mise en veille (hibernation) n'a aucun effet. Quand des gradients sont requis, [`use_gjk_collision`](api:gs.options.RigidOptions.use_gjk_collision) se résout vers la détection de collisions GJK (voir [Détection de collisions](./physics/rigid-solver/collision-detection.mdx) et [Modèle de contraintes](./physics/rigid-solver/constraints.mdx)).
+- **La mémoire croît avec l'horizon.** Chaque pas enregistre l'état dont il part, si bien qu'un déroulé de `n` pas garde `n` états enregistrés jusqu'à sa passe arrière.
+- **Horizons longs.** Les gradients rétropropagés à travers de nombreux pas peuvent s'évanouir ou exploser, comme à travers tout long calcul récurrent.
+
+## Voir aussi {/* #see-also */}
+
+- [Points de sauvegarde et état de la simulation](../guides/using-the-api/checkpoints.mdx) : réinitialiser la scène entre les passes d'optimisation.
+- [Couplage](../guides/physics/coupling/index.mdx) : quel coupleur utiliser avec les gradients.

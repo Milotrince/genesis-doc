@@ -1,0 +1,77 @@
+---
+sidebar_position: 1
+source_hash: 0f9160226080
+---
+
+# 剛体
+
+剛体エンティティ（entity）は形状を保つ固体で、剛体ソルバーがシミュレートします。Genesis World のデフォルトのエンティティの種類であり、アーム、グリッパー、移動台車、それらが扱う小物など、ロボティクスの大部分をカバーします。そのマテリアル [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) は [`scene.add_entity`](api:genesis.engine.scene.Scene.add_entity) のデフォルトの `material` でもあるので、morph だけで剛体エンティティを追加できます。
+
+```python
+box = scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+franka = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+```
+
+どちらの呼び出しも [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity) を返します。箱は単一の物体ですが、Franka は**多関節**で、**ジョイント**で結ばれた剛体の**リンク**のツリーです。各リンクは接触を生む形状である衝突用の **geom** を持ち、各ジョイントはそれが動かす方向の**自由度**（degree of freedom、**dof**）を追加します。
+
+<Diagram id="rigid-entity-tree" />
+
+## エンティティの構造 {/* #structure-of-an-entity */}
+
+エンティティはその構造を `entity.links` と `entity.joints` として公開し、それぞれの数を `n_links` と `n_joints`、自由度の数を `n_dofs` として公開します。自由物体は並進 3、回転 3 の 6 自由度を持ち、固定された物体は自由度を持ちません。ベースの姿勢は `get_pos()` と、`(w, x, y, z)` 順のクォータニオンを返す `get_quat()` で読み取り、ジョイントの位置は `get_dofs_position()` で読み取ります。[ロボットの制御](../get-started/control-your-robot.mdx)では、組み込みのコントローラーでこれらの自由度を駆動します。
+
+エンティティのベースがワールドに固定されるか自由かは morph が決めます。MJCF ファイルはベースのジョイントを自ら記述します。URDF のベースとプリミティブは、morph に `fixed=True` を渡さない限り自由です。morph のオプションは[アセットの読み込み](../assets/loading-assets.mdx)で扱います。
+
+## 物理特性 {/* #physical-properties */}
+
+マテリアルは、エンティティのすべての衝突用 geom の密度と摩擦を設定します。
+
+```python
+box = scene.add_entity(
+    gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)),
+    material=gs.materials.Rigid(
+        rho=1000.0,  # density in kg/m^3, which sets the mass
+        friction=1.0,  # sliding (Coulomb) friction coefficient
+        friction_torsional=0.005,  # resists spin about the contact normal, in meters
+        friction_rolling=0.0001,  # resists rolling about the contact tangents, in meters
+    ),
+)
+```
+
+[`rho`](api:genesis.engine.materials.rigid.Rigid.rho) を設定しない場合、Genesis World は典型的な密度を使い、通常の物体には多関節ロボットより低い値を使います。質量が重要な場合は必ず設定してください。
+
+ねじり摩擦と転がり摩擦は、どちらもすべての接触で拘束の求解の作業を増やすため、シーン単位で明示的に有効にします。[`gs.options.RigidOptions`](api:genesis.options.solvers.RigidOptions) の [`enable_torsional_friction`](api:genesis.options.solvers.RigidOptions.enable_torsional_friction) と [`enable_rolling_friction`](api:genesis.options.solvers.RigidOptions.enable_rolling_friction) で有効にします。静止した物体を動かさずに保つ必要がある場合は、楕円の摩擦円錐（friction cone）も併せて選びます。
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        friction_cone=gs.friction_cone.elliptic,  # exact isotropic cone
+        enable_torsional_friction=True,
+        enable_rolling_friction=True,  # requires enable_torsional_friction
+    ),
+)
+```
+
+角錐の [`friction_cone`](api:genesis.options.solvers.RigidOptions.friction_cone) は解きやすい一方、静止した積み重ねがゆっくりずれていきます。楕円の摩擦円錐はそれを保持します。Newton の [`constraint_solver`](api:genesis.options.solvers.RigidOptions.constraint_solver) と組み合わせると、楕円の摩擦円錐は `signorini` の接触解法も選びます。この解法は、接触が発生させた法線力で摩擦を制限します。そのため、平らな床の上を滑る物体は浮き上がらずに、`friction` と重力の積で減速します。この選択を上書きするには、`contact_resolution` を自分で設定します。両方の円錐は[拘束モデル](../../concepts/physics/rigid-solver/constraints.mdx)で図示しています。
+
+2 つの例が、それぞれ 1 つの係数だけを切り出しています。[`examples/rigid/torsional_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/torsional_grasp.py) は 2 枚の板でボールを挟んで回転させ、点接触の回転に抵抗するのは `friction_torsional` だけです。[`examples/rigid/rolling_coast.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/rolling_coast.py) は 2 つのボールを並べて転がし、`friction_rolling` の係数を持つ方だけが惰性で転がった後に止まります。
+
+## 選択したリンクと geom の特性 {/* #properties-of-selected-links-and-geoms */}
+
+一部のリンクや geom に独自の密度や摩擦を与えるには、entity spec である [`gs.entities.Rigid`](api:genesis.options.entities.Rigid) からエンティティを作り、追加する前にその上で該当する部分を選択します。次の例では、Franka の指がアームの他の部分より強くつかみます。
+
+```python
+franka_spec = gs.entities.Rigid(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+franka_spec.select(gs.indices.Link.named("left_finger", "right_finger")).set_friction(1.5)
+franka = scene.add_entity(spec=franka_spec)
+```
+
+[`gs.indices.Link`](api:genesis.options.indices.Link) は名前またはグロブパターンでリンクを選択し、[`gs.indices.Geom`](api:genesis.options.indices.Geom) は名前またはアセット内の順序で衝突用 geom を選択します。選択に対しては `set_rho`、`set_friction`、`set_friction_torsional`、`set_friction_rolling` を呼び出せます。最も細かいレベルが優先され、geom に設定した値はそのリンクに設定した値を上書きし、リンクに設定した値はマテリアルを上書きします。[`examples/rigid/franka_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/franka_cube.py) は選択を指先のパッドに絞り込んでいます。すべてのセレクターとセッターは [Entity spec と部分の選択](../../api/engine/entity/entity-spec.mdx)に載っています。
+
+## 関連項目 {/* #see-also */}
+
+- [ジョイントとアクチュエーター](./joints-and-actuators.mdx): 各自由度の減衰、armature、コントローラーのゲイン。
+- [ロボットの制御](../get-started/control-your-robot.mdx): 剛体ロボットの位置制御、速度制御、力制御。
+- [剛体ソルバー](../../concepts/physics/rigid-solver/index.mdx): 剛体の動力学の背後にある接触と拘束のモデル。

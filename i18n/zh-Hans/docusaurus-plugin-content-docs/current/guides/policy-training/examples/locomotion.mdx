@@ -1,0 +1,179 @@
+---
+sidebar_position: 1
+source_hash: fe05817f772e
+---
+
+# 用强化学习训练足式运动策略
+
+<Video src="/media/videos/locomotion_eval.mp4" label="在查看器中，Unitree Go2 在训练好的策略控制下向前行走" />
+
+本教程用强化学习（reinforcement learning，RL）为 Unitree Go2 四足机器人训练一个行走策略，然后在查看器中回放。这个流程刻意保持精简：一个 gym 风格的环境、来自外部 RL 库的 PPO，以及一个简短的评估循环，奖励项也很简单。把它当作足式运动控制栈的起点，其结构沿用 [Legged Gym](https://github.com/leggedrobotics/legged_gym)。
+
+示例由三个脚本组成：
+
+- [`go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py)：环境，包括场景、控制、观测、奖励和重置。
+- [`go2_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_train.py)：配置和训练入口。
+- [`go2_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_eval.py)：加载检查点并运行策略。
+
+## 前置条件 {/* #prerequisites */}
+
+训练使用 [rsl-rl](https://github.com/leggedrobotics/rsl_rl) 的 PPO，并把日志写入 TensorBoard。在 Genesis World 所在的环境中安装两者：
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+如果 `rsl-rl-lib` 版本较旧，脚本会在启动时抛出 `ImportError`，因为它们依赖第 5 版的观测分组和 `TensorDict` 观测。
+
+## 环境 {/* #environment */}
+
+`Go2Env` 持有一个以 `n_envs` 个[并行环境](../../get-started/parallel-simulation.mdx)构建的 Genesis World [场景](../../../api/engine/scene.mdx)，并提供 `reset()` 和 `step(actions)`。训练在一块 GPU 上运行数千台机器人，因此每个缓冲区都有首维 `n_envs`，步进也始终以批量方式在设备上进行（见[编写高效的强化学习环境](../../performance/efficient-environments.mdx)，该页以本环境为参考）。
+
+构造函数为所有环境构建一个场景，以 `dt = 0.02` s 步进，即真实机器人 50 Hz 的控制频率：
+
+```python title="examples/locomotion/go2_env.py"
+self.scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=self.dt,
+        substeps=2,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        enable_self_collision=False,
+        # For this locomotion policy, there are usually no more than 20 collision pairs. Setting a low value
+        # can save memory. Violating this condition will raise an exception.
+        max_collision_pairs=20,
+        tolerance=1e-5,
+    ),
+    # ... viewer and visualization options ...
+)
+# ... add the plane and the Go2 ...
+self.scene.build(n_envs=num_envs)
+```
+
+### 控制 {/* #control */}
+
+一个关节空间的 PD 控制器驱动 12 个腿部关节。环境按名称找到这些关节，并在构建后一次性设置它们的增益，配置中为 `kp = 20` 和 `kd = 0.5`：
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_dofs_kp([self.env_cfg["kp"]] * self.num_actions, self.motors_dof_idx)
+self.robot.set_dofs_kv([self.env_cfg["kd"]] * self.num_actions, self.motors_dof_idx)
+```
+
+策略输出相对默认站立姿态的偏移量，`step` 把它乘以 `action_scale`（0.25 rad），再加到该姿态上，形成位置目标：
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+围绕站立姿态施加动作，使早期探索保持在稳定站姿附近，因此默认运行的 101 次迭代就足以学出步态。环境还会施加上一步的动作（`simulate_action_latency`），以重现真实 Go2 一步（20 ms）的驱动延迟。
+
+### 观测 {/* #observations */}
+
+`scene.step()` 之后，环境读取机器人的状态，把基座速度旋转到机器人坐标系中，并拼装出 45 维的观测，形状为 `(n_envs, 45)`。它依次包含机器人坐标系中的基座角速度和重力方向，然后是指令：目标 x、y 速度和目标偏航角速度。随后是 12 个关节相对默认姿态的偏移、它们的速度，以及上一步的动作：
+
+```python title="examples/locomotion/go2_env.py"
+self.obs_buf = torch.concatenate(
+    (
+        self.base_ang_vel * self.obs_scales["ang_vel"],  # 3
+        self.projected_gravity,  # 3
+        self.commands * self.commands_scale,  # 3
+        (self.dof_pos - self.default_dof_pos) * self.obs_scales["dof_pos"],  # 12
+        self.dof_vel * self.obs_scales["dof_vel"],  # 12
+        self.actions,  # 12
+    ),
+    dim=-1,
+)
+```
+
+固定的缩放系数让各项在进入网络前处于相近的量级。`get_observations()` 把缓冲区包装成以 `"policy"` 为键的 `TensorDict`，这是 rsl-rl 期望的格式。
+
+**指令**就是任务：每个环境的目标前进速度、横向速度和偏航角速度，在重置时以及每隔 `resampling_time_s` 在配置的范围内随机抽取。默认配置把每个范围都固定为同一条指令，即以 0.5 m/s 前进。在 `go2_train.py` 中放宽 `lin_vel_x_range`、`lin_vel_y_range` 和 `ang_vel_range`，即可训练出能跟随某一范围内任意指令的策略。
+
+### 奖励 {/* #rewards */}
+
+奖励是六项的加权和，每一项都是环境的一个方法。其中两项奖励任务完成，四项对运动进行正则化：
+
+| 项 | 作用 | 系数 |
+|---|---|---|
+| `tracking_lin_vel` | 跟随指令的 x 和 y 速度 | `1.0` |
+| `tracking_ang_vel` | 跟随指令的偏航角速度 | `0.2` |
+| `lin_vel_z` | 惩罚竖直方向的弹跳 | `-1.0` |
+| `base_height` | 使基座保持在 0.3 m 的目标高度附近 | `-50.0` |
+| `action_rate` | 惩罚动作的突变 | `-0.005` |
+| `similar_to_default` | 保持在默认关节姿态附近 | `-0.1` |
+
+跟踪项取负平方误差的指数，奖励接近目标，又不会过分看重近乎完美的跟踪：
+
+```python title="examples/locomotion/go2_env.py"
+def _reward_tracking_lin_vel(self):
+    # Tracking of linear velocity commands (xy axes)
+    lin_vel_error = torch.sum(torch.square(self.commands[:, :2] - self.base_lin_vel[:, :2]), dim=1)
+    return torch.exp(-lin_vel_error / self.reward_cfg["tracking_sigma"])
+```
+
+环境把每个系数乘以 `dt`，因此权重可以理解为每秒的速率，换一个控制频率也依然有效。这些系数位于 `go2_train.py` 的 `get_cfgs()` 中，应在那里调整行为，而不是在环境里。
+
+### 重置 {/* #resets */}
+
+当回合时长达到 `episode_length_s`（20 s）、基座的横滚角或俯仰角超过 10 度（意味着机器人摔倒），或求解器报告数值错误时，环境被重置。环境会就地把它重置到初始姿态并赋予新的指令，其他环境照常运行。
+
+## 训练 {/* #training */}
+
+`go2_train.py` 把环境交给 rsl-rl 的 `OnPolicyRunner`，由它训练一个 PPO 策略。actor 和 critic 都是隐藏层为 `[512, 256, 128]`、激活函数为 ELU 的 MLP，其余超参数在 `get_train_cfg()` 中。脚本以性能模式在 GPU 上初始化 Genesis World，它针对场景的固定形状编译 kernel，在长时间运行中步进更快：
+
+```python title="examples/locomotion/go2_train.py"
+gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
+```
+
+在仓库根目录启动训练：
+
+```bash
+python examples/locomotion/go2_train.py
+```
+
+默认情况下，它以实验名 `go2-walking` 运行 4096 个环境、101 次迭代，并把检查点和所用的配置 `cfgs.pkl` 写入 `logs/go2-walking/`。用 `-b/--num-envs`、`--max-iterations` 和 `-e/--exp-name` 修改这些设置。在 TensorBoard 中跟踪训练：
+
+```bash
+tensorboard --logdir logs
+```
+
+<Figure src="/media/images/locomotio_curve.png" alt="TensorBoard 中的奖励曲线，随 Go2 行走策略的训练迭代而上升" />
+
+## 评估 {/* #evaluation */}
+
+`go2_eval.py` 重新加载保存的配置，用一个环境和查看器构建 `Go2Env`，恢复检查点并运行策略：
+
+```python title="examples/locomotion/go2_eval.py"
+runner.load(os.path.join(log_dir, f"model_{args.ckpt}.pt"))
+policy = runner.get_inference_policy(device=gs.device)
+
+obs_dict = env.reset()
+with torch.no_grad():
+    while True:
+        actions = policy(obs_dict)
+        obs_dict, rews, dones, infos = env.step(actions)
+```
+
+它在 CPU 上运行（`gs.init(backend=gs.cpu)`），对一个环境来说已经足够。传入实验名和检查点的迭代次数：
+
+```bash
+python examples/locomotion/go2_eval.py -e go2-walking --ckpt 100
+```
+
+训练好的策略是一个关节位置控制器，可以在真实的 Go2 上运行：
+
+<Video src="/media/videos/locomotion_real.mp4" label="训练好的策略控制真实的 Unitree Go2 行走" />
+
+## 后空翻 {/* #backflips */}
+
+`go2_backflip.py` 复用 `Go2Env` 实现后空翻。它继承该环境，在观测中加入相位，并运行 `examples/locomotion/backflip/` 中的预训练策略之一：`single` 或 `double`。`-v` 打开查看器：
+
+```bash
+python examples/locomotion/go2_backflip.py -e single -v
+```
+
+## 另请参阅 {/* #see-also */}
+
+- [域随机化（domain randomization）](../domain-randomization.mdx)：随机化物理参数，使策略能迁移到硬件上。
+- [用强化学习训练无人机悬停策略](./drone-hover.mdx)：在四旋翼上运行同样的流程。

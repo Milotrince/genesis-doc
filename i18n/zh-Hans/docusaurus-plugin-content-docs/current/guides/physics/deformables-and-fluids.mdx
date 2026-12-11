@@ -1,0 +1,157 @@
+---
+sidebar_position: 6
+source_hash: 5ebe584d4601
+---
+
+# 可变形体与流体
+
+一个场景可以在刚体机器人旁边同时容纳水、沙、布料和软组织。你赋予实体（entity）的材料决定由哪个**求解器**仿真它，求解器是推进某一类材料的一组算法。Genesis World 为会变形或流动的材料提供了四个求解器：物质点法（material point method，MPM）、有限元法（finite element method，FEM）、基于位置的动力学（position-based dynamics，PBD）和光滑粒子流体动力学（smoothed particle hydrodynamics，SPH）。
+
+## 选择求解器 {/* #choosing-a-solver */}
+
+从材料的行为出发：
+
+<Diagram id="liquid-cloth-solver" />
+
+对于固体：
+
+<Diagram id="solid-solver" />
+
+下表按求解器列出同样的选择，以及每个求解器接受的材料：
+
+| 求解器 | 实体的表示方式 | 材料（`gs.materials.<Solver>.*`） | 适用场景 | 梯度 |
+|---|---|---|---|---|
+| **MPM**（物质点法） | 携带状态的粒子，以及解算力的背景网格 | `Elastic`、`ElastoPlastic`、`Sand`、`Snow`、`Liquid`、`Muscle` | 在一个求解器中容纳多种连续介质材料，以及会屈服或流动、之后保持新形状的材料 | 支持，不使用 CPIC 时 |
+| **FEM**（有限元法） | 四面体网格 | `Elastic`、`Muscle`、`Cloth`（仅 IPC 耦合器（coupler）） | 精确的弹性、体积肌肉，以及被刚性夹爪抓取的软物体 | 支持 |
+| **PBD**（基于位置的动力学） | 由约束连接的粒子 | `Cloth`、`Elastic`、`Liquid`、`Particle` | 快速的布料和保持拓扑的可变形体，以及粒子液体 | 不支持 |
+| **SPH**（光滑粒子流体动力学） | 仅粒子 | `Liquid` | 由静止密度、黏度和表面张力决定的自由表面液体 | 不支持 |
+
+每个求解器都能与刚体求解器耦合，因此机器人可以推动、抓取或搅动它们仿真的对象。[耦合](./coupling/index.mdx)列出了哪个耦合器连接哪对求解器，[软体求解器](../../concepts/physics/soft-solvers/index.mdx)介绍每种材料背后的本构模型。
+
+## 所有求解器共有的设置 {/* #setup-common-to-every-solver */}
+
+与只有刚体的场景相比，有三处变化。
+
+**子步。** 可变形体和流体求解器在数值上是刚性的，因此 Genesis World 把每次 `scene.step()` 划分为若干子步，每个子步 `dt / substeps` 秒。两者都在 [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions) 上设置。只有刚体的场景通常不设置 [`substeps`](api:genesis.options.solvers.SimOptions.substeps)。
+
+```python
+sim_options=gs.options.SimOptions(
+    dt=4e-3,  # seconds per scene step
+    substeps=10,  # 4e-4 s per substep
+)
+```
+
+**求解器选项。** 每个求解器读取自己的选项对象：[`MPMOptions`](api:genesis.options.solvers.MPMOptions)、[`FEMOptions`](api:genesis.options.solvers.FEMOptions)、[`PBDOptions`](api:genesis.options.solvers.PBDOptions) 和 [`SPHOptions`](api:genesis.options.solvers.SPHOptions)。粒子求解器在 `lower_bound` 与 `upper_bound` 之间的盒子内进行仿真，单位为米。到达盒子边缘的粒子会停在那里。MPM 网格覆盖这个盒子，因此盒子的大小决定每个子步的开销：在运动允许的范围内把 `MPMOptions` 的 [`lower_bound`](api:genesis.options.solvers.MPMOptions.lower_bound) 和 [`upper_bound`](api:genesis.options.solvers.MPMOptions.upper_bound) 设得尽量紧。
+
+```python
+mpm_options=gs.options.MPMOptions(
+    lower_bound=(-0.5, -1.0, 0.0),  # meters
+    upper_bound=(0.5, 1.0, 1.0),
+)
+```
+
+**材料与表面。** 材料选择求解器，`surface` 设置外观。固体绘制其原始网格，并随仿真状态变形；液体或颗粒材料绘制由其粒子重建出的表面。要直接绘制粒子，用实体规格构造实体并设置 `vis=gs.options.EntityVisOptions(debug=True)`，或者把整个场景切换到[调试视图](../viewer/visualization.mdx#debug-view)。
+
+```python
+obj = scene.add_entity(
+    material=gs.materials.MPM.Elastic(),
+    morph=gs.morphs.Box(pos=(0.0, -0.5, 0.25), size=(0.2, 0.2, 0.2)),
+    surface=gs.surfaces.Default(color=(1.0, 0.4, 0.4)),
+)
+```
+
+添加实体时，每个粒子求解器都会用粒子填充 morph。材料的 `sampler` 决定填充方式：`"pbs"` 把粒子松弛到均匀密度，每种形状第一次采样耗时较长，之后的构建会复用缓存；`"regular"` 把粒子放在网格上；`"random"` 均匀随机地抽取粒子。每个材料类的参考文档给出其默认的 `sampler`，例如 [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid.sampler)。
+
+## MPM：会屈服的固体、颗粒介质与混合材料 {/* #mpm-solids-that-yield-granular-media-and-mixed-materials */}
+
+<Video src="/media/videos/mpm.mp4" label="由 MPM 仿真的一个弹性立方体、一个液体立方体和一个弹塑性球体落到地面上" />
+
+物质点法把质量放在粒子上，在背景网格上解算力，因此一个求解器就能涵盖弹性固体、塑性体、沙、雪和液体，并且它们在同一求解器内相互作用。当场景混合了其中几种材料，或者材料流动后需要保持变形后的形状时，使用它。[`examples/tutorials/mpm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/mpm.py) 中的三个实体各使用一种 MPM 材料：
+
+```python title="examples/tutorials/mpm.py"
+obj_elastic = scene.add_entity(
+    material=gs.materials.MPM.Elastic(),
+    # ...
+)
+
+obj_sand = scene.add_entity(
+    spec=gs.entities.MPM(
+        # ...
+        material=gs.materials.MPM.Liquid(),
+        # ...
+    ),
+)
+
+obj_plastic = scene.add_entity(
+    spec=gs.entities.MPM(
+        # ...
+        material=gs.materials.MPM.ElastoPlastic(),
+        # ...
+    ),
+)
+```
+
+## FEM：精确的弹性与肌肉 {/* #fem-accurate-elasticity-and-muscles */}
+
+有限元法把实体剖分为四面体，并在其上求解弹性方程。当刚性较大的物体内部的应力很重要时，使用它：软垫、体积肌肉，以及被抓取的可变形物体。[`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic) 接收以 Pa 为单位的杨氏模量 `E` 和泊松比 `nu`。
+
+要把 FEM 实体的某些顶点固定住，例如一面被夹住的软垫，用实体规格 [`gs.entities.FEM`](api:genesis.options.entities.FEM) 构造实体，并在其上选中这些顶点。[`gs.indices.Vertex.in_box`](api:genesis.options.indices.Vertex.in_box) 和 [`gs.indices.Vertex.closest_to`](api:genesis.options.indices.Vertex.closest_to) 接收 morph 坐标系中相对于其 `pos` 的位置：
+
+```python
+pad_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.2, 0.2, 0.2)),
+    material=gs.materials.FEM.Elastic(E=1.0e5, nu=0.45),
+)
+# The box spans -0.1 to 0.1 m in the frame of its morph, so this selects its top face
+pad_spec.select(gs.indices.Vertex.in_box((-0.1, -0.1, 0.099), (0.1, 0.1, 0.1))).set_is_fixed(True)
+pad = scene.add_entity(spec=pad_spec)
+```
+
+[`examples/deformable/fem_hard_and_soft_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/fem_hard_and_soft_constraint.py) 用两种方式固定顶点。[`examples/coupling/fem_cube_linked_with_arm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/fem_cube_linked_with_arm.py) 把一个 FEM 立方体连接到刚性机械臂上，[SAP 耦合器](./coupling/sap-coupler.mdx)为抓取解算刚体与 FEM 之间的接触。
+
+## PBD：布料与保持拓扑的可变形体 {/* #pbd-cloth-and-topology-preserving-deformables */}
+
+<Video src="/media/videos/pbd_cloth.mp4" label="两块 PBD 布料在重力下垂落，一块固定四个角，另一块只固定一个角" />
+
+基于位置的动力学用约束连接粒子，直接求解它们的位置，从而让布料和其他保持拓扑的可变形体既快速又稳定。[`gs.materials.PBD.Cloth`](api:genesis.engine.materials.PBD.cloth.Cloth) 把表面网格变成一块薄片，其密度单位是 kg/m² 而不是 kg/m³。构建之后，`find_closest_particle` 返回离某个世界坐标位置（单位米）最近的粒子，`fix_particles` 把它固定住。[`examples/tutorials/pbd_cloth.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/pbd_cloth.py) 固定了一块布的四个角：
+
+```python title="examples/tutorials/pbd_cloth.py"
+scene.build()
+
+cloth_1.fix_particles(cloth_1.find_closest_particle((-1, -1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((1, 1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((-1, 1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((1, -1, 1.0)))
+```
+
+:::note
+
+让平面薄片的网格跟随其粒子变形时，可能产生退化的权重，使渲染失真，`euler` 非零时更为明显。对这样的薄片，改为绘制其粒子，即在其实体规格上设置 `vis=gs.options.EntityVisOptions(debug=True)`，示例对第二块布就是这样做的。
+
+:::
+
+## SPH：自由表面液体 {/* #sph-free-surface-liquids */}
+
+<Video src="/media/videos/sph_liquid.mp4" label="一块 SPH 液体坍塌并在地面上飞溅开来" />
+
+光滑粒子流体动力学仅用粒子仿真液体，并由物理参数决定其行为：以 kg/m³ 为单位的静止密度 `rho`、黏度 `mu`，以及以 N/m 为单位的 [`surface_tension`](api:genesis.engine.materials.SPH.liquid.Liquid.surface_tension)。当你需要的是液体的自由表面，即其飞溅和液滴时，使用它。给一个盒子赋予 SPH 液体材料，它就变成了水：
+
+```python title="examples/tutorials/sph_liquid.py"
+liquid = scene.add_entity(
+    # viscous liquid
+    material=gs.materials.SPH.Liquid(),
+    morph=gs.morphs.Box(
+        pos=(0.0, 0.0, 0.65),
+        size=(0.4, 0.4, 0.4),
+    ),
+)
+```
+
+`liquid.get_particles_pos()` 返回粒子位置，是一个形状为 `([n_envs,] n_particles, 3)`、单位为米的张量。完整脚本见 [`examples/tutorials/sph_liquid.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/sph_liquid.py)。
+
+## 另请参阅 {/* #see-also */}
+
+- [肌肉驱动](./muscle-actuation.mdx)：用肌肉纤维驱动 MPM 和 FEM 实体。
+- [混合实体](./hybrid-entities.mdx)：由刚性骨架驱动的 MPM 软皮肤。
+- [粒子发射器](./emitters.mdx)：向运行中的场景持续注入 MPM、SPH 或 PBD 粒子。
+- [耦合](./coupling/index.mdx)：求解器在其实体接触处如何交换力。[`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling) 和 [`examples/ipc`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc) 中有可运行的组合示例。

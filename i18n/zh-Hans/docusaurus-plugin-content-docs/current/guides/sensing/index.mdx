@@ -1,0 +1,93 @@
+---
+source_hash: ff3f16007e51
+---
+
+# 传感器
+
+传感器像机载设备一样从场景中读取物理量，且不改变物理过程：把它挂到一个连杆上，步进仿真，然后读回一个张量。按你要测量的量来选择：
+
+<SensorPicker />
+
+## 最小示例 {/* #minimal-example */}
+
+用 [`scene.add_sensor()`](api:gs.Scene.add_sensor) 创建传感器，传入一个来自 `gs.sensors` 的选项对象。该调用返回传感器本身，保存它并在每一步之后读取。大多数传感器挂在刚体实体（entity）的某个连杆上，由实体的 `idx` 和连杆的 `idx_local` 指定：
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/go2/urdf/go2.urdf", links_to_keep=("FL_foot",)))
+
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+        draw_debug=True,
+    )
+)
+
+scene.build(n_envs=16)
+for _ in range(1000):
+    scene.step()
+    measured = contact.read()  # shape (16, 4, 1)
+    ground_truth = contact.read_ground_truth()  # same shape, without imperfections
+```
+
+返回的张量带有一个前置的批次轴，记作 `([n_envs,] ...)`：场景以并行环境构建时它存在，否则不存在。这里的形状 `(16, 4, 1)` 表示 16 个环境、4 个历史步和 1 个接触标志。
+
+## 测量值与真值（ground truth）读取 {/* #measured-and-ground-truth-reads */}
+
+每个传感器都有两种形状相同的读取方式。`read()` 返回**测量值**，其中施加了传感器的非理想因素：读数的 `noise`、`bias`、`random_walk` 和 `resolution`，以及以秒为单位的读出 `delay` 和 `jitter`。`read_ground_truth()` 返回不含这些非理想因素的同一物理量，适用于奖励、日志和验证。在设置这些选项之前传感器是理想的，[IMU](./imu.mdx) 和[触觉传感器](./tactile.mdx)还各自增加了特有的非理想因素。
+
+<SensorReadout />
+
+图中的顺序就是代码施加这些非理想因素的顺序。Genesis World 在每次 `scene.step()` 中计算一次读数，加上噪声并按分辨率取整，然后把结果存为该步的快照。`read()` 随后返回 `delay` 秒之前的快照，因此延迟读数携带的是采集时采样的噪声。由于两步之间不会重新计算，同一步内的两次读取总是返回相同的值，无论由谁调用。请把 `delay` 设为时间步长的整数倍，因为 Genesis World 会将其取整到整步，并在取整时发出警告。
+
+## 历史 {/* #history */}
+
+在选项中设置 `history_length=N`，即可一次读取最近 `N` 个快照。这些快照沿批次轴之后的一个新轴堆叠，索引 0 为当前步，上面示例的形状 `(16, 4, 1)` 就是这样得到的。相机传感器按需渲染，不接受 `history_length`、`delay` 和 `jitter`。
+
+## 一次读取所有传感器 {/* #reading-every-sensor-at-once */}
+
+训练和记录日志时，可以用 [`scene.read_sensors()`](api:gs.Scene.read_sensors) 在一次调用中读取同类的所有传感器，或用 `entity.read_sensors()` 读取挂在某个实体上的传感器。两者都返回一个 `dict`，把传感器类型标签 `gs.sensors.types.<Name>` 映射到一个批量张量。标签取自选项类的名称，因此 `Lidar` 的键是 `gs.sensors.types.Raycaster`。
+
+```python
+data = scene.read_sensors()
+
+# 4 IMUs, no history: shape ([n_envs,] 36), since an IMU packs lin_acc, ang_vel and mag into 9 values.
+imu_batch = data[gs.sensors.types.IMU]
+
+# Contact sensors with history_length=4: shape ([n_envs,] 4, n_contact_sensors).
+contact_batch = data[gs.sensors.types.Contact]
+```
+
+最后一个轴把该类的所有传感器拼接在一起，每个传感器先展平，返回 `NamedTuple` 的传感器按字段顺序打包其字段。只要该类中有任一传感器的 `history_length > 0`，就会出现历史轴。这些张量是新的副本，可以随意修改。`read_sensors()` 不渲染相机，因此请逐个读取相机传感器。
+
+## 各传感器的返回值 {/* #what-each-sensor-returns */}
+
+[传感器参考](../../api/engine/sensors/index.mdx)记录了每个选项。
+
+| 选项类（`gs.sensors.*`） | `read()` 返回 | 形状 |
+|---|---|---|
+| [`IMU`](api:genesis.options.sensors.options.IMU) | `lin_acc`、`ang_vel`、`mag` | 各为 `([n_envs,] 3)` |
+| [`Contact`](api:genesis.options.sensors.options.Contact) | 接触标志 | `([n_envs,] 1)` |
+| [`ContactForce`](api:genesis.options.sensors.options.ContactForce) | 合接触力，N | `([n_envs,] 3)` |
+| [`JointTorque`](api:genesis.options.sensors.options.JointTorque) | 关节作用力，N·m 或 N | `([n_envs,] n_dofs)` |
+| [`ContactProbe`](api:genesis.options.sensors.tactile.ContactProbe)、[`ContactDepthProbe`](api:genesis.options.sensors.tactile.ContactDepthProbe) | 每个探针的接触标志或深度（m） | `([n_envs,] n_probes)` |
+| [`KinematicTaxel`](api:genesis.options.sensors.tactile.KinematicTaxel)、[`ProximityTaxel`](api:genesis.options.sensors.tactile.ProximityTaxel) | 每个探针的 `force`、`torque` | 各为 `([n_envs,] n_probes, 3)` |
+| [`ElastomerTaxel`](api:genesis.options.sensors.tactile.ElastomerTaxel) | 每个探针的标记点位移，m | `([n_envs,] n_probes, 3)` |
+| [`Raycaster`](api:genesis.options.sensors.options.Raycaster)（别名 `Lidar`）、[`DepthCamera`](api:genesis.options.sensors.options.DepthCamera) | `points`、`distances` | `([n_envs,] *pattern, 3)`、`([n_envs,] *pattern)` |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions)、[`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions)、[`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | `rgb` 图像，`uint8` | `([n_envs,] H, W, 3)` |
+| [`SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe) | 到最近被跟踪表面的距离，m | `([n_envs,] n_probes)` |
+| [`TemperatureGrid`](api:genesis.options.sensors.options.TemperatureGrid) | 每个单元的温度，°C | `([n_envs,] nx, ny, nz)` |
+
+每种传感器的可运行示例都在 [`examples/sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors) 中。
+
+## 另请参阅 {/* #see-also */}
+
+- [记录数据](./recorders.mdx)：在仿真运行时把传感器读数流式写入文件或实时绘图。
+- [自定义传感器](./custom-sensors/index.mdx)：每个传感器经过的逐步流水线，以及如何添加你自己的传感器类型。

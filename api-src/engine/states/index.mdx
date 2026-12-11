@@ -1,0 +1,21 @@
+---
+sidebar_position: 7
+---
+
+# States
+
+A state holds the runtime data of a simulation: positions, velocities, forces, and the solver-specific variables that evolve each step. `scene.get_state()` returns a `SimState`, an aggregate snapshot of the whole scene that holds a `SolverCheckpoint` for each active solver. In practice, read state through the entity or solver getters and restore snapshots with `scene.reset(state=...)`; see [Checkpoints and simulation state](../../../guides/using-the-api/checkpoints.mdx) and [Conventions](../../../concepts/conventions.mdx).
+
+## Simulation state
+
+<ApiObject target="genesis.engine.states.solvers.SimState" members undocMembers showInheritance />
+
+## Per-solver states
+
+<ApiObject target="genesis.engine.states.solvers.SolverCheckpoint" members undocMembers showInheritance />
+
+## See also
+
+- [Checkpoints and simulation state](../../../guides/using-the-api/checkpoints.mdx): saving and restoring simulation state.
+- [Conventions](../../../concepts/conventions.mdx): tensor shape and dtype conventions.
+- [Differentiable simulation](../../../concepts/differentiable-simulation.mdx): gradient-tracking state in differentiable simulation.

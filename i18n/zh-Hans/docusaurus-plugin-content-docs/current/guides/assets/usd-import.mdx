@@ -1,0 +1,177 @@
+---
+sidebar_position: 3
+source_hash: 03bb2e6a32f1
+---
+
+# 导入 USD 资产
+
+Genesis World 通过 [`gs.morphs.USD`](api:genesis.options.morphs.USD) 导入 [Universal Scene Description（USD）](https://openusd.org/)文件（`.usd`、`.usda`、`.usdc`、`.usdz`）。它读取 stage 中的几何体、材料和 `UsdPhysics` 关节，因此一个文件可以包含一个铰接机器人、单个物体，或一整个房间的实体（entity），与 Isaac Sim 及类似工具导出的文件一样。
+
+有两个示例加载 USD 文件：[`examples/usd/import_stage.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/usd/import_stage.py) 加载一台铰接的冰箱并驱动它的关节运动，[`examples/usd/kitchen.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/usd/kitchen.py) 加载一个包含许多实体的厨房。
+
+## 安装 {/* #installation */}
+
+解析 USD 需要 `usd` 附加依赖，它会安装 `usd-core`：
+
+```bash
+pip install "genesis-world[usd]"
+```
+
+`usd-core` 读取 USD 文件及其 `UsdPreviewSurface` 材料。基于其他着色器构建的材料需要[材料烘焙](#material-baking)。
+
+## 最小示例 {/* #minimal-example */}
+
+下面摘自 `examples/usd/import_stage.py` 的代码在首次运行时从 Hugging Face 上的 Genesis World 资产仓库下载冰箱，然后加载它：
+
+```python title="examples/usd/import_stage.py"
+asset_path = snapshot_download(
+    repo_type="dataset",
+    repo_id="Genesis-Intelligence/assets",
+    revision="c50bfe3e354e105b221ef4eb9a79504650709dd2",
+    allow_patterns="usd/Refrigerator055/*",
+    max_workers=1,
+)
+
+# ...
+entities = scene.add_stage(
+    morph=gs.morphs.USD(
+        file=f"{asset_path}/usd/Refrigerator055/Refrigerator055.usd",
+        pos=(0, 0, 0.9),
+        euler=(0, 0, 180),
+    ),
+)
+
+scene.build()
+```
+
+`pos` 的单位为 m，`euler` 保存以度为单位的外旋 x-y-z 角。
+
+[`scene.add_stage()`](api:genesis.engine.scene.Scene.add_stage) 返回一个列表，文件中的每个铰接体或自由刚体对应列表中的一个[实体](../../api/engine/entity/index.mdx)。冰箱是一个铰接体，因此列表只有一个元素，而一个房间会返回许多实体。
+
+## 加载 stage 或单个实体 {/* #loading-a-stage-or-one-entity */}
+
+两个入口都接受相同的 `gs.morphs.USD` morph，因此本页的每个选项对两者都适用：
+
+- **`scene.add_stage(morph=gs.morphs.USD(...))`** 加载文件中的每个实体，并以列表形式返回。用它加载整个场景，以及你不想手动列出内容的任何文件。
+- **`scene.add_entity(gs.morphs.USD(...))`** 加载一个实体并返回它。它读取 `prim_path` 处的 prim，当 `prim_path` 为 `None` 时读取 stage 的默认 prim。如果 stage 没有声明默认 prim，它会报错。
+
+## 铰接体与刚体 {/* #articulations-and-rigid-bodies */}
+
+Genesis World 把 stage 的 `UsdPhysics` 关节转换为一棵运动学树。由关节连接的刚体成为一个铰接体，没有关节的刚体成为一个自由实体。
+
+| USD schema | Genesis World 关节 | 自由度（dof） |
+|---|---|---|
+| `UsdPhysics.RevoluteJoint` | 转动关节 | 1 个转动自由度，带限位 |
+| `UsdPhysics.PrismaticJoint` | 移动关节 | 1 个平动自由度，带限位 |
+| `UsdPhysics.SphericalJoint` | 球关节 | 3 个转动自由度 |
+| `UsdPhysics.FixedJoint` | 固定关节 | 0 |
+| `UsdPhysics.Joint` | 从它各轴的 `DriveAPI` 和 `LimitAPI` 读取：固定、转动、移动、球或自由关节 | 0 到 6，未设置任何轴时为自由关节 |
+
+每个铰接体的基座按资产的声明固定或浮动。`fixed=True` 把每个基座焊接到世界上，`fixed=False` 释放每个基座，[`fixed=None`](api:genesis.options.morphs.USD.fixed) 保留文件中设定的状态。`kitchen.py` 传入 `fixed=False`，使洗碗机等在文件中设为固定的电器落到地面上，并可以被拖动。
+
+USD stage 带有自己的向上轴（`upAxis`）和单位（`metersPerUnit`），Genesis World 根据它们把资产转换到自己的右手、Z 轴向上、以米为单位的世界中。因此 `gs.morphs.USD` 拒绝 `file_meshes_are_zup`。[约定](../../concepts/conventions.mdx)介绍坐标轴和单位的规则。
+
+## 碰撞几何体 {/* #collision-geometry */}
+
+Genesis World 像处理任何网格一样，从资产的网格构建碰撞几何体，因此[网格处理](./mesh-processing.mdx)的选项适用于整个 stage：
+
+```python
+gs.morphs.USD(
+    file=usd_file,
+    convexify=False,  # keep concave collision geometry
+    decimate=True,  # still simplify it
+    align=False,  # keep the authored frames of the root links
+)
+```
+
+如果一个网格 prim 的 `UsdPhysics.MeshCollisionAPI` 设定了 `approximation`，它会覆盖该网格的这些选项：
+
+| `approximation` | 碰撞几何体 |
+|---|---|
+| `convexHull` | 一个凸包，从不分解 |
+| `convexDecomposition` | 凸块，按 morph 的阈值分解 |
+| `none` | 原始三角形网格，通过有符号距离场处理 |
+| `meshSimplification` | 简化后的三角形网格，通过有符号距离场处理 |
+| `sdf` | 三角形网格，通过有符号距离场处理 |
+| `boundingCube`、`boundingSphere` | 一个拟合网格的长方体或球体 |
+
+绑定到 `UsdPhysics` 材料的碰撞体取该材料的动摩擦系数（只设定了静摩擦系数时取静摩擦系数），材料的密度决定连杆的质量。stage 上设定的碰撞组和过滤对会禁用它们指定的几何体之间的接触。
+
+`align` 把自由物体的根连杆的坐标系重新设在它的质心，并沿它的惯性主轴放置。在 [`align=None`](api:genesis.options.morphs.USD.align) 时，Genesis World 对齐没有关节的自由刚体，并让铰接模型保留文件中设定的坐标系。在[调试视图](../viewer/visualization.mdx#debug-view)中检查结果，该视图绘制碰撞几何体来代替可视网格。
+
+### 可视 prim 与碰撞 prim {/* #visual-and-collision-prims */}
+
+Genesis World 根据网格 prim 的名称决定它是可视几何体、碰撞几何体还是两者兼有：用 `re.match` 把名称与两组模式 [`collision_mesh_prim_patterns`](api:genesis.options.morphs.USD.collision_mesh_prim_patterns) 和 [`visual_mesh_prim_patterns`](api:genesis.options.morphs.USD.visual_mesh_prim_patterns) 匹配：
+
+```python
+gs.morphs.USD(
+    file="robot.usd",
+    collision_mesh_prim_patterns=[r"^([cC]ollision).*"],  # collision-only geometry
+    visual_mesh_prim_patterns=[r"^([vV]isual).*"],  # visual-only geometry
+)
+```
+
+这些是默认模式，与 Isaac Sim 资产的 prim 名称相匹配。解析器按以下方式应用它们：
+
+1. 它从顶层开始遍历 prim 层级，与某个模式匹配的 prim 把它的分类传给它的整个子树。
+2. 只与可视模式匹配的 prim 仅用作可视几何体，只与碰撞模式匹配的 prim 仅用作碰撞几何体。与两组都匹配或都不匹配的 prim 同时用作可视几何体和碰撞几何体，这涵盖了只有网格、没有命名约定的资产。
+3. 解析器跳过不可见的 prim。`purpose = "guide"` 的 prim 不参与可视渲染，但仍可用作碰撞几何体。
+
+## 关节动力学 {/* #joint-dynamics */}
+
+USD 物理核心 schema 没有关节摩擦、armature、被动刚度和阻尼的属性，因此每个导出工具用自己的名称保存它们。例如，Isaac Sim 写入 `physxJoint:jointFriction` 和 `physxLimit:angular:stiffness`。对于每个属性，Genesis World 按顺序尝试一组候选属性名，并读取第一个存在的属性，都不存在时值保持为 0：
+
+```python
+gs.morphs.USD(
+    file="robot.usd",
+    joint_friction_attr_candidates=[
+        "physxJoint:jointFriction",  # Isaac Sim
+        "physics:jointFriction",
+        "jointFriction",
+        "friction",
+    ],
+)
+```
+
+默认列表涵盖 Isaac Sim 和社区常用的名称，因此只有当你的导出工具使用了列表中没有的名称时，才需要覆盖其中一个列表。
+
+| Morph 选项 | 填充 | 含义 |
+|---|---|---|
+| `joint_friction_attr_candidates` | `dofs_frictionloss` | 被动关节摩擦 |
+| `joint_armature_attr_candidates` | `dofs_armature` | 转子惯量 |
+| `revolute_joint_stiffness_attr_candidates` | `dofs_stiffness` | 转动关节的被动刚度，单位为每度的力矩 |
+| `revolute_joint_damping_attr_candidates` | `dofs_damping` | 转动关节的被动阻尼，单位为每度的力矩 × s |
+| `prismatic_joint_stiffness_attr_candidates` | `dofs_stiffness` | 移动关节的被动刚度 |
+| `prismatic_joint_damping_attr_candidates` | `dofs_damping` | 移动关节的被动阻尼 |
+
+如果文件把转动关节或移动关节的 armature 设为零，该关节取 [`default_armature`](api:genesis.options.morphs.USD.default_armature)，这能使求解器稳定。传入 `default_armature=None` 以保留零。`UsdPhysics.DriveAPI` 的 PD 增益（`drive:<axis>:physics:stiffness` 和 `drive:<axis>:physics:damping`）设置关节的 `kp` 和 `kv`，`get_dofs_kp()` 和 `get_dofs_kv()` 可以读回它们。
+
+## 材料烘焙 {/* #material-baking */}
+
+Genesis World 用 NVIDIA Omniverse Kit 把基于其他着色器网络构建的材料烘焙为 `UsdPreviewSurface`，这需要 CUDA GPU 和 Omniverse Kit 107 或更高版本。没有 Kit 时，Genesis World 只解析 `UsdPreviewSurface`，对于没有可读材料的 prim，回退为它的 `displayColor`。
+
+1. 安装 Omniverse Kit：
+
+   ```bash
+   pip install --extra-index-url https://pypi.nvidia.com/ omniverse-kit
+   ```
+
+2. 以非交互方式接受一次 Omniverse EULA：
+
+   ```bash
+   export OMNI_KIT_ACCEPT_EULA=yes
+   ```
+
+Genesis World 把烘焙后的 stage 缓存在它的缓存目录中（见[网格处理](./mesh-processing.mdx#caching)），并在之后加载时读取它。
+
+:::note
+
+`Baking process failed: ...` 警告通常有三个原因。EULA 未被接受：请设置 `OMNI_KIT_ACCEPT_EULA=yes`。首次启动在安装依赖时超时：请在安装完成后再次运行程序。多个 Python 环境共享相互冲突的 Kit 扩展：请删除共享扩展文件夹（Linux 上为 `~/.local/share/ov/data/ext`）后重试。
+
+:::
+
+## 另请参阅 {/* #see-also */}
+
+- [网格处理](./mesh-processing.mdx)：碰撞几何体如何构建，以及控制它的选项。
+- [控制你的机器人](../get-started/control-your-robot.mdx)：驱动已加载铰接体的关节。
+- [Morph](../../api/engine/entity/morph/index.mdx)：`gs.morphs.USD` 的所有选项。

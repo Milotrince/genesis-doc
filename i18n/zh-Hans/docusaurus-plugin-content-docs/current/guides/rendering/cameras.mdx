@@ -1,0 +1,215 @@
+---
+sidebar_position: 1
+source_hash: af00af77fd05
+---
+
+# 相机
+
+<Figure src="/media/images/multimodal.png" alt="同一台相机以四种方式渲染的 Franka 场景：彩色图、深度图、分割掩码和表面法线" />
+
+相机在屏幕外渲染 Genesis World 场景：彩色图、深度图、分割掩码和表面法线，还可以录制视频。相机不需要显示器，因此可以在服务器、容器中或通过 SSH 无头运行。
+
+完整脚本是 [`examples/tutorials/visualization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/visualization.py)。下面的摘录是其中与相机相关的部分：
+
+```python title="examples/tutorials/visualization.py"
+cam = scene.add_camera(
+    res=(640, 480),
+    pos=(3.5, 0.0, 2.5),
+    lookat=(0, 0, 0.5),
+    fov=30,
+    GUI="PYTEST_VERSION" not in os.environ,
+)
+
+scene.build()
+
+rgb, depth, segmentation, normal = cam.render(rgb=True, depth=True, segmentation=True, normal=True)
+```
+
+`res` 是以像素为单位的 `(width, height)`，`pos` 和 `lookat` 以米为单位，位于世界坐标系，`fov` 是以度为单位的垂直视场角。除了在 pytest 下运行时，该脚本都会打开相机窗口。
+
+:::note
+
+[`scene.add_camera()`](api:genesis.engine.scene.Scene.add_camera) 返回一台**可视化相机**，由你自己驱动：调用 `render()` 获取像素，调用 `start_recording()` 录制视频。机器人的机载相机则是[相机传感器](../sensing/camera-sensors.mdx)，用 `scene.add_sensor()` 添加，像其他传感器一样用 `read()` 读取，并通过[记录器](../sensing/recorders.mdx)保存。
+
+:::
+
+## 添加相机 {/* #adding-a-camera */}
+
+在 `scene.build()` 之前添加相机。每台相机独立于[查看器](../viewer/visualization.mdx)渲染，因此可以显示查看器不显示的视角。设置 `GUI=True` 时，相机还会在单独的 OpenCV 窗口中显示每一帧渲染结果。
+
+要使用鱼眼相机，传入 `model="fisheye"`，或传入经过标定的 `lens=gs.options.FisheyeLens(...)` 以匹配真实相机，用法与[鱼眼相机传感器](../sensing/camera-sensors.mdx#fisheye-cameras)相同。光栅化器两种都能渲染，批量渲染器只渲染未标定的鱼眼相机，光线追踪器两种都不能渲染。
+
+## 渲染图像 {/* #rendering-images */}
+
+[`cam.render()`](api:genesis.vis.camera.Camera.render) 渲染由其标志 `rgb`、`depth`、`segmentation` 和 `normal` 选中的输出。它总是按这个顺序返回四个数组，未请求的位置为 `None`。每个数组的形状为 `(height, width, ...)`，与 `res=(width, height)` 的顺序相反。
+
+分割掩码中每个像素存一个整数索引。索引 0 是背景，`scene.segmentation_idx_dict` 把其余每个索引映射到它覆盖的对象，粒度由 [`VisOptions.segmentation_level`](api:genesis.options.vis.VisOptions.segmentation_level) 决定：`"entity"`、`"link"` 或 `"geom"`。传入 `colorize_seg=True` 可得到便于肉眼查看的彩色掩码。
+
+:::tip
+
+用 `GUI=True` 打开的 OpenCV 窗口的第一帧可能是黑的。再调用一次 `cam.render()` 或 `cv2.waitKey(1)` 即可刷新。
+
+:::
+
+## 录制视频 {/* #recording-a-video */}
+
+<Video src="/media/videos/cam_record.mp4" label="一台环绕 Franka 机械臂的相机，用 start_recording 录制" />
+
+调用 `start_recording()`，步进场景，然后调用 `stop_recording()` 完成文件。每当需要一帧时，相机会在 `scene.step()` 内部自行渲染，并把每一帧流式写入磁盘，因此录制时长不受内存限制。下面的例子中，相机在场景步进的同时环绕场景：
+
+```python
+import math
+
+cam.start_recording(save_to_filename="video.mp4", fps=60)
+
+for i in range(120):
+    cam.set_pose(
+        pos=(3.0 * math.sin(i / 60), 3.0 * math.cos(i / 60), 2.5),
+        lookat=(0, 0, 0.5),
+    )
+    scene.step()
+
+cam.stop_recording()
+```
+
+不传 `save_to_filename` 时，Genesis World 以调用脚本的名字命名文件。两帧之间总是相隔整数个仿真步，因此最高帧率为每步一帧。不在这个网格上的帧率会被 Genesis World 取整到最近的网格值，并记录一条警告。一秒视频覆盖 [`realtime_factor`](api:genesis.options.vis.ViewerOptions.realtime_factor) 秒的仿真时间（见[查看器](../viewer/visualization.mdx)），因此在 `realtime_factor` 为 1.0 时，无论帧率多少，视频都以实时速度播放。
+
+<RecordingClock />
+
+要跳过一段仿真（例如稳定阶段），调用 `cam.pause_recording()`，然后不带参数调用 `cam.start_recording()`，在同一个文件中继续录制。暂停的那段在视频中不留空隙。继续录制时传入文件名或帧率会抛出异常，因为二者在整个视频中固定不变。`stop_recording()` 之后，相机可以用新的帧率录制新文件。
+
+在批量场景中，渲染所有环境的相机为每个被渲染的环境写一个文件，文件名后缀为环境索引（`video_0.mp4`、`video_1.mp4`……）。批量渲染器总是这样做，光栅化器在 `VisOptions(split_envs=True)` 时这样做。否则相机绑定到环境 `env_idx`，只写一个文件。要按计划记录传感器读数和其他数据，请参阅[记录数据](../sensing/recorders.mdx)。
+
+## 移动相机 {/* #moving-a-camera */}
+
+`cam.set_pose(pos=..., lookat=...)` 可随时放置相机。另有两个方法让相机随场景移动，每步更新一次：
+
+- [`cam.follow_entity(entity)`](api:genesis.vis.camera.Camera.follow_entity) 让运动中的实体（entity）保持在视野内，设置 `fix_orientation=True` 时相机只平移、不转动。请参阅 [`examples/rendering/follow_entity.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/follow_entity.py)。
+- [`cam.attach(link, offset_T)`](api:genesis.vis.camera.Camera.attach) 以 4×4 变换 `offset_T` 把相机安装在刚性连杆上，用作腕部或头部相机。
+
+## 光照 {/* #lighting */}
+
+光栅化器用 [`VisOptions.lights`](api:genesis.options.vis.VisOptions.lights) 加上均匀的 [`ambient_light`](api:genesis.options.vis.VisOptions.ambient_light) 照亮场景。这套光照作用于查看器和所有通过 `scene.add_camera()` 添加的相机。要控制方向、颜色和强度，自行设置这个列表：
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(
+        lights=[
+            gs.options.vis.DirectionalLight(
+                dir=(-1, -1, -1),  # direction the light travels, world frame
+                color=(1.0, 1.0, 1.0),  # RGB in [0, 1]
+                intensity=5.0,
+            ),
+            gs.options.vis.PointLight(
+                pos=(2.0, 0.0, 3.0),  # meters, world frame
+                color=(1.0, 0.9, 0.8),
+                intensity=8.0,
+            ),
+        ],
+        ambient_light=(0.1, 0.1, 0.1),  # uniform fill, so shadows are not pure black
+    ),
+)
+```
+
+| 光源 | 照射方式 | 参数 |
+|---|---|---|
+| [`DirectionalLight`](api:genesis.options.vis.DirectionalLight) | 来自同一方向的平行光线，类似阳光 | `dir`、`color`、`intensity` |
+| [`PointLight`](api:genesis.options.vis.PointLight) | 从一点向外发散 | `pos`、`color`、`intensity` |
+| [`SpotLight`](api:genesis.options.vis.SpotLight) | 从一点沿锥形照射，类似手电筒 | `pos`、`dir`、`color`、`intensity`、`cutoff`（从轴线到边缘的角度，单位为度） |
+
+光栅化的相机传感器只有在查看器打开时才共用这些光源。否则它使用默认的 `VisOptions.lights` 加上其自身选项中的 `lights`。
+
+其他渲染器从别处获取光源。光线追踪器用 `gs.renderers.RayTracer(lights=...)` 中的球形光源、用 [`scene.add_mesh_light()`](api:genesis.engine.scene.Scene.add_mesh_light) 添加的网格光源、其 `env_surface` 环境贴图，以及任何具有 [`Emission`](api:genesis.options.surfaces.Emission) 表面的实体照亮场景（见[表面与纹理](./surfaces-and-textures.mdx#lighting-a-ray-traced-scene)）。批量渲染器使用 [`scene.add_light()`](api:genesis.engine.scene.Scene.add_light)，见[下文](#batch-rendering-with-gs-madrona)。
+
+## 渲染后端 {/* #rendering-backends */}
+
+[`gs.Scene(renderer=...)`](api:genesis.engine.scene.Scene) 选择所有通过 `scene.add_camera()` 添加的相机如何把场景转换为像素。查看器始终使用光栅化器。
+
+| 渲染器 | 用途 | 代价 |
+|---|---|---|
+| [`gs.renderers.Rasterizer()`](api:genesis.options.renderers.Rasterizer) | 用于控制、调试和视频的快速图像 | 没有折射和全局光照 |
+| [`gs.renderers.BatchRenderer()`](api:genesis.options.renderers.BatchRenderer) | 同时渲染多个环境的图像 | 仅支持 CUDA |
+| [`gs.renderers.RayTracer()`](api:genesis.options.renderers.RayTracer) | 照片级真实感的静态图像 | 已弃用，且需从源码构建 |
+
+要获得照片级真实感的画面，使用 [Nyx 渲染器](./nyx-renderer.mdx)。它以相机传感器的形式接入，而不是作为作用于整个场景的渲染器，因此同一个场景可以同时使用快速的光栅化相机和路径追踪的 Nyx 相机。
+
+### OpenGL 平台 {/* #opengl-platform */}
+
+光栅化器在 Linux 上通过 EGL、在 macOS 上通过 CGL、在 Windows 上通过 pyglet 进行离屏渲染。没有显示器也没有 EGL 库的 Linux 机器会回退到软件光栅化器 OSMesa。渲染在 CPU 上运行时，Genesis World 会记录 `Software rendering context detected`，`cam.render()` 也会更耗时。在配有 NVIDIA GPU 的 Linux 上，常见原因是缺少 `libnvidia-gl-<driver version>` 软件包。
+
+如需自行选择平台，请在导入 Genesis World 之前将 `PYOPENGL_PLATFORM` 设为 `egl`、`osmesa`、`cgl` 或 `pyglet`。`osmesa` 只支持离屏渲染，因此无法打开查看器。
+
+### 使用 gs-madrona 批量渲染 {/* #batch-rendering-with-gs-madrona */}
+
+批量渲染器基于 gs-madrona，一次渲染批量场景的所有环境。用 `renderer=gs.renderers.BatchRenderer(use_rasterizer=True)` 选择它，或用 [`use_rasterizer=False`](api:genesis.options.renderers.BatchRenderer.use_rasterizer) 进行路径追踪。在 Linux x86_64 上，Genesis World 把 gs-madrona 作为依赖安装。它只能在 CUDA 上运行，因此 [`examples/rigid/single_franka_batch_render.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/single_franka_batch_render.py) 没有 CPU 回退。该示例把帧写入 `out/batch_render`，或写入 `-o` 指定的目录：
+
+```bash
+python examples/rigid/single_franka_batch_render.py
+```
+
+批量渲染器忽略 `VisOptions.lights`。在创建场景之后、`scene.build()` 之前，用 `scene.add_light()` 添加它的光源：
+
+```python
+scene.add_light(
+    pos=(0.0, 0.0, 10.0),  # meters, used by positional lights
+    dir=(0.0, 0.0, -1.0),  # direction the light travels, normalized internally
+    color=(1.0, 1.0, 1.0),  # RGB in [0, 1]
+    intensity=1.0,
+    directional=True,  # parallel rays if True, positional if False
+    castshadow=True,
+    cutoff=45.0,  # spotlight cutoff angle, degrees
+    attenuation=0.0,  # falloff 1 / (1 + attenuation * distance^2) of positional lights
+)
+```
+
+### 使用 Luisa 光线追踪 {/* #ray-tracing-with-luisa */}
+
+:::warning
+
+Luisa 光线追踪器已弃用，由 [Nyx](./nyx-renderer.mdx) 取代，并且需要从源码构建 `LuisaRender`。
+
+:::
+
+向场景传入 `renderer=gs.renderers.RayTracer()`，[`examples/rendering/demo.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/demo.py) 就是这样渲染出[表面与纹理](./surfaces-and-textures.mdx)顶部的图像的。它接受 `tracing_depth`、`env_surface` 和 `lights`，并启用 `scene.add_camera()` 的 `spp` 和 `denoise` 参数，以及用于景深的 `lens=gs.options.ThinLens(...)`。我们在 Ubuntu 22.04 和 CUDA 12.4 上测试了以下步骤。
+
+1. 在 genesis-world 仓库根目录下拉取子模块：
+
+   ```bash
+   git submodule update --init --recursive
+   ```
+
+2. 安装 render 附加依赖：
+
+   ```bash
+   pip install -e ".[render]"
+   ```
+
+3. 把 11 或更高版本的 `gcc`/`g++` 和 3.26 或更高版本的 CMake 加入你的 `PATH`。
+
+4. 安装 Vulkan、X11、UUID 和 zlib 的开发头文件：有 sudo 权限时用 `apt`，没有时用 `conda install -c conda-forge`。
+
+5. 配置 `LuisaRender`：
+
+   ```bash
+   cd genesis/ext/LuisaRender && cmake -S . -B build -D CMAKE_BUILD_TYPE=Release -D PYTHON_VERSIONS=$(python -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') -D LUISA_COMPUTE_DOWNLOAD_NVCOMP=ON -D LUISA_COMPUTE_ENABLE_GUI=OFF -D LUISA_RENDER_BUILD_TESTS=OFF
+   ```
+
+6. 构建：
+
+   ```bash
+   cmake --build build -j $(nproc)
+   ```
+
+7. 在仓库根目录下运行演示：
+
+   ```bash
+   python examples/rendering/demo.py
+   ```
+
+常见 CUDA 和 Python 版本的 `LuisaRender` 预编译二进制文件放在 [Google Drive](https://drive.google.com/drive/folders/1Ah580EIylJJ0v2vGOeSBU_b8zPDWESxS?usp=sharing) 上，命名为 `build_<commit-tag>_cuda<version>_python<version>`。要跳过第 3 到 6 步，下载与你的系统匹配的版本，重命名为 `build/`，并放到 `genesis/ext/LuisaRender` 下。
+
+## 另请参阅 {/* #see-also */}
+
+- [表面与纹理](./surfaces-and-textures.mdx)：每个实体渲染出来的外观。
+- [Nyx 渲染器](./nyx-renderer.mdx)：通过相机传感器获得照片级真实感的画面。
+- [可视化](../viewer/visualization.mdx)：交互式查看器和 `realtime_factor`。

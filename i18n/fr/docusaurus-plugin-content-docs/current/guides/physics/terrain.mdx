@@ -1,0 +1,152 @@
+---
+sidebar_position: 4
+source_hash: 17d69d997865
+---
+
+# Terrain
+
+[`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain) ajoute un sol rigide fixe défini par un **champ de hauteurs**, une grille 2D d'altitudes, pour qu'un robot marche sur des pentes, des escaliers et des obstacles au lieu d'un [`Plane`](api:genesis.options.morphs.Plane) plat. Genesis World génère le champ de hauteurs à partir d'une grille de **sous-terrains** procéduraux, ou prend celui que vous fournissez :
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),  # meters per tile
+        subterrain_types="pyramid_stairs_terrain",
+    ),
+)
+scene.build()
+for _ in range(1000):
+    scene.step()
+```
+
+Trois exemples exécutables couvrent les trois façons de construire un terrain : [`terrain_subterrain.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_subterrain.py) génère des sous-terrains, [`terrain_height_field.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_height_field.py) prend un tableau NumPy, et [`terrain_from_mesh.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/terrain_from_mesh.py) échantillonne un maillage triangulaire.
+
+## Construction d'un terrain {/* #how-a-terrain-is-built */}
+
+<Diagram id="terrain-build" />
+
+Un champ de hauteurs est un tableau `height_field[i, j]` de hauteurs sur une grille régulière. Deux échelles le convertissent en mètres dans le repère Z vers le haut de la scène :
+
+- [`horizontal_scale`](api:genesis.options.morphs.Terrain.horizontal_scale) : les mètres entre deux points voisins de la grille, la taille d'une cellule.
+- [`vertical_scale`](api:genesis.options.morphs.Terrain.vertical_scale) : les mètres par unité du champ de hauteurs.
+
+Le point de grille `(i, j)` se trouve en `(i * horizontal_scale, j * horizontal_scale, height_field[i, j] * vertical_scale)`, décalé de la `pos` du morph. À la construction, Genesis World convertit la grille en géométrie de collision et en maillage pour le rendu. Il calcule lui-même la résolution du champ de distance signée de collision, en ignorant celle fixée sur `gs.materials.Rigid`.
+
+## Sous-terrains procéduraux {/* #procedural-sub-terrains */}
+
+Pavez le sol de sous-terrains, chacun rempli par un générateur nommé. Trois options fixent la grille :
+
+- [`n_subterrains=(nx, ny)`](api:genesis.options.morphs.Terrain.n_subterrains) : le nombre de tuiles en x et en y.
+- [`subterrain_size=(sx, sy)`](api:genesis.options.morphs.Terrain.subterrain_size) : la taille de chaque tuile en mètres, un multiple de `horizontal_scale`.
+- [`subterrain_types`](api:genesis.options.morphs.Terrain.subterrain_types) : un nom de générateur pour toutes les tuiles, ou une liste 2D de la forme de `n_subterrains`.
+
+```python
+terrain = scene.add_entity(
+    gs.morphs.Terrain(
+        n_subterrains=(2, 2),
+        subterrain_size=(6.0, 6.0),
+        horizontal_scale=0.25,
+        vertical_scale=0.005,
+        subterrain_types=[
+            ["flat_terrain", "random_uniform_terrain"],
+            ["pyramid_sloped_terrain", "discrete_obstacles_terrain"],
+        ],
+    ),
+)
+```
+
+| Générateur | Produit |
+|---|---|
+| `flat_terrain` | Une tuile plate |
+| `random_uniform_terrain` | Des bosses aléatoires uniformes |
+| `sloped_terrain` | Une pente constante unique |
+| `pyramid_sloped_terrain` | Des pentes montant vers un sommet central |
+| `discrete_obstacles_terrain` | Des blocs surélevés et abaissés épars |
+| `wave_terrain` | Des vagues sinusoïdales |
+| `stairs_terrain` | Des marches parallèles |
+| `pyramid_stairs_terrain` | Des marches montant vers une plateforme centrale |
+| `stepping_stones_terrain` | Des pierres isolées séparées par des vides |
+| `fractal_terrain` | Un bruit fractal |
+
+Les générateurs qui font intervenir le hasard utilisent une graine fixe, si bien que le terrain est le même à chaque construction. Fixez `randomize=True` pour tirer plutôt de nouveaux paramètres à chaque construction. Remplacez les paramètres d'un générateur, comme la plage de hauteurs de `random_uniform_terrain`, avec `subterrain_parameters`, un dictionnaire indexé par nom de générateur. [`gs.morphs.Terrain`](api:genesis.options.morphs.Terrain) liste les valeurs par défaut.
+
+## Champ de hauteurs personnalisé {/* #custom-height-field */}
+
+Passez `height_field` pour construire le terrain à partir de vos propres données, comme un modèle numérique d'élévation. Il remplace toutes les options de sous-terrain :
+
+```python
+horizontal_scale = 0.25
+vertical_scale = 0.005
+height_field = np.zeros([40, 40])
+heights_range = np.arange(-10, 20, 10)
+height_field[5:35, 5:35] = 200 + np.random.choice(heights_range, (30, 30))
+
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=vertical_scale,
+        height_field=height_field,
+        name="example",
+    ),
+)
+```
+
+Les valeurs sont en unités du champ de hauteurs : une entrée de `200` avec `vertical_scale=0.005` se trouve à 1,0 m. Après la construction, le champ de hauteurs qu'utilise le terrain est `terrain.geoms[0].metadata["height_field"]`, que l'exemple lit pour dessiner une sphère de débogage à chaque point de la grille.
+
+## Champ de hauteurs à partir d'un maillage {/* #height-field-from-a-mesh */}
+
+`genesis.utils.terrain.mesh_to_heightfield` lance des rayons verticaux à travers un maillage triangulaire et renvoie un champ de hauteurs pour `Terrain`. Le terrain entre alors en collision comme un champ de hauteurs, au prix des surplombs et des parois verticales qu'avait le maillage :
+
+```python
+from genesis.utils.terrain import mesh_to_heightfield
+
+horizontal_scale = 2.0  # grid spacing, in the units of the mesh
+hf_terrain, xs, ys = mesh_to_heightfield(path_terrain, spacing=horizontal_scale, oversample=1)
+
+# The height field starts at the origin, so shift it under the mesh
+translation = np.array([np.nanmin(xs), np.nanmin(ys), 0.0])
+terrain = scene.add_entity(
+    morph=gs.morphs.Terrain(
+        horizontal_scale=horizontal_scale,
+        vertical_scale=1.0,  # heights are already in mesh units
+        height_field=hf_terrain,
+        pos=translation,
+    ),
+)
+```
+
+`hf_terrain` a la forme `(nx, ny)`, et `xs` et `ys` contiennent les coordonnées des lignes de la grille. `oversample` lance des rayons supplémentaires par cellule pour conserver un pic situé à l'intérieur d'une cellule, la mémoire croissant comme son carré. Passez `up_axis="y"` pour un maillage créé avec Y vers le haut, comme le glTF, et la fonction le fait pivoter vers Z vers le haut avant l'échantillonnage. Une cellule qu'aucun rayon n'atteint revient à `NaN`.
+
+## Interroger la hauteur de la surface {/* #querying-the-surface-height */}
+
+`scene.add_entity` renvoie une [`TerrainEntity`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity) pour un morph de terrain. Sa méthode [`get_terrain_height`](api:genesis.engine.entities.rigid_entity.terrain_entity.TerrainEntity.get_terrain_height) renvoie la hauteur de la surface en des positions x-y du repère du monde, sur la même surface plane par morceaux sur laquelle reposent les corps, si bien qu'une politique de locomotion peut lire le sol sous chaque pied :
+
+```python
+positions = torch.tensor([[1.0, 1.0], [2.0, 3.5]], device=gs.device)  # x-y, meters
+heights = terrain.get_terrain_height(positions)  # shape ([n_envs,] n_points), meters
+```
+
+La requête applique la translation et le lacet du terrain : passez donc des coordonnées du monde. La forme de `positions` détermine le traitement par lot :
+
+| Forme de `positions` | Signification |
+|---|---|
+| `(2,)` | Un point, et le résultat perd la dimension des points. |
+| `(n_points, 2)` | Des points partagés par tous les environnements. |
+| `(n_envs, n_points, 2)` | Des points par environnement. |
+
+Passez `envs_idx` pour interroger un sous-ensemble d'environnements. Une position située jusqu'à une cellule de grille hors du terrain est ramenée à son bord. La requête renvoie `NaN` pour une position plus éloignée, pour une position contenant `NaN` ou l'infini, et pour toute position sur un terrain incliné de plus de 0,001 rad par rapport à la verticale du monde.
+
+## Mise en cache des terrains générés {/* #caching-generated-terrains */}
+
+Genesis World génère le champ de hauteurs et les deux maillages à chaque construction. Passez `name` pour les générer une seule fois pour un jeu d'options donné et les charger depuis le cache lors des constructions suivantes. Le cache tient même avec `randomize=True`, si bien qu'un terrain nommé reproduit exactement un terrain randomisé d'une exécution à l'autre.
+
+## Voir aussi {/* #see-also */}
+
+- [Entraînement à la locomotion](../policy-training/examples/locomotion.mdx) : une politique de marche entraînée sur un terrain.
+- [gs.morphs.Terrain](../../api/engine/entity/morph/file-morph/terrain.mdx) et [TerrainEntity](../../api/engine/entity/terrain-entity.mdx) : toutes les options du morph, et l'entité (entity) que renvoie `add_entity`.

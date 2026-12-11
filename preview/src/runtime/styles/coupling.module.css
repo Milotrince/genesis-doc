@@ -1,0 +1,11 @@
+.css { --preview-class: 1; }
+.wrap { --preview-class: 1; }
+.matrix { --preview-class: 1; }
+.colHead { --preview-class: 1; }
+.rowHead { --preview-class: 1; }
+.cell { --preview-class: 1; }
+.on { --preview-class: 1; }
+.self { --preview-class: 1; }
+.hover { --preview-class: 1; }
+.legend { --preview-class: 1; }
+.info { --preview-class: 1; }

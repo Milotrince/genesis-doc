@@ -1,0 +1,124 @@
+---
+sidebar_position: 9
+---
+
+# Particle emitters
+
+An emitter streams particles into a particle solver while the simulation runs: a faucet, a hose, or a jet of sand that flows for as long as you call it. [Deformables and fluids](./deformables-and-fluids.mdx) fills a fixed volume with particles once, at build time, and an emitter injects new ones at every step. This scene pours a stream of SPH water from a nozzle 3.5 m above the ground, and [`examples/coupling/water_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/water_wheel.py) pours the same stream onto a water wheel:
+
+```python
+import genesis as gs
+
+gs.init()
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=4e-3, substeps=10),
+    sph_options=gs.options.SPHOptions(particle_size=0.02),  # meters
+)
+scene.add_entity(gs.morphs.Plane())
+emitter = scene.add_emitter(
+    material=gs.materials.SPH.Liquid(),
+    max_particles=100000,
+    surface=gs.surfaces.Glass(color=(0.7, 0.85, 1.0, 0.7)),
+)
+scene.build()
+
+for _ in range(500):
+    emitter.emit(
+        pos=(0.5, 1.0, 3.5),  # nozzle position, meters
+        direction=(0.0, 0.0, -1.0),  # straight down
+        speed=5.0,  # m/s
+        droplet_shape="circle",
+        droplet_size=0.22,  # stream diameter, meters
+    )
+    scene.step()
+```
+
+## How an emitter works
+
+An emitter simulates nothing itself. [`scene.add_emitter`](api:genesis.engine.scene.Scene.add_emitter) adds a particle entity holding `max_particles` particles, all inactive, and returns an [`Emitter`](api:genesis.engine.entities.emitter.Emitter) that activates them in batches.
+
+Each call to [`emit`](api:genesis.engine.entities.emitter.Emitter.emit) fills a droplet shape with particles, places it at the nozzle, gives every particle the emission velocity, and activates them. Stop calling it and the stream stops, while the particles already emitted keep simulating. Once an emission would run past the last particle, the emitter starts over from the first one, so a long stream reuses its oldest particles and its memory stays bounded.
+
+## Adding the emitter
+
+Call `scene.add_emitter()` before `scene.build()`, like `add_entity`. Its [reference](api:genesis.engine.scene.Scene.add_emitter) gives the default of each argument:
+
+- `material` selects the solver: any MPM or SPH material, such as [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid) or [`gs.materials.MPM.Sand`](api:genesis.engine.materials.MPM.sand.Sand), or one of the PBD materials [`gs.materials.PBD.Liquid`](api:genesis.engine.materials.PBD.liquid.Liquid) and [`gs.materials.PBD.Particle`](api:genesis.engine.materials.PBD.particle.Particle). Any other material raises.
+- `max_particles` sets how many particles the emitter holds. Every one of them costs memory and simulation time from the start, emitted or not.
+- `surface` sets the appearance.
+
+To configure the particles further, such as drawing them as particles in the viewer, pass an entity spec as `spec` instead of `material` and `surface`. [`water_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/water_wheel.py) does this to switch between SPH and MPM water from the command line.
+
+## Emitting each step
+
+`pos` is the world position of the nozzle in meters. Genesis World normalizes `direction`, so only its orientation matters. `speed` is the initial velocity of every particle along `direction`, in m/s.
+
+Without `droplet_length`, each call emits a segment as long as the stream travels in one step, `speed * dt`. A segment shorter than one particle emits nothing: the emitter carries its length over to the next call, so a slow stream still forms whole particles.
+
+| `droplet_shape` | `droplet_size` | Emits |
+|---|---|---|
+| `"circle"` | diameter | A cylindrical segment along `direction` |
+| `"square"` | side length | A square-section segment along `direction` |
+| `"rectangle"` | `(width, height)` | A rectangular-section segment along `direction` |
+| `"sphere"` | diameter | One spherical droplet, whatever `droplet_length` |
+| `"omni"` | diameter | A spherical shell moving radially outward, whatever `droplet_length`, `direction`, and `theta` |
+
+`theta` rotates the droplet about its emission axis, in radians. `p_size` sets the particle spacing used to fill the droplet, which changes how many particles each call emits while the solver keeps its own particle size.
+
+Changing `direction` over time bends the stream. [`examples/coupling/sand_wheel.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/sand_wheel.py) sweeps a jet of MPM sand back and forth:
+
+```python title="examples/coupling/sand_wheel.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+for i in range(horizon):
+    # ...
+    emitter.emit(
+        pos=np.array([0.5, 0.0, 2.3]),
+        direction=np.array([0.0, np.sin(i / 10) * 0.35, -1.0]),
+        speed=8.0,
+        droplet_shape="rectangle",
+        droplet_size=[0.03, 0.05],
+    )
+    scene.step()
+```
+
+An `"omni"` droplet bursts from a point instead of leaving a nozzle. Its particles fill a shell between 0.4 and 1.0 times its radius, and each one moves away from the center at `speed`:
+
+```python
+emitter.emit(
+    pos=(0.5, 0.5, 1.0),  # center of the burst, meters
+    droplet_shape="omni",
+    droplet_size=0.2,  # shell diameter, meters
+    speed=2.0,  # m/s, radially outward
+)
+```
+
+## Several emitters
+
+Each emitter holds its own particle entity, so materials, positions, and surfaces can differ between emitters in one scene. Call `emit()` on each in the same loop:
+
+```python
+emitter_a = scene.add_emitter(material=gs.materials.MPM.Liquid(), surface=gs.surfaces.Rough(color=(0.0, 0.9, 0.4, 1.0)))
+emitter_b = scene.add_emitter(material=gs.materials.MPM.Liquid(), surface=gs.surfaces.Rough(color=(0.0, 0.4, 0.9, 1.0)))
+scene.build()
+
+for _ in range(500):
+    emitter_a.emit(pos=(0.3, 0.5, 0.8), direction=(0, 0, -1), speed=3.0, droplet_shape="circle", droplet_size=0.1)
+    emitter_b.emit(pos=(0.7, 0.5, 0.8), direction=(0, 0, -1), speed=3.0, droplet_shape="circle", droplet_size=0.1)
+    scene.step()
+```
+
+## Limitations
+
+:::warning
+
+Keep every droplet inside the domain of its solver. An `emit()` call that would place a particle outside the bounds set by `mpm_options`, `sph_options`, or `pbd_options` raises. The MPM domain is slightly smaller than its bounds, because the solver pads them.
+
+:::
+
+A scene with `requires_grad=True` refuses `add_emitter`, and [`scene.export`](../using-the-api/checkpoints.mdx) refuses a scene that holds an emitter, since a scene file cannot describe one.
+
+## See also
+
+- [Deformables and fluids](./deformables-and-fluids.mdx): the SPH, MPM, and PBD solvers that emitted particles feed into.
+- [Force fields](./force-fields.mdx): accelerations that push the emitted particles once they fly.

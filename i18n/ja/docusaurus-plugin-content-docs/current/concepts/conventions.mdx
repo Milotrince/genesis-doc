@@ -1,0 +1,117 @@
+---
+sidebar_position: 1
+source_hash: 83465fd8df14
+---
+
+# 規約
+
+## 座標系と回転 {/* #coordinate-system-and-rotations */}
+
+<RotationExplorer />
+
+Genesis World のワールド座標系は右手系で、Z 軸が上です。図の破線の軸はワールド座標軸で、[デフォルトのビューアーカメラ](api:gs.options.ViewerOptions.camera_pos)の側から見ています。このカメラは `+X` 側から原点の方を見ているので、`+X` は手前を、`+Y` は右を、`+Z` は上を向きます。重力は `-Z` の向きに働きます。
+
+回転はクォータニオンかオイラー角のどちらかで表し、スライダーを動かすと図が両者を相互に変換します。実線の軸は回転後の座標系です。
+
+- **クォータニオン**は `(w, x, y, z)` です。`w` がスカラー部、`x, y, z` がベクトル部で、スカラー部を先頭に置く Hamilton の規約に従います。クォータニオンを受け取る API と返す API は、すべてこの順序を使います。
+- **オイラー角**は SciPy に従い、外因性の x-y-z で、単位は度です。ワールドの X 軸まわり、次にワールドの Y 軸まわり、最後にワールドの Z 軸まわりの順に回転します。morph はオイラー角を `euler` として受け取り、両方を指定すると `quat` が `euler` より優先されます。
+
+```python
+# 90 degrees about +Z, written both ways
+gs.morphs.Box(size=(0.1, 0.1, 0.1), euler=(0, 0, 90))
+gs.morphs.Box(size=(0.1, 0.1, 0.1), quat=(0.7071, 0.0, 0.0, 0.7071))  # (w, x, y, z)
+```
+
+[`gs.euler_to_quat`](api:gs.euler_to_quat) は、このオイラー角をクォータニオンに変換します。逆向きに変換するには、同じ規約を `gs.quat_to_xyz(quat, rpy=True, degrees=True)` として [`gs.quat_to_xyz`](api:gs.quat_to_xyz) に渡します。デフォルトの引数では、この関数は内因性の角度をラジアンで返します。
+
+## 重力 {/* #gravity */}
+
+[重力](api:gs.options.SimOptions.gravity)のデフォルトは `(0, 0, -9.81)` で、`-Z` の向きに 9.81 m/s² です。シーン全体の重力は `gs.options.SimOptions(gravity=...)` で設定し、1 つのソルバーの重力はそのオプションの `gravity` フィールドで設定します。実行時には、たとえば `scene.rigid_solver.set_gravity(gravity, envs_idx)` のように、ソルバーを通じて変更します。2 つのレベルの組み合わせ方は、[オプションシステム](../guides/using-the-api/options-system.mdx#global-and-per-solver-settings)で説明しています。
+
+## 単位 {/* #units */}
+
+Genesis World は単位を変換せず、組み込みのデフォルト値はすべて SI 単位です。そのため、すべての値を SI 単位で指定します。
+
+- **長さ**はメートル、**質量**はキログラム、**時間**は秒。
+- **角度**はラジアン。ただし、morph のオイラー角は度。
+- **組立量**もこれに従います。密度は kg/m³、力はニュートン、トルクはニュートンメートル、加速度は m/s² です。
+
+[タイムステップ](api:gs.options.SimOptions.dt)は秒単位の時間です。
+
+```python
+gs.options.SimOptions(dt=0.01)  # seconds
+```
+
+いくつかの API は、その分野により適した単位を使います。ドローンのプロペラは回転速度を RPM で受け取り、温度グリッドセンサーは摂氏で値を返します。その単位は、各 API のページと docstring に記載しています。
+
+## テンソルの形状とバッチ {/* #tensor-shapes-and-batching */}
+
+`n_envs > 0` でビルドしたシーンはその数の[並列環境](../guides/get-started/parallel-simulation.mdx)を実行し、環境ごとのすべての値の先頭にバッチ次元が加わります。このドキュメントでは、バッチ次元を角括弧で囲んで形状を書きます。
+
+```text
+distances  # shape ([n_envs,] n_probes)
+points     # shape ([n_envs,] n_probes, 3)
+```
+
+`[n_envs,]` は、シーンを `n_envs > 0` でビルドしたときはその次元があり、そうでなければないことを表します。`scene.build(n_envs=4096)` でビルドしたシーンは、先頭の次元が 4096 のテンソルを返します。`n_envs` を指定せずにビルドしたシーンにはバッチ次元がなく、これはサイズ 1 のバッチ次元とは異なります。
+
+## インデックス引数 {/* #index-arguments */}
+
+`envs_idx` と、エンティティ（entity）のインデックス引数（`dofs_idx_local`、`links_idx_local`、`qs_idx_local` など）は、同じ形式を受け付けます。
+
+- 整数、`range`、または `slice`
+- インデックスのリスト、タプル、NumPy 配列、または PyTorch テンソル
+- マスクとして使うブール配列またはブールテンソル。選択対象の次元全体にわたる必要があります
+- `None`。すべてを選択し、これがデフォルトです
+
+負のインデックスは Python と同じく末尾から数えるので、`envs_idx=-1` は最後の環境です。ローカルインデックスとグローバルインデックスの違いは、[命名とインデックス](../guides/using-the-api/naming-and-indexing.mdx)で説明しています。
+
+## データ型と精度 {/* #data-types-and-precision */}
+
+API は、`gs.init()` が選んだデバイス `gs.device` 上の **PyTorch テンソル**を返します。その dtype は `gs.init()` の精度に従います。
+
+- **浮動小数点数**は、`precision="32"` では `float32`、`precision="64"` では `float64` です。
+- **インデックス**（エンティティ、リンク、自由度（degree of freedom）、環境のインデックス）は、どちらの精度でも `int32` です。
+
+`gs.init()` は、PyTorch のデフォルトの dtype とデバイスを変更しません。自分のテンソルは `dtype=gs.tc_float`（または `gs.tc_int`）と `device=gs.device` で作成します。そうすれば、API が返すテンソルと一致し、コピーが不要です。精度の選び方は、[初期化とバックエンド](../guides/using-the-api/initialization.mdx)で説明しています。
+
+## インポート時の軸変換 {/* #axis-conversion-at-import-time */}
+
+メッシュのフォーマットによって上を向く軸は異なり、OBJ と STL はその軸をまったく記録しません。ファイル morph の `file_meshes_are_zup` オプションは、そのメッシュがどちらの規約に従うかを指定します。
+
+- **`True`:** メッシュは Z 軸が上で、Genesis World は座標をそのまま読み込みます。
+- **`False`:** メッシュは Y 軸が上で、Genesis World は `(X, Y, Z) → (X, -Z, Y)` で変換します。
+
+[`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) でこのオプションを指定しない場合、オプションはフォーマットに従います。glTF ファイル（`.gltf`、`.glb`）は[仕様で Y 軸が上](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units)と決まっているので Genesis World が変換し、それ以外のフォーマットはすべて Z 軸が上として読み込みます。URDF と MJCF の morph は、`file_meshes_are_zup=False` を渡さない限り、参照するメッシュを Z 軸が上として読み込みます。USD ステージは自身の上方向の軸を記録しているので、[`gs.morphs.USD`](api:genesis.options.morphs.USD) はこのオプションを持ちません。
+
+```python
+obj = scene.add_entity(
+    gs.morphs.Mesh(
+        file="my_obj_file.obj",
+        file_meshes_are_zup=False,  # Y-up mesh, converted to Z-up on import
+    ),
+)
+obj.vgeoms[0].vmesh.metadata["imported_as_zup"]  # False: the Y-up conversion ran
+```
+
+Blender のエクスポートオプション **+Y Up** を外すと、Blender は Z 軸が上の glTF を書き出します。`file_meshes_are_zup=True` を渡す代わりに、デフォルトの **+Y Up** で書き出し直します。glTF ファイルにこの指定をすると、Genesis World は morph の `offset_quat` に補正の回転を加えて対応するからです。
+
+### Y 軸が上の場合の対応付け {/* #one-y-up-mapping */}
+
+Y 軸が上のメッシュを Z 軸が上に対応付ける回転は複数あり、どの軸を前方とみなすかが異なります。そのため、どちらも Y 軸が上とされた 2 つのメッシュでも、インポート後の向きが異なることがあります。私たちは `(X, Y, Z) → (X, -Z, Y)` という 1 つの対応付けを使います。これは **Y 軸が上、-Z が前方**です。この対応付けは、ロボティクスのアセットでよく使われるツールである Blender のエクスポーターのデフォルトです。そのため、Blender からデフォルト設定でエクスポートしたメッシュは、Blender で見たとおりの向きで読み込まれます。glTF ファイルはそのままで、OBJ ファイル、STL ファイル、URDF が参照するメッシュは `file_meshes_are_zup=False` を指定すると、この向きになります。
+
+<Figure src="/media/images/blender_gltf_export.png" alt="+Y Up 変換オプションを有効にした Blender の glTF エクスポーターのパネル">
+  **+Y Up** をデフォルトどおり有効にした Blender の glTF エクスポーター。Genesis World はインポート時にファイルを変換するので、指定するオプションはありません。
+</Figure>
+
+<Figure src="/media/images/blender_yup_export.png" alt="上方向の軸と前方向の軸の設定を表示した Blender の Wavefront OBJ エクスポーターのパネル">
+  Blender の OBJ エクスポーターは上方向の軸と前方向の軸を設定します。Y 軸が上で -Z が前方なら、`file_meshes_are_zup=False` でファイルを読み込みます。Z 軸が上なら、デフォルトのままにします。
+</Figure>
+
+[glTF](https://docs.blender.org/manual/en/2.83/addons/import_export/scene_gltf2.html#transform)、[OBJ](https://docs.blender.org/manual/en/4.0/files/import_export/obj.html#object-properties)、[STL](https://docs.blender.org/manual/fr/3.6/addons/import_export/mesh_stl.html#transform) の各エクスポーターの変換設定は、Blender のマニュアルに記載されています。
+
+## 関連項目 {/* #see-also */}
+
+- [物理](./physics/index.mdx): ソルバーのモデルとアルゴリズム。
+- [アセットの読み込み](../guides/assets/loading-assets.mdx): morph とモデルファイルの実際の使い方。
+- [初期化とバックエンド](../guides/using-the-api/initialization.mdx): バックエンド、デバイス、精度。

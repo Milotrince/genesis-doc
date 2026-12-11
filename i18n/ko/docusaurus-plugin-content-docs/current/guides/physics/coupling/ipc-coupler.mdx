@@ -1,0 +1,186 @@
+---
+sidebar_position: 2
+source_hash: 42a99d0b6237
+---
+
+# IPC 커플러
+
+IPC 커플러는 [libuipc](https://github.com/spiriMirror/libuipc) 라이브러리를 기반으로 한 배리어(barrier) 기반 모델인 증분 퍼텐셜 접촉(incremental potential contact, IPC)으로 접촉을 해결합니다. IPC 커플러는 커플링된 모든 물체를 하나의 매끄러운 퍼텐셜로 진행시키며, 이 퍼텐셜의 배리어 항은 두 표면이 가까워질수록 한없이 커집니다. 따라서 두 물체를 아무리 세게 눌러도 IPC에서는 접촉이 교차 없이 유지됩니다. IPC는 레거시 커플러보다 스텝당 시간이 더 걸립니다.
+
+자기 충돌이 있는 천, 서로 세게 눌리는 유한 요소법(finite element method, FEM) 고체, 변형체를 쥐는 그리퍼에 사용합니다. 물질점법(material point method, MPM), 평활 입자 유체역학(smoothed particle hydrodynamics, SPH), 위치 기반 동역학(position-based dynamics, PBD) 엔티티(entity)가 있는 씬이나 대략적인 강체 접촉에는 레거시 커플러를 사용합니다. 세 커플러의 비교는 [커플링](./index.mdx)에 있습니다.
+
+## 설치 {/* #installation */}
+
+IPC는 선택적 패키지 `pyuipc`로 배포되는 `libuipc`에 의존합니다.
+
+```bash
+pip install pyuipc
+```
+
+:::warning
+
+`pyuipc`는 x86 Linux와 Windows에서 CPU 또는 NVIDIA GPU를 지원합니다. 이 패키지가 없으면 [`IPCCouplerOptions`](api:genesis.options.solvers.IPCCouplerOptions)로 씬을 만들 때 `ImportError`가 발생합니다.
+
+:::
+
+## 최소 예제 {/* #minimal-example */}
+
+전체 스크립트는 [`examples/ipc/ipc_objects_falling.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_objects_falling.py)입니다. 천 한 장이 강체 상자와 부드러운 FEM 공 위로 떨어지며, IPC가 이 모든 접촉을 해결합니다. `IPCCouplerOptions`를 `coupler_options`로 전달해 커플러를 선택합니다.
+
+```python title="examples/ipc/ipc_objects_falling.py"
+import genesis as gs
+
+# ...
+gs.init(backend=gs.cpu, logging_level="info")
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.02,
+    ),
+    coupler_options=gs.options.IPCCouplerOptions(
+        contact_d_hat=0.01,  # Contact barrier distance (10mm) - must be appropriate for mesh resolution
+        two_way_coupling=True,  # Enable two-way coupling (forces from IPC to Genesis rigid bodies)
+    ),
+    # ...
+)
+```
+
+IPC는 타임스텝, 중력, 미분 모드를 [`SimOptions`](api:genesis.options.solvers.SimOptions)에서 가져옵니다. IPC가 커플링하는 모든 물체는 `SimOptions`의 중력을 받으므로, 다른 `gravity`를 설정한 솔버 옵션 객체는 빌드할 때 예외를 발생시킵니다. IPC는 기울기를 전달하지 않으므로, `requires_grad=True`인 씬도 빌드할 때 예외를 발생시킵니다.
+
+엔티티는 재질을 통해 IPC 월드에 들어갑니다. 천은 FEM 셸인 [`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth)입니다.
+
+```python title="examples/ipc/ipc_objects_falling.py"
+asset_path = snapshot_download(
+    repo_type="dataset",
+    repo_id="Genesis-Intelligence/assets",
+    revision="8aa8fcd60500b9f3a36c356080224bdb1be9ee59",
+    allow_patterns="IPC/grid20x20.obj",
+    max_workers=1,
+)
+cloth = scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file=f"{asset_path}/IPC/grid20x20.obj",
+        scale=1.5,
+        pos=(0.0, 0.0, 1.0),
+        euler=(120, -30, 0),
+    ),
+    material=gs.materials.FEM.Cloth(
+        E=1e5,  # Young's modulus (Pa) - soft cloth (100 kPa)
+        nu=0.499,  # Poisson's ratio - nearly incompressible
+        rho=200,  # Density (kg/m^3)
+        thickness=0.001,  # Shell thickness (m) - 1mm
+        bending_stiffness=50.0,  # Bending resistance
+    ),
+    # ...
+)
+```
+
+배리어에는 `contact_d_hat`보다 큰 삼각형이 필요하므로, 예제는 성긴 `grid20x20.obj` 메시를 내려받습니다. 배리어 거리보다 촘촘한 메시는 배리어 두께를 침범합니다. `contact_d_hat`은 메시 해상도에 맞춰 정합니다.
+
+IPC가 전적으로 구동하는 수동 강체 소품은 `coup_type="ipc_only"`를 받습니다.
+
+```python title="examples/ipc/ipc_objects_falling.py"
+cube_size = 0.2
+cube_height = 0.3  # Height below cloth
+box = scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(-0.25, 0, cube_height),
+        size=(cube_size, cube_size, cube_size),
+    ),
+    material=gs.materials.Rigid(
+        rho=500,
+        coup_type="ipc_only",
+    ),
+    # ...
+)
+```
+
+## 강체 엔티티의 커플링 방식 {/* #how-rigid-entities-couple */}
+
+FEM 엔티티는 정점 위치를 통해 커플링합니다. 강체 엔티티는 아핀 바디 동역학(affine body dynamics, ABD)을 통해 링크마다 아핀 바디 하나로 IPC 월드에 들어가며, [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) 재질이 `coup_type`으로 Genesis World와 상태를 교환하는 방식을 선언합니다.
+
+<Diagram id="ipc-coup-type" />
+
+- **`two_way_soft_constraint`:** Genesis World가 각 링크를 구동하고, 부드러운 위치 및 방향 구속 조건이 링크를 아핀 바디에 묶으므로 접촉력이 되돌아옵니다. 부유 베이스 로봇이나, 일부 링크만 커플링해야 하는 팔에 사용합니다.
+- **`external_articulation`:** IPC가 로봇을 자유도(degree of freedom) 수준에서 커플링합니다. 고정 베이스와 자유도를 가진 조인트가 필요하며, 그렇지 않으면 예외를 발생시킵니다.
+- **`ipc_only`:** IPC가 중력과 충돌을 포함한 물체의 동역학을 맡고, 그 결과 자세를 Genesis World로 복사합니다. 관절이 없는 강체 물체에만 적용되며, 재질에 `gravity_compensation=0`이 필요합니다.
+
+`two_way_soft_constraint` 로봇의 일부 링크만, 예를 들어 팔은 빼고 그리퍼의 손가락만 커플링하려면 `coup_links`에 그 이름을 지정합니다.
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda_non_overlap.xml"),
+    material=gs.materials.Rigid(
+        coup_type="two_way_soft_constraint",
+        coup_links=("left_finger", "right_finger"),
+        coup_friction=0.8,
+    ),
+)
+```
+
+마찰은 각 재질의 속성입니다. 강체 재질에서는 `coup_friction`, FEM 재질에서는 `friction_mu`입니다. 접촉 강성은 [`IPCCouplerOptions.contact_resistance`](api:genesis.options.solvers.IPCCouplerOptions.contact_resistance)에서 오며, 재질은 자체 `contact_resistance`로 이 값을 덮어씁니다. 강체 엔티티를 IPC 월드에서 제외하려면 `needs_coup=False`를, 커플링 힘은 유지하고 접촉만 없애려면 `enable_coup_collision=False`를 전달합니다.
+
+IPC는 모든 환경이 공유하는 IPC 씬 하나를 만듭니다. 따라서 `RigidOptions`의 `batch_links_info`, `batch_dofs_info`, `batch_joints_info`, 그리고 엔티티 spec의 선택한 링크나 geom에 설정한 밀도 또는 마찰에 대해 예외를 발생시킵니다. 이런 값은 재질에 설정합니다.
+
+## 커플러 옵션 {/* #coupler-options */}
+
+`IPCCouplerOptions`는 Genesis World의 커플링 동작을 담고 나머지는 libuipc로 전달하며, libuipc는 설정하지 않은 옵션에 자체 값을 사용합니다. 커플링 옵션은 다음과 같습니다.
+
+- [`contact_d_hat`](api:genesis.options.solvers.IPCCouplerOptions.contact_d_hat)은 접촉 배리어 거리이고, [`contact_friction_enable`](api:genesis.options.solvers.IPCCouplerOptions.contact_friction_enable)은 모든 접촉의 마찰을 켜거나 끕니다. [`contact_resistance`](api:genesis.options.solvers.IPCCouplerOptions.contact_resistance)는 지면 접촉의 강성과, 재질이 값을 설정하지 않은 모든 엔티티의 강성을 정합니다.
+- [`constraint_strength_translation`](api:genesis.options.solvers.IPCCouplerOptions.constraint_strength_translation)과 [`constraint_strength_rotation`](api:genesis.options.solvers.IPCCouplerOptions.constraint_strength_rotation)은 아핀 바디가 Genesis World 링크를 얼마나 단단하게 따라가는지를 정합니다. 더 정확한 추종이 필요하면 높이고, 커플링이 불안정해지면 낮춥니다.
+- IPC의 힘과 토크가 Genesis World 강체에 되작용하지 않게 하려면 [`two_way_coupling`](api:genesis.options.solvers.IPCCouplerOptions.two_way_coupling)을 끕니다.
+- Genesis World가 이미 지면 평면과의 접촉을 처리하면 [`enable_rigid_ground_contact`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_ground_contact)를 끄고, 연성체(soft body)끼리의 접촉과 연성체-강체 접촉만 남기려면 [`enable_rigid_rigid_contact`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_rigid_contact)를 끕니다.
+- `external_articulation`에서 매 스텝 IPC의 기준 자유도 상태를 Genesis World와 동기화하려면 [`enable_rigid_dofs_sync`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_dofs_sync)를 켭니다. 커플링이 더 단단해지지만 작은 차이가 증폭될 수 있습니다.
+
+[IPC 커플러 API](../../../api/engine/couplers/ipc-coupler.mdx)에 Newton 방법, 선 탐색, 선형 시스템, 충돌 감지 옵션이 나열되어 있습니다.
+
+## 로봇 파지 {/* #robot-grasping */}
+
+[`examples/ipc/ipc_robot_grasp_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_robot_grasp_cube.py)에서는 Franka 팔이 변형 가능한 큐브를 잡아 들어 올립니다. 손가락과 큐브 사이의 접촉만 중요하므로, IPC는 손가락만 커플링하고 씬은 IPC의 강체-강체 접촉과 지면 접촉을 끕니다.
+
+```python title="examples/ipc/ipc_robot_grasp_cube.py"
+coupler_options = None
+if not args.no_ipc:
+    coupler_options = gs.options.IPCCouplerOptions(
+        newton_translation_tolerance=10.0,
+        constraint_strength_translation=10.0,
+        constraint_strength_rotation=10.0,
+        enable_rigid_ground_contact=False,
+        enable_rigid_rigid_contact=False,
+    )
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,
+    ),
+    coupler_options=coupler_options,
+    # ...
+)
+# ...
+if not args.no_ipc:
+    cube_material = gs.materials.FEM.Elastic(
+        E=5.0e4,
+        nu=0.45,
+        rho=1000.0,
+        friction_mu=0.5,
+        model="stable_neohookean",
+    )
+else:
+    cube_material = gs.materials.Rigid()
+scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(0.65, 0.0, 0.03),
+        size=(0.05, 0.05, 0.05),
+    ),
+    material=cube_material,
+    # ...
+)
+```
+
+팔 전체를 자유도 수준에서 커플링하려면 `--coup-type external_articulation`으로 실행합니다. [`examples/ipc/ipc_robot_cloth_teleop.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_robot_cloth_teleop.py)는 키보드로 팔을 조종해 천 두 장을 다룹니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [커플링](./index.mdx): 레거시 커플러, SAP 커플러, IPC 커플러 중에서 선택하는 방법입니다.
+- [SAP 커플러](./sap-coupler.mdx): 강체-FEM 접촉을 위한 볼록 접촉 솔버입니다.
+- [비강체 솔버](../../../concepts/physics/soft-solvers/index.mdx): FEM, 천, 그 밖의 변형체 모델입니다.

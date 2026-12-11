@@ -1,0 +1,98 @@
+---
+sidebar_position: 10
+source_hash: 0cad487b497c
+---
+
+# 扩展 Genesis World
+
+基于 Genesis World 构建的软件包常常持有自己的资源，例如 GPU 缓冲区、渲染器或后台服务，这些资源依赖 Genesis World 运行的后端。注册一对回调函数后，Genesis World 会在初始化时创建你的资源，并在销毁时释放它们。
+
+## 注册模块 {/* #registering-a-module */}
+
+`gs.register_external_module(init_fun, destroy_fun)` 接受两个不带参数的可调用对象：
+
+```python
+import genesis as gs
+
+
+def my_init():
+    ...  # allocate resources that depend on the backend and the device
+
+
+def my_destroy():
+    ...  # release them
+
+
+gs.register_external_module(my_init, my_destroy)
+
+gs.init(backend=gs.gpu)  # runs my_init() after the core initialization
+# ... use Genesis World and your package ...
+gs.destroy()  # runs my_destroy()
+```
+
+在你取消注册之前，Genesis World 在每次 `gs.init()` 结束时调用 `init_fun`。如果注册时它已经初始化，则立即调用。它在 `gs.destroy()` 中调用 `destroy_fun`，而解释器正常退出时也会运行 `gs.destroy()`，因此即使你从不调用 `gs.destroy()`，你的清理代码也会运行。尽可能在 `gs.init()` 之前注册，使你的设置作为一次初始化的一部分按顺序运行。
+
+`gs.unregister_external_module(init_fun, destroy_fun)` 移除这一对回调。注册表通过这两个函数对象识别一次注册，因此请传入具名函数，或保留它们的引用，而不要使用无法再次指称的 lambda：
+
+```python
+gs.unregister_external_module(my_init, my_destroy)
+```
+
+## 编写自定义记录器 {/* #writing-a-custom-recorder */}
+
+内置的[记录器](./sensing/recorders.mdx)写入文件和绘制图表。要以其他方式采集数据，请继承 `genesis.recorders.base_recorder.Recorder`，为它定义一个 `RecorderOptions` 子类，并用 `@register_recording(MyRecorderOptions)` 注册这一对类。之后 `scene.add_recorder(data_func, MyRecorderOptions(...))` 会根据选项的类型选中你的记录器。
+
+场景驱动记录器经历它的生命周期，因此你实现这些方法，但从不自己调用它们：
+
+| 方法 | 调用时机 |
+|---|---|
+| `__init__(manager, options, data_func)` | 由 `scene.add_recorder()` 调用一次。保留这个签名 |
+| `build()` | 在 `scene.build()` 期间调用一次，用于打开文件或创建控件 |
+| `process(data, cur_time)` | 每个样本调用一次，`data` 已转换为 NumPy 数组，`cur_time` 是以秒为单位的仿真时间 |
+| `cleanup()` | 当 `scene.stop_recording()` 停止记录时调用，用于关闭 `build()` 打开的资源 |
+| `reset(envs_idx=None)` | 当 `scene.reset()` 重置环境 `envs_idx` 时调用，为 `None` 时重置所有环境 |
+
+记录器还定义 `run_in_thread` 属性：`True` 在后台线程中处理样本，这要求记录器在每个平台上都是线程安全的。`False` 在步进线程中处理样本。
+
+```python
+import genesis as gs
+from genesis.recorders import register_recording
+from genesis.recorders.base_recorder import Recorder
+
+
+class MyRecorderOptions(gs.recorders.RecorderOptions):
+    pass
+
+
+@register_recording(MyRecorderOptions)
+class MyRecorder(Recorder):
+    def __init__(self, manager, options, data_func):
+        super().__init__(manager, options, data_func)
+        self.data_buffer = []
+
+    @property
+    def run_in_thread(self):
+        return False
+
+    def build(self):
+        super().build()
+        self.data_buffer = []
+
+    def process(self, data, cur_time):
+        self.data_buffer.append({"time": cur_time, "data": data})
+
+    def cleanup(self):
+        print(f"Recorded {len(self.data_buffer)} samples")
+        self.data_buffer = []
+
+    def reset(self, envs_idx=None):
+        super().reset(envs_idx)
+        self.data_buffer = []
+```
+
+`RecorderOptions` 已经带有采样率 `hz`，基类把它换算为两次采样之间的整数步数。
+
+## 另请参阅 {/* #see-also */}
+
+- [自定义传感器](./sensing/custom-sensors/index.mdx)：添加传感器类型，另一个扩展点。
+- [Recorder](../api/recording/recorder.mdx)：`Recorder` 基类的参考。

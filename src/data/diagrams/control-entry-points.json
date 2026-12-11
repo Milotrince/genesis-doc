@@ -1,0 +1,194 @@
+{
+  "width": 562,
+  "height": 448,
+  "alt": {
+    "en": "Where each command enters: position and velocity targets go through the PD controller with gains kp and kv, its output and control_dofs_force() are clipped to the force range, external wrenches join at the dynamics of each scene.step(), and set_dofs_position() overwrites the dof state directly.",
+    "ja": "各コマンドが入る位置。位置と速度の目標はゲイン kp、kv の PD 制御器を通り、その出力と control_dofs_force() は力の範囲でクリップされ、外部レンチは各 scene.step() の動力学で加わり、set_dofs_position() は dof の状態を直接上書きします。",
+    "ko": "각 명령이 들어가는 지점입니다. 위치와 속도 목표는 게인 kp, kv의 PD 제어기를 거치고, 그 출력과 control_dofs_force()는 힘 범위로 잘립니다. 외부 렌치는 각 scene.step()의 동역학에서 합쳐지며, set_dofs_position()은 dof 상태를 직접 덮어씁니다.",
+    "fr": "Où entre chaque commande : les cibles de position et de vitesse passent par le contrôleur PD de gains kp et kv, sa sortie et control_dofs_force() sont écrêtées à la plage de force, les torseurs externes s'ajoutent à la dynamique de chaque scene.step(), et set_dofs_position() écrase directement l'état des dofs.",
+    "zh-Hans": "每种命令进入的位置：位置和速度目标经过增益为 kp、kv 的 PD 控制器，其输出与 control_dofs_force() 一起裁剪到力的范围内，外部力旋量在每次 scene.step() 的动力学中加入，set_dofs_position() 直接覆盖 dof 状态。"
+  },
+  "nodes": [
+    {
+      "id": "pos",
+      "x": 151,
+      "y": 46,
+      "w": 270,
+      "label": {
+        "en": "Position target",
+        "ja": "位置の目標",
+        "ko": "위치 목표",
+        "fr": "Cible de position",
+        "zh-Hans": "位置目标"
+      },
+      "code": "control_dofs_position()"
+    },
+    {
+      "id": "vel",
+      "x": 151,
+      "y": 120,
+      "w": 270,
+      "label": {
+        "en": "Velocity target",
+        "ja": "速度の目標",
+        "ko": "속도 목표",
+        "fr": "Cible de vitesse",
+        "zh-Hans": "速度目标"
+      },
+      "code": "control_dofs_velocity()"
+    },
+    {
+      "id": "force",
+      "x": 151,
+      "y": 214,
+      "w": 270,
+      "label": {
+        "en": "Force",
+        "ja": "力",
+        "ko": "힘",
+        "fr": "Force",
+        "zh-Hans": "力"
+      },
+      "code": "control_dofs_force()"
+    },
+    {
+      "id": "wrench",
+      "x": 151,
+      "y": 308,
+      "w": 270,
+      "label": {
+        "en": "External wrench",
+        "ja": "外部レンチ",
+        "ko": "외부 렌치",
+        "fr": "Torseur externe",
+        "zh-Hans": "外部力旋量"
+      },
+      "code": "link.apply_external_wrench()"
+    },
+    {
+      "id": "set",
+      "x": 151,
+      "y": 402,
+      "w": 270,
+      "label": {
+        "en": "State overwrite",
+        "ja": "状態の上書き",
+        "ko": "상태 덮어쓰기",
+        "fr": "Écrasement de l'état",
+        "zh-Hans": "直接覆盖状态"
+      },
+      "code": "set_dofs_position()"
+    },
+    {
+      "id": "pd",
+      "href": "/guides/physics/joints-and-actuators/#actuator-parameters",
+      "x": 446,
+      "y": 83,
+      "w": 200,
+      "label": {
+        "en": "PD controller",
+        "ja": "PD 制御器",
+        "ko": "PD 제어기",
+        "fr": "Contrôleur PD",
+        "zh-Hans": "PD 控制器"
+      },
+      "detail": {
+        "en": "gains kp, kv",
+        "ja": "ゲイン kp, kv",
+        "ko": "게인 kp, kv",
+        "fr": "gains kp, kv",
+        "zh-Hans": "增益 kp, kv"
+      }
+    },
+    {
+      "id": "clip",
+      "x": 446,
+      "y": 214,
+      "w": 200,
+      "label": {
+        "en": "Clip",
+        "ja": "クリップ",
+        "ko": "클리핑",
+        "fr": "Écrêtage",
+        "zh-Hans": "裁剪"
+      },
+      "detail": {
+        "en": "to the force range",
+        "ja": "力の範囲で",
+        "ko": "힘 범위로",
+        "fr": "à la plage de force",
+        "zh-Hans": "到力的范围内"
+      }
+    },
+    {
+      "id": "dyn",
+      "href": "/concepts/physics/rigid-solver/forward-dynamics/",
+      "x": 446,
+      "y": 308,
+      "w": 200,
+      "tone": "accent",
+      "label": {
+        "en": "Dynamics",
+        "ja": "動力学",
+        "ko": "동역학",
+        "fr": "Dynamique",
+        "zh-Hans": "动力学"
+      },
+      "detail": {
+        "en": "at each scene.step()",
+        "ja": "各 scene.step() で",
+        "ko": "각 scene.step()에서",
+        "fr": "à chaque scene.step()",
+        "zh-Hans": "每次 scene.step()"
+      }
+    },
+    {
+      "id": "state",
+      "x": 446,
+      "y": 402,
+      "w": 200,
+      "tone": "quiet",
+      "label": {
+        "en": "Dof state",
+        "ja": "dof の状態",
+        "ko": "dof 상태",
+        "fr": "État des dofs",
+        "zh-Hans": "dof 状态"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "pos",
+      "to": "pd"
+    },
+    {
+      "from": "vel",
+      "to": "pd"
+    },
+    {
+      "from": "pd",
+      "to": "clip"
+    },
+    {
+      "from": "force",
+      "to": "clip"
+    },
+    {
+      "from": "clip",
+      "to": "dyn"
+    },
+    {
+      "from": "wrench",
+      "to": "dyn"
+    },
+    {
+      "from": "dyn",
+      "to": "state"
+    },
+    {
+      "from": "set",
+      "to": "state"
+    }
+  ]
+}

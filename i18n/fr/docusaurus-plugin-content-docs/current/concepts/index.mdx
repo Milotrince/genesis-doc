@@ -1,0 +1,95 @@
+---
+sidebar_label: Anatomie du moteur
+sidebar_position: 0
+source_hash: 8db3612da0ae
+---
+
+# Anatomie du moteur
+
+<Diagram id="architecture" />
+
+Vous écrivez du Python pour l'**interface de simulation**. Une [`gs.Scene`](api:gs.Scene) contient les entités (entities), que Genesis World analyse à partir de descriptions de robots et de maillages, ainsi que les capteurs et la visionneuse. Elle exécute un environnement ou des milliers en parallèle, et les environnements peuvent contenir différentes variantes d'un robot.
+
+La couche **physique** fait avancer la scène. Chaque entité appartient à un solveur, choisi par son matériau : les corps rigides et les robots articulés, la méthode des points matériels (material point method, MPM), la méthode des éléments finis (finite element method, FEM), la dynamique basée sur les positions (position-based dynamics, PBD) ou l'hydrodynamique des particules lissées (smoothed particle hydrodynamics, SPH). Là où des entités de solveurs différents se touchent, un coupleur (coupler) échange les forces entre elles, si bien que toutes partagent une seule scène et un seul état. [Physique](./physics/index.mdx) décrit les solveurs.
+
+La couche de **rendu** transforme la scène en pixels pour les caméras et les capteurs. Le [rastériseur](api:gs.renderers.Rasterizer) est plus rapide que les lanceurs de rayons. Le moteur de rendu par lots, construit sur Madrona, rend de nombreux environnements à la fois. [Nyx](../guides/rendering/nyx-renderer.mdx), notre traceur de chemins, s'installe sous forme du plugin `gs-nyx` et produit des images photoréalistes, et l'ancien lanceur de rayons LuisaCompute reste disponible.
+
+Le **compilateur Quadrants** traduit les noyaux des solveurs, écrits en Python, en code pour le périphérique que `gs.init()` a choisi. Il porte aussi la différentiation automatique, si bien que les gradients remontent à travers la physique.
+
+## Scènes et entités {/* #scenes-and-entities */}
+
+<Diagram id="scene-anatomy" />
+
+Une **scène** ([`gs.Scene`](api:gs.Scene)) est le conteneur de plus haut niveau, et la figure montre ce qu'elle possède. Le simulateur fait avancer la physique, et le visualiseur dessine les entités que vous ajoutez. Survolez une boîte pour suivre ses liens, ou cliquez dessus pour ouvrir sa référence d'API.
+
+Une **entité** est un objet de la scène : un robot, une boîte rigide, un volume de fluide. Vous la commandez et la lisez par ses propres méthodes. Trois descriptions forment une entité, et vous les passez à [`scene.add_entity()`](api:gs.Scene.add_entity) :
+
+- **Morph :** la géométrie et la pose initiale, à partir d'une forme primitive ou d'un fichier de modèle. Un fichier de modèle, comme un robot URDF ou MJCF, devient les segments d'une entité rigide, reliés par des articulations qui portent ses degrés de liberté (dofs).
+- **Matériau :** le modèle physique. Il choisit aussi le solveur qui simule l'entité, ce qui correspond à la flèche en pointillés de la figure. Un liquide existe par exemple comme matériau MPM et comme matériau SPH, et les deux se comportent différemment.
+- **Surface :** l'apparence de l'entité, comme sa couleur, sa texture et sa rugosité. Elle n'a aucun effet sur la physique.
+
+Le **simulateur** ([Simulator](../api/engine/simulator.mdx)) contient deux types de composants :
+
+- **Solveur :** la physique d'une classe de matériaux. Un solveur n'est actif que s'il contient une entité.
+- **Coupleur :** l'échange de forces entre entités de solveurs différents, pour qu'un fluide MPM pousse le corps rigide sur lequel il tombe. Une scène a un seul coupleur. [Couplage](../guides/physics/coupling/index.mdx) explique comment le choisir.
+
+## Construire et faire avancer {/* #build-and-step */}
+
+Genesis World sépare la description d'une simulation de son exécution, et `scene.build()` en est la frontière :
+
+```python
+scene.build(n_envs=0)
+for i in range(1000):
+    scene.step()
+```
+
+Avant la construction, la scène est une description : ajouter une entité enregistre son morph, son matériau et sa surface, et aucune donnée de simulation n'existe encore. [`scene.build()`](api:gs.Scene.build) organise ces données, alloue la mémoire du périphérique et compile les noyaux pour cette organisation exacte. Les noyaux compilés dépendent de l'organisation : la description est donc figée à partir de là, et vous ne pouvez plus ajouter d'entité à une scène construite.
+
+`n_envs` fixe le nombre d'**environnements** (**envs**) parallèles. Avec `n_envs=0`, la scène exécute un environnement et ses tenseurs n'ont pas de dimension de lot. Avec `n_envs > 0`, Genesis World réplique la scène autant de fois, et chaque entrée et chaque sortie gagne une dimension de lot en tête. C'est pourquoi les formes s'écrivent `([n_envs,] ...)` dans ces pages. [Simulation parallèle](../guides/get-started/parallel-simulation.mdx) le montre en pratique.
+
+Chaque [`scene.step()`](api:gs.Scene.step) fait avancer la simulation de `dt`, à travers les étapes ci-dessous. Faites glisser le curseur `substeps` pour voir les étapes physiques se répéter au sein d'un pas, ou basculez la vue sur un sous-pas du solveur de corps rigides.
+
+<StepPipeline />
+
+La figure donne l'ordre qui compte quand vous écrivez une boucle de commande :
+
+1. Les callbacks d'avant-pas s'exécutent d'abord, et chacun d'eux peut sauter le pas.
+2. Les enregistreurs lisent l'état à partir duquel le pas commence.
+3. Les erreurs que les solveurs ont signalées pendant le pas précédent sont levées maintenant, entre deux pas.
+4. La physique s'exécute `substeps` fois. À chaque sous-pas, chaque solveur actif avance, et le coupleur échange les forces entre eux.
+5. Les capteurs calculent leurs mesures une seule fois, si bien que chaque `read()` jusqu'au pas suivant renvoie la même valeur.
+6. La visionneuse et les caméras se mettent à jour vers le nouvel état.
+
+Entre deux pas, [`scene.get_state()`](api:gs.Scene.get_state) renvoie l'état complet de la simulation sous forme d'un [`SimState`](api:gs.states.SimState), et [`scene.reset(state)`](api:gs.Scene.reset) le restaure.
+
+## Indexation locale et globale {/* #local-and-global-indexing */}
+
+Une scène contient souvent plusieurs entités d'un même type, et leur solveur les stocke toutes dans un seul tableau plat par grandeur. Une entité accède à sa propre partie de ce tableau par un décalage, que ses getters et ses setters appliquent.
+
+Un solveur garde un élément par particule, degré de liberté, segment ou autre élément, pour chaque entité qu'il simule et chaque environnement. Les tableaux de particules du solveur MPM couvrent par exemple les particules de toutes les entités MPM. Genesis World stocke les éléments de chaque entité de façon contiguë et enregistre où commence chaque entité, ce qui ne coûte rien par élément : aucun élément ne porte l'indice de son entité.
+
+Il y a donc deux façons de compter les mêmes éléments :
+
+- **Indice local :** compte à partir de zéro au sein d'une entité, comme la première articulation d'un robot ou la 30e particule d'un volume de fluide.
+- **Indice global :** compte sur toutes les entités du solveur, et adresse directement ses tableaux.
+
+Survolez un degré de liberté ci-dessous pour voir l'indice global auquel correspond son indice local. Le solveur de corps rigides numérote les degrés de liberté dans l'ordre d'ajout des entités, et une entité sans articulation mobile, comme un plan, n'en a aucun.
+
+<IndexingExplorer />
+
+Les méthodes d'une entité prennent des indices locaux et y ajoutent le décalage de début de l'entité. Pour une entité rigide, un argument nommé `*_idx_local` est local. Lire le troisième degré de liberté d'une entité utilise l'indice local 2 :
+
+```python
+pos = rigid_entity.get_dofs_position(dofs_idx_local=[2])  # shape ([n_envs,] 1)
+```
+
+Genesis World lit l'indice global `2 + rigid_entity.dof_start`. Une entité de particules fonctionne de la même façon, à partir de `particle_start` : sa méthode `set_velocity(vels)` prend des vitesses pour ses propres particules et les écrit à leur décalage dans le tableau partagé.
+
+Des getters et des setters existent au niveau de l'entité, du segment et de l'articulation, comme [`RigidEntity.get_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_position) et [`RigidLink.get_pos`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.get_pos). Ils appliquent le décalage, renvoient des tenseurs avec le lot en premier, et continuent de fonctionner quand l'organisation interne change. Pour une valeur qu'aucune méthode n'expose encore, lisez les tableaux du solveur, que `entity.solver` expose.
+
+## Voir aussi {/* #see-also */}
+
+- [Conventions](./conventions.mdx) : les axes, les rotations, les unités et les formes de tenseurs que chaque page suppose.
+- [Physique](./physics/index.mdx) : le fonctionnement de chaque solveur.
+- [Nommage et indexation](../guides/using-the-api/naming-and-indexing.mdx) : les noms d'entités, les arguments `*_idx_local` et le nommage dans le code source des solveurs.
+- [Simulation parallèle](../guides/get-started/parallel-simulation.mdx) : de nombreux environnements à la fois.

@@ -1,0 +1,74 @@
+---
+source_hash: 6fb1a51f4f1f
+---
+
+# Couplage
+
+Chaque solveur fait avancer ses propres entités (entities), si bien que sans **coupleur** (coupler), une pince rigide et un bloc simulé par la méthode des éléments finis (finite element method, FEM) se traverseraient. Le coupleur résout le contact entre des entités qui appartiennent à des solveurs différents et échange la quantité de mouvement qui les maintient cohérentes. Un seul coupleur sert toute la scène, et le type de `coupler_options` le choisit :
+
+```python
+import genesis as gs
+
+scene = gs.Scene(
+    coupler_options=gs.options.SAPCouplerOptions(),  # omit for the default legacy coupler
+)
+```
+
+## Où le coupleur intervient {/* #where-the-coupler-runs */}
+
+Genesis World découpe chaque `scene.step()` en sous-pas, et le coupleur s'exécute une fois par sous-pas, entre les deux moitiés de la mise à jour de chaque solveur :
+
+<Diagram id="coupler-substep" />
+
+Chaque solveur fait d'abord avancer ses entités seul, puis le coupleur corrige les vitesses là où des entités de deux solveurs se touchent, et chaque solveur termine le sous-pas à partir de l'état corrigé. Le coupleur historique applique chaque correction sous forme d'impulsion des deux côtés, si bien que le segment rigide qui a poussé un fluide sent aussi le fluide le repousser.
+
+## Choisir un coupleur {/* #choosing-a-coupler */}
+
+Genesis World propose trois coupleurs, tous configurés par des sous-classes de [`BaseCouplerOptions`](api:genesis.options.solvers.BaseCouplerOptions). Une scène construite sans [`coupler_options`](api:genesis.engine.scene.Scene) utilise le coupleur historique, choisi par défaut parce qu'il couvre le plus de paires de solveurs et coûte le moins par pas.
+
+| Coupleur | Modèle de contact | À utiliser pour | Nécessite |
+|---|---|---|---|
+| **Historique** (par défaut) | Impulsions de vitesse calculées sur le champ de distance signée de chaque geom rigide | Rigide avec la méthode des points matériels (material point method, MPM), l'hydrodynamique des particules lissées (smoothed particle hydrodynamics, SPH), la dynamique basée sur les positions (position-based dynamics, PBD) ou FEM, et toutes les paires de solveurs de particules | Rien |
+| **[SAP](./sap-coupler.mdx)** | Semi-Analytic Primal (SAP), une résolution de contact convexe issue de [Drake](https://drake.mit.edu/) | Contact rigide-FEM sous charge soutenue, comme la saisie d'un objet déformable | Le solveur FEM implicite |
+| **[IPC](./ipc-coupler.mdx)** | Contact à potentiel incrémental (incremental potential contact, IPC), à base de barrière (barrier) | Tissus et corps mous (soft bodies) à grandes déformations qui ne doivent jamais s'interpénétrer | Le paquet `pyuipc` |
+
+<CouplingMatrix />
+
+SAP et IPC remplacent davantage que le contact entre solveurs. SAP résout aussi, dans la même résolution, les contacts rigide-rigide et les contraintes d'égalité du solveur de corps rigides. IPC déplace chaque corps rigide couplé dans son propre monde sous forme de corps affine (affine body). Ni SAP ni IPC ne couplent les entités MPM, SPH ou PBD, si bien qu'une scène avec des particules reste sur le coupleur historique.
+
+## Régler le coupleur historique {/* #tuning-the-legacy-coupler */}
+
+Le coupleur historique lit trois coefficients dans le matériau [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) de chaque entité rigide :
+
+- [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness) fixe jusqu'où une surface rigide agit sur les particules proches, sa poussée décroissant en `exp(-distance / coup_softness)`. Augmentez-le pour faire commencer la poussée plus loin de la surface et l'adoucir.
+- [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction) limite le glissement tangentiel des particules le long de la surface. Augmentez-le pour des particules qui doivent adhérer à la surface plutôt que glisser dessus.
+- [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution) fait rebondir les particules sur la surface. Laissez-le à zéro sauf si le rebond compte, car toute autre valeur peut déstabiliser le couplage, et Genesis World émet alors un avertissement.
+
+Le contact entre un corps rigide et un liquide SPH ne lit aucun de ces trois coefficients, car le coupleur historique modélise plutôt la surface rigide comme une frontière du liquide.
+
+## Activer et désactiver des paires de solveurs {/* #enabling-and-disabling-solver-pairs */}
+
+Le coupleur historique active une paire lorsque les deux solveurs contiennent des entités et que l'indicateur de la paire dans [`LegacyCouplerOptions`](api:genesis.options.solvers.LegacyCouplerOptions) est activé. Chaque indicateur vaut `True` par défaut, si bien que vous ne listez que les paires à désactiver :
+
+```python
+scene = gs.Scene(
+    coupler_options=gs.options.LegacyCouplerOptions(
+        rigid_mpm=False,  # MPM particles pass through rigid bodies
+    ),
+)
+```
+
+Les indicateurs sont `rigid_mpm`, `rigid_sph`, `rigid_pbd`, `rigid_fem`, `mpm_sph`, `mpm_pbd`, `fem_mpm` et `fem_sph`. Désactivez une paire dont vous n'avez pas besoin, pour que le coupleur saute son calcul de contact à chaque sous-pas. Pour exclure une entité rigide de tout couplage, passez `needs_coup=False` à son matériau.
+
+:::note
+
+Les couplages de FEM avec les entités rigides, MPM et SPH ne propagent aucun gradient, si bien qu'une scène avec `requires_grad=True` lève une exception à la construction lorsque l'un d'eux est actif. Mettez `rigid_fem`, `fem_mpm` ou `fem_sph` à `False` pour garder des entités FEM dans une scène différentiable. SAP et IPC ne propagent aucun gradient.
+
+:::
+
+## Voir aussi {/* #see-also */}
+
+- [Coupleur SAP](./sap-coupler.mdx) et [coupleur IPC](./ipc-coupler.mdx) : configuration et paramètres des deux coupleurs spécialisés.
+- [Déformables et fluides](../deformables-and-fluids.mdx) : les solveurs que relient les coupleurs.
+- [Solveurs non rigides](../../../concepts/physics/soft-solvers/index.mdx) : les modèles qu'intègrent ces solveurs.
+- [`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling) : des scripts exécutables pour chaque association de solveurs.

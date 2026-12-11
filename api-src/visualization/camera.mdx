@@ -1,0 +1,31 @@
+---
+sidebar_position: 3
+---
+
+# Camera
+
+The visualization camera renders a scene off-screen to images: color, depth, segmentation, and surface normals. Add one with `scene.add_camera(...)` and read frames with `cam.render(...)`. It renders through the scene's [renderer](./renderers/index.mdx) and needs no display, so it works headless. It can move, follow an entity, and record video. `cam.render(...)` always returns a `(rgb, depth, segmentation, normal)` tuple, with disabled outputs returned as `None`; each array is shaped `(height, width, ...)`. For image types, video recording, moving and entity-following cameras, and choosing a backend, see [Cameras](../../guides/rendering/cameras.mdx).
+
+:::note
+
+Do not confuse this with the [camera sensor](../engine/sensors/camera.mdx). The camera sensor is added with `scene.add_sensor(gs.sensors.*CameraOptions(...))` and its `read()` returns a `CameraReturnType` carrying a single `rgb` field. The visualization camera here renders RGB together with depth, segmentation, and normals.
+
+:::
+
+## API reference
+
+<ApiObject target="genesis.vis.camera.Camera" members undocMembers showInheritance />
+
+## Thin lens
+
+<ApiObject target="genesis.options.vis.ThinLens" />
+
+## Fisheye lens
+
+<ApiObject target="genesis.options.vis.FisheyeLens" members />
+
+## See also
+
+- [Cameras](../../guides/rendering/cameras.mdx): cameras, image types, and video.
+- [Renderers](./renderers/index.mdx): rendering backends.
+- [Sensors](../engine/sensors/index.mdx): other sensor types.

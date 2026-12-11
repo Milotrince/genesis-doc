@@ -1,0 +1,28 @@
+---
+sidebar_position: 0
+sidebar_label: 개요
+pagination_label: "API 레퍼런스"
+source_hash: 67235f8eb30e
+---
+
+# API 레퍼런스
+
+:::note
+
+API 레퍼런스의 페이지는 Genesis World의 docstring에서 생성되므로 대부분 영어로 제공됩니다.
+
+:::
+
+레퍼런스는 Genesis World의 docstring에서 생성되며, `genesis` 하위 패키지마다 섹션이 하나씩 있습니다.
+
+- **[Options](./options/index.mdx)** (`genesis.options`): 모든 옵션 클래스의 색인입니다. 빌드된 객체의 페이지가 없는 옵션 클래스도 여기에서 다룹니다.
+- **[Engine](./engine/index.mdx)** (`genesis.engine`): 시뮬레이션을 구성하는 씬, 시뮬레이터, 솔버, 커플러, 엔티티, 재질, 상태, 센서.
+- **[Visualization](./visualization/index.mdx)** (`genesis.vis`): 뷰어, 카메라, 렌더러 백엔드, 조명.
+- **[Recording](./recording/index.mdx)** (`genesis.recorders`): 시뮬레이션 데이터를 파일이나 실시간 그래프에 기록하는 레코더.
+- **[Utilities](./utilities/index.mdx)** (`genesis.utils`): 지오메트리, 메시, 텐서, 장치 헬퍼.
+
+## 옵션과 빌드된 객체 {/* #options-and-built-objects */}
+
+대부분의 구성 요소는 두 부분으로 이루어집니다. 사용자가 설정하는 **옵션** 클래스와, 씬을 빌드할 때 엔진이 그 옵션으로 생성하는 **빌드된 객체**입니다. 예를 들어 `gs.options.RigidOptions`는 `RigidSolver`를, `gs.sensors.IMU`는 `IMUSensor`를, `gs.renderers.Rasterizer`는 래스터라이저 백엔드를 빌드합니다.
+
+레퍼런스 페이지는 먼저 옵션 클래스와 설정할 항목을 설명하고, 그 아래에 빌드된 객체와 씬 실행 중에 호출하고 읽을 항목을 설명합니다. morph, 재질, 표면, 텍스처는 빌드된 객체가 없으므로 단독으로 나옵니다. 빌드된 객체에 페이지가 없는 몇몇 옵션은 [Options](./options/index.mdx) 페이지에 있습니다.

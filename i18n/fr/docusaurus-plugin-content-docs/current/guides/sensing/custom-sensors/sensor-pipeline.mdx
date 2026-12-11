@@ -1,0 +1,139 @@
+---
+sidebar_position: 1
+source_hash: bfc007eede52
+---
+
+# Pipeline des capteurs
+
+Le gestionnaire de capteurs calcule chaque capteur une fois par `scene.step()` et stocke le résultat, si bien que `read()` copie un instantané stocké au lieu de mesurer quoi que ce soit. Les hooks d'un [capteur personnalisé](./writing-a-sensor.mdx) sont les étapes présentées ici.
+
+<Diagram id="sensor-pipeline" />
+
+## Une lecture est une consultation {/* #read-is-a-lookup */}
+
+Un robot réel acquiert rarement une valeur au moment où sa boucle de commande la demande. Le firmware échantillonne le matériel à sa propre fréquence, traite le signal et écrit un instantané numérique en mémoire partagée, et l'application lit l'instantané qui s'y trouve. Genesis World modélise les capteurs de la même façon : le gestionnaire écrit chaque instantané pendant `scene.step()`, et `read()` et `read_ground_truth()` le copient. Deux propriétés en découlent, et le reste du pipeline les préserve :
+
+- **Les lectures sont idempotentes au sein d'un pas.** Deux lectures au cours du même pas renvoient la même valeur, car rien n'est recalculé entre elles. Un contrôleur, un journaliseur et un outil de visualisation peuvent lire le même capteur sans coût supplémentaire et sans se contredire.
+- **Les imperfections sont figées à la capture.** Le pipeline ajoute le bruit, le biais et la dérive quand il écrit l'instantané. Une lecture retardée renvoie donc exactement la valeur bruitée que le capteur a produite dans le passé.
+
+## Ce que stocke le gestionnaire {/* #what-the-manager-stores */}
+
+Le `SensorManager`, dans [`genesis/engine/sensors/sensor_manager.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/sensor_manager.py), possède le stockage de chaque capteur et pilote la mise à jour à chaque pas. Un capteur ne détient aucun tampon propre : le gestionnaire lui donne une tranche de son stockage, et le capteur calcule dans cette tranche par un ensemble de hooks.
+
+Le gestionnaire regroupe les capteurs par classe, afin qu'une seule passe calcule tous les capteurs d'une classe. Au sein d'une classe, chaque capteur occupe une tranche contiguë d'un même tampon, triée selon l'entité (entity) à laquelle il est attaché. Tous les capteurs d'une classe partagent donc un même dtype, tandis que leur forme est libre : le motif d'un raycaster ou la grille d'un capteur de température change la forme de sa lecture sans casser la mise en lot.
+
+Le gestionnaire tient quatre sortes de tampons :
+
+| Tampon | Contient | Lu par |
+|---|---|---|
+| Cache intermédiaire, un par dtype | La valeur de travail du pas courant, avant `_post_process` | Les hooks |
+| Anneaux chronologiques, un vérité terrain (ground truth) et un mesuré par dtype | Les valeurs des pas passés après `_apply_transform` et avant les imperfections matérielles | Les filtres à état dans `_apply_transform` |
+| Anneaux de l'espace de retour, un vérité terrain et un mesuré par classe | L'instantané fini de chaque pas passé | Retard, historique |
+| Cache de retour, un vérité terrain et un mesuré par classe | La valeur que copient `read()` et `read_ground_truth()` | Les lectures |
+
+Le gestionnaire n'alloue les anneaux de l'espace de retour que pour une classe qui en a besoin : une classe avec un `delay`, un `history_length` ou une surcharge de `_post_process`. Sans eux, le cache de retour est une vue du cache intermédiaire, et le pas écrit directement la valeur que renvoie `read()`.
+
+## Pipeline à chaque pas {/* #per-step-pipeline */}
+
+`SensorManager.step()` fait d'abord tourner les anneaux chronologiques, afin que les hooks de calcul écrivent dans un emplacement 0 neuf pendant que l'emplacement 1 contient encore le pas précédent. Il rafraîchit ensuite chaque [contexte partagé](#shared-contexts) une fois, avant qu'un capteur ne le lise. Enfin, pour chaque classe, il exécute les étapes du diagramme :
+
+1. `_update_shared_cache` calcule la vérité terrain et la valeur de travail mesurée de chaque capteur de la classe. `SimpleSensor` l'implémente comme la séquence fixe de hooks du diagramme, que [Écrire un capteur personnalisé](./writing-a-sensor.mdx#optional-pipeline-hooks) décrit un par un.
+2. `_post_process` convertit chaque branche de l'espace intermédiaire vers l'espace de retour, par exemple un nombre de contacts en booléen.
+3. Le gestionnaire fait tourner les anneaux de l'espace de retour et écrit les deux instantanés finis dans l'emplacement 0. Il ne les fait tourner qu'après `_post_process`, afin que pendant cet appel l'emplacement 0 contienne encore la sortie précédente, que lit un `_post_process` à état.
+4. Le cache de retour vérité terrain prend l'emplacement 0, et `_apply_delay` copie l'emplacement d'il y a `delay` secondes, décalé par le jitter, dans le cache de retour mesuré.
+
+Le gestionnaire applique `_post_process` une fois par branche et par pas plutôt qu'à chaque lecture. Le nombre de conversions reste alors indépendant du nombre de lecteurs, et une conversion à état s'exécute exactement une fois par pas.
+
+## Vérité terrain et valeur mesurée {/* #ground-truth-and-measured */}
+
+Chaque capteur porte les deux branches du diagramme à travers le pipeline, et lit chacune avec sa propre méthode :
+
+- **`read()`** renvoie la valeur mesurée, avec les imperfections du capteur et son retard de lecture. Un contrôleur destiné à être transféré sur le matériel doit la consommer.
+- **`read_ground_truth()`** renvoie la valeur du même pas sans imperfections et sans retard, avec la même forme. Utilisez-la pour les récompenses, la journalisation et le débogage.
+
+La branche vérité terrain ne porte que la grandeur simulée, si bien qu'elle ne voit jamais le retard de lecture : son cache de retour prend l'emplacement courant de son anneau, tandis que la branche mesurée échantillonne un emplacement plus ancien.
+
+## Historique et retard {/* #history-and-delay */}
+
+Avec [`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) réglé sur `N`, `read()` renvoie les `N` derniers instantanés empilés le long d'un nouvel axe après l'axe de lot, l'indice 0 étant le pas courant :
+
+```python
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+    )
+)
+# ... after scene.build() and some steps ...
+window = contact.read()  # shape ([n_envs,] 4, 1)
+```
+
+L'historique et le retard lisent tous deux l'anneau mesuré de l'espace de retour, qui contient l'instantané fini de chaque pas. Les anneaux chronologiques contiennent des valeurs antérieures aux imperfections matérielles : ils renverraient donc un mauvais historique. Le gestionnaire dimensionne l'anneau pour celui des deux qui remonte le plus loin : le retard plus un emplacement pour le jitter, ou l'historique.
+
+## Contextes partagés {/* #shared-contexts */}
+
+Certains capteurs ont besoin d'une ressource coûteuse qui est la même pour plusieurs types de capteurs. Un raycaster et une caméra de profondeur lancent leurs rayons sur la même géométrie, et construire la structure d'accélération une fois par type répéterait le travail. Un **contexte partagé** est une telle ressource, construite une fois et lue par chaque type qui la déclare.
+
+[`SharedSensorContext`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/base_sensor.py) est la classe de base. Un type de capteur nomme le contexte qu'il utilise comme deuxième paramètre de type, et chaque type qui nomme la même classe de contexte reçoit l'unique instance que possède le gestionnaire :
+
+```python
+class RaycasterSensor(
+    KinematicSensorMixin, SimpleSensor[RaycasterOptions, RaycastContext, RaycasterSharedMetadata, RaycasterReturnType]
+): ...
+```
+
+Un contexte diffère des **métadonnées** d'une classe de capteur. Les métadonnées rassemblent les paramètres par capteur d'une classe afin qu'un seul kernel s'exécute sur tous, et elles croissent avec le nombre de capteurs. Un contexte est une ressource unique lue par plusieurs classes, et sa taille ne dépend pas du nombre de capteurs.
+
+Un contexte n'est qu'une optimisation : il doit donc laisser chaque résultat inchangé. Le gestionnaire le garde cohérent par un cycle de vie fixe :
+
+- **`activate()` :** un capteur l'appelle depuis son propre `build()`, quand la géométrie de la scène existe. Le premier appel construit la ressource, et les appels suivants ne font rien. Un contexte qu'aucun capteur n'active reste vide et ne coûte rien.
+- **`update()` :** le gestionnaire l'appelle une fois par pas, avant la mise à jour des classes, afin que chaque capteur lise la même ressource rafraîchie. Il ne fait rien tant que le contexte est inactif.
+- **`reset()`, `destroy()` :** le gestionnaire les appelle lors de `scene.reset()` et quand la scène est détruite.
+
+Lire un contexte inactif lève une erreur, si bien qu'un capteur ne peut lire qu'une ressource qu'un capteur a activée.
+
+## Lire toute une classe à la fois {/* #reading-a-whole-class-at-once */}
+
+Pour un consommateur de tous les capteurs, comme un journaliseur ou l'observation d'une politique, `scene.read_sensors()` et `entity.read_sensors()` renvoient un tenseur par classe de capteur en un seul appel. Chacun associe une étiquette de type de capteur, `gs.sensors.types.<Name>`, à un tenseur de forme `([n_envs,] [history,] class_size)`, l'axe d'historique étant présent quand un capteur de la classe a un historique :
+
+```python
+data = scene.read_sensors()  # every sensor of the scene, grouped by class
+data = robot.read_sensors()  # the sensors attached to this entity
+```
+
+Le résultat est un tenseur neuf, que l'appelant peut modifier sans toucher au stockage du gestionnaire.
+
+## Options qui façonnent le pipeline {/* #options-that-shape-the-pipeline */}
+
+Deux classes d'options alimentent le pipeline. `SensorOptions` contient les options de cadencement communes à tous les capteurs, et `SimpleSensorOptions` ajoute les imperfections que `SimpleSensor` applique dans `_apply_hardware_imperfections` :
+
+| Option | Effet dans le pipeline |
+|---|---|
+| [`delay`](api:genesis.options.sensors.options.SensorOptions.delay) | Jusqu'où, en secondes, `read()` remonte dans l'anneau mesuré de l'espace de retour. Genesis World l'arrondit à un nombre entier de pas. |
+| [`jitter`](api:genesis.options.sensors.options.SensorOptions.jitter) | Retard supplémentaire tiré uniformément dans `[0, jitter)` par environnement à chaque pas. Au plus `delay`, et au plus un pas de temps. |
+| [`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) | Quand il est positif, `read()` renvoie les `history_length` derniers instantanés, l'indice 0 étant le pas courant. |
+| [`noise`](api:genesis.options.sensors.options.SimpleSensorOptions.noise) | Écart type d'un bruit gaussien de moyenne nulle, tiré à chaque pas. |
+| [`bias`](api:genesis.options.sensors.options.SimpleSensorOptions.bias) | Décalage constant. |
+| [`random_walk`](api:genesis.options.sensors.options.SimpleSensorOptions.random_walk) | Écart type du pas d'une dérive qui s'accumule au fil des pas. |
+| [`resolution`](api:genesis.options.sensors.options.SimpleSensorOptions.resolution) | Pas de quantification : la lecture est arrondie à un multiple de celui-ci. 0,0 désactive l'arrondi. |
+
+`SimpleSensor` ajoute la marche aléatoire, puis le bruit, puis le biais, et arrondit la somme en dernier. Il les applique à la valeur de travail du pas, jamais à un anneau chronologique, si bien qu'un filtre à état dans `_apply_transform` ne voit jamais le bruit de lecture.
+
+## Capteurs hors du pipeline à anneaux {/* #sensors-outside-the-ring-pipeline */}
+
+Les capteurs caméra effectuent leur rendu quand vous les lisez : ils définissent donc `uses_ring_pipeline = False` et n'allouent aucun anneau. Le retard, le jitter et l'historique ont tous besoin de l'anneau de l'espace de retour, si bien que la classe de base refuse ces options pour un tel capteur dès sa création :
+
+```python
+# Sensor.__init__
+if not self.uses_ring_pipeline:
+    if options.delay > 0.0:
+        gs.raise_exception(f"{type(self).__name__} does not support `delay`; got delay={options.delay}.")
+```
+
+Tous les autres capteurs intégrés (IMU, contact, force de contact, couple articulaire, raycaster, caméra de profondeur, distance à une surface, température et capteurs tactiles) dérivent de `SimpleSensor` et exécutent le pipeline complet.
+
+## Voir aussi {/* #see-also */}
+
+- [Écrire un capteur personnalisé](./writing-a-sensor.mdx) : les hooks à surcharger pour ajouter votre propre type de capteur, et leurs contrats de forme et de dtype.
+- [Capteurs](../index.mdx) : attacher et lire les capteurs intégrés.

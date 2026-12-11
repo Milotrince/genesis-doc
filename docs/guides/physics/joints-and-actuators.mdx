@@ -1,0 +1,70 @@
+---
+sidebar_position: 2
+---
+
+# Joints and actuators
+
+Each **degree of freedom** (**dof**) of a rigid entity carries two sets of parameters. The passive ones act whether or not you command the joint: stiffness, damping, armature, friction loss, and limits. The others are the gains and the force range of the PD controller that drives it. Genesis World reads them from the URDF or MJCF file, and a `set_dofs_*` method of the entity overrides any of them after `scene.build()`. The figure steps one joint under PD position control toward a 1 rad target, as the rigid solver steps it. Pick a timestep and an integrator to see what each value does before you set it on a robot:
+
+<PDTuner />
+
+The response follows the damping ratio `kv / (2 sqrt(kp I))`, where `I` is the inertia the joint moves: below 1 it overshoots and rings, above 1 it takes longer to settle, and at 1 it settles fastest without overshoot. Armature adds to `I`, which lowers the natural frequency `sqrt(kp / I)` of the joint, so a stiff `kp` on a light link stays stable at a large `dt`. The default [`integrator`](api:genesis.options.solvers.RigidOptions.integrator), `approximate_implicitfast`, treats the velocity gain `kv` implicitly, so a large `kv` stays stable at any `dt`. Under `Euler` it is explicit, and the step diverges once `dt * kv / I` exceeds about 2.
+
+## Setting a parameter
+
+Every `set_dofs_*` method takes one value per dof, paired with `dofs_idx_local`, the dof indices local to the entity, and the matching `get_dofs_*` method reads it back:
+
+```python
+franka.set_dofs_damping(np.full(7, 2.0), dofs_idx_local=np.arange(7))
+print(franka.get_dofs_damping())  # shape (n_dofs,), or ([n_envs,] n_dofs) with batch_dofs_info=True
+```
+
+Both raise when called before `scene.build()`, since the parameters live in the arrays the build allocates. [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity) lists the full signatures.
+
+## Passive parameters
+
+| Parameter | Setter | Effect | Read from |
+|---|---|---|---|
+| Stiffness | [`set_dofs_stiffness`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_stiffness) | A spring pulling the dof back toward position zero, in N·m/rad or N/m. | MJCF joint `stiffness`; 0 for URDF. |
+| Damping | [`set_dofs_damping`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_damping) | A force opposing the dof velocity, in N·m·s/rad or N·s/m. | URDF `<dynamics damping>`, MJCF joint `damping`. |
+| Armature | [`set_dofs_armature`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_armature) | Inertia added to the dof itself, such as a motor rotor reflected through a gearbox, in kg·m² or kg. | MJCF joint `armature`, else the `default_armature` of the morph. |
+| Friction loss | [`set_dofs_frictionloss`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_frictionloss) | Dry friction in the joint: the dof stays still until the applied force exceeds this value. | URDF `<dynamics friction>`, MJCF joint `frictionloss`. |
+| Limits | [`set_dofs_limit`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_limit) | The position range of the dof, enforced as a constraint while [`RigidOptions.enable_joint_limit`](api:genesis.options.solvers.RigidOptions.enable_joint_limit) is on. | URDF `<limit>`, MJCF joint `range`. |
+
+Damping and the velocity gain `kv` both reduce oscillation, and they model different things. Tune damping to the physical resistance of the joint, which acts even when nothing commands it, and `kv` to the response you want from the controller.
+
+Armature models inertia in joint coordinates, so use it for the rotor inertia of a geared actuator rather than adding mass to the link, which would also change its weight and the forces it exerts on contact. It matters most for small, fast links such as fingers and the distal joints of an arm: without it the simulated joint responds faster than the hardware, and a high-gain controller becomes hard to integrate at a large `dt`. For that reason the [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) and [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) morphs give a nonzero armature, [`default_armature`](api:genesis.options.morphs.URDF.default_armature), to every revolute or prismatic joint whose file states none. They skip this when you enable MuJoCo compatibility on the rigid solver. Pass `default_armature=None` to keep the armature at zero.
+
+## Actuator parameters
+
+[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) and [`control_dofs_velocity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_velocity) drive a dof through a PD controller whose force is `kp * (target_pos - pos) - kv * vel` in position mode, clipped to the force range. Its parameters are dof parameters too:
+
+| Parameter | Setter | Effect | Read from |
+|---|---|---|---|
+| Position gain | [`set_dofs_kp`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kp) | Force per unit of position error. | URDF `<safety_controller k_position>`, else 100. MJCF actuator, else 0. |
+| Velocity gain | [`set_dofs_kv`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kv) | Force per unit of velocity error. | URDF `<safety_controller k_velocity>`, else 10. MJCF actuator, else 0. |
+| Force range | [`set_dofs_force_range`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_force_range) | Lower and upper bound on the actuator force, in N·m or N. | URDF `<limit effort>`, MJCF actuator `forcerange` and joint `actuatorfrcrange`; else unbounded. |
+
+The URDF defaults of 100 and 10 suit no robot in particular, and an MJCF joint without an actuator has no gain at all, so set the gains of every robot you control. [`control_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_force) applies a force directly, without the PD controller, still clipped to the force range. [Control your robot](../get-started/control-your-robot.mdx) shows the three modes side by side.
+
+An actuator that a PD controller does not describe is an affine one: [`set_dofs_act_gain`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_gain) and [`set_dofs_act_bias`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_bias) set a force equal to the gain times the command plus a bias. The bias sums a constant term, a position term, and a velocity term. This is the form an MJCF `<general>` actuator takes. `set_dofs_kp` and `set_dofs_kv` write into the same gain and bias, so calling `set_dofs_kp` after `set_dofs_act_gain` turns the actuator back into a PD controller.
+
+## Different values per environment
+
+Unless you set [`batch_dofs_info`](api:genesis.options.solvers.RigidOptions.batch_dofs_info), all environments of the batch share one value per dof, and a setter raises on a per-environment array. To give each environment its own value, for example to randomize damping or gains across training environments, set `batch_dofs_info=True` before the build and pass one row per environment:
+
+```python
+scene = gs.Scene(rigid_options=gs.options.RigidOptions(batch_dofs_info=True))
+...
+scene.build(n_envs=1024)
+damping = torch.rand(1024, 7, device=gs.device) * 5.0  # shape (n_envs, n_dofs)
+franka.set_dofs_damping(damping, dofs_idx_local=np.arange(7))
+```
+
+Batched parameters store one copy per environment, so they use more memory and the step reads more data. A heterogeneous scene enables them automatically. [Domain randomization](../policy-training/domain-randomization.mdx) covers the workflow.
+
+## See also
+
+- [Tuning simulation parameters](./tuning.mdx): which of these to change for a given symptom.
+- [Rigid bodies](./rigid-bodies.mdx): link mass, density, and contact friction.
+- [Equality constraints](./equality-constraints.mdx): tying links together with welds and screws.

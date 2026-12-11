@@ -1,0 +1,194 @@
+---
+sidebar_position: 2
+source_hash: 00dff33ab04a
+---
+
+# サーフェスとテクスチャ
+
+<Figure src="/media/images/raytracing_demo.png" alt="アルミニウムの床の上に並ぶ、粗い、滑らか、鉄、金、ガラス、半透明、テクスチャ付きのサーフェスを持つ球。レイトレーサーでレンダリングしたもの">
+  レイトレーサーでレンダリングした <code>examples/rendering/demo.py</code> のサーフェス。
+</Figure>
+
+**サーフェス**は、エンティティ（entity）がレンダリングされたときの見た目を設定します。色、光沢、透明度、テクスチャマップです。サーフェスはエンティティが受け取る 3 つ目の記述で、ほかの 2 つは [morph](../../api/engine/entity/morph/index.mdx)（形状と初期姿勢）と[マテリアル](../../api/engine/material/index.mdx)（物理的な振る舞い）です。サーフェスが変えるのはレンダリング画像だけで、エンティティの動きや衝突には影響しません。
+
+サーフェスは `scene.add_entity()` に `surface=` として渡します。次の抜粋は、サーフェスの種類ごとに球を 1 つずつレンダリングする [`examples/rendering/demo.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/demo.py) からのものです。
+
+```python title="examples/rendering/demo.py"
+scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file="meshes/sphere.obj",
+        scale=0.5,
+        pos=(0.0, -0.6, 0.0),
+    ),
+    material=gs.materials.Kinematic(),
+    surface=gs.surfaces.Smooth(
+        color=(0.6, 0.8, 1.0),
+    ),
+)
+```
+
+サーフェスを指定しないと、Genesis World は [`gs.surfaces.Default`](api:genesis.options.surfaces.Default) を使い、アセットファイルが定義するマテリアルをそのまま保ちます。`.glb` やテクスチャ付きの `.obj` は独自の見た目を持っているので、サーフェスを渡すのはそれを上書きしたいときだけにしてください。
+
+## サーフェスの選択 {/* #choosing-a-surface */}
+
+すべてのサーフェスは物理ベースレンダリング（physically based rendering、PBR）のマテリアルで、クラスごとにデフォルト値が異なります。目的に最も近いものを選び、個々のプロパティを上書きしてください。
+
+| サーフェス | 内容 |
+|---|---|
+| `gs.surfaces.Default` | 汎用の Disney principled 双方向散乱分布関数（bidirectional scattering distribution function、BSDF）。[`BSDF`](api:genesis.options.surfaces.BSDF) の別名 |
+| [`gs.surfaces.Rough`](api:genesis.options.surfaces.Rough) | つや消しのプラスチック |
+| [`gs.surfaces.Smooth`](api:genesis.options.surfaces.Smooth) | 光沢のあるプラスチック |
+| [`gs.surfaces.Reflective`](api:genesis.options.surfaces.Reflective) | 鏡に近いプラスチック |
+| [`gs.surfaces.Metal`](api:genesis.options.surfaces.Metal) | 金属の種類で色づく導体 |
+| [`gs.surfaces.Glass`](api:genesis.options.surfaces.Glass) | 鏡面反射と屈折 |
+| [`gs.surfaces.Water`](api:genesis.options.surfaces.Water) | 水向けに調整したガラス |
+| [`gs.surfaces.Emission`](api:genesis.options.surfaces.Emission) | 光を放つ。レイトレーサーの光源になる |
+
+[`Iron`](api:genesis.options.surfaces.Iron)、[`Gold`](api:genesis.options.surfaces.Gold)、[`Copper`](api:genesis.options.surfaces.Copper)、[`Aluminium`](api:genesis.options.surfaces.Aluminium) は、対応する `metal_type` を持つ `Metal` です。`metal_type` には `"brass"`、`"titanium"`、`"vanadium"`、`"lithium"` も指定でき、それぞれ固有の反射率を持ちます。
+
+```python
+# Both spheres are gold: the second spells out what the shortcut sets.
+scene.add_entity(morph=gold_sphere, surface=gs.surfaces.Gold())
+scene.add_entity(morph=gold_sphere, surface=gs.surfaces.Metal(metal_type="gold"))
+```
+
+## 色と PBR プロパティの設定 {/* #setting-color-and-pbr-properties */}
+
+各 PBR チャンネルはテクスチャで、定数を 1 つだけ持つチャンネルはテクスチャオブジェクトの代わりにショートカット引数を受け取ります。`color`、`opacity`、`roughness`、`metallic`、`emissive`、`ior` です。
+
+```python
+surface = gs.surfaces.Default(
+    color=(0.8, 0.2, 0.2),  # base color, RGB in [0, 1]
+    roughness=0.4,  # 0 is mirror-smooth, 1 is fully matte
+    metallic=0.0,  # 0 is dielectric, 1 is metal
+)
+```
+
+色の 4 番目の成分は不透明度なので、`color=(r, g, b, a)` とするとサーフェスが半透明になります。
+
+```python
+gs.surfaces.Smooth(color=(1.0, 1.0, 1.0, 0.5))  # 50% transparent glossy plastic
+```
+
+ショートカットは次の 2 つの規則に従います。
+
+- **ショートカットとそのテクスチャは排他的です。** `color` は、ほとんどのサーフェスでは `diffuse_texture` を、`Glass` と `Water` では `specular_texture` を、`Emission` では `emissive_texture` を埋めます。ショートカットと、それが埋めるテクスチャの両方を渡すとエラーになります。
+- **ショートカットはサーフェスが持つチャンネルにだけ適用されます。** `metallic` は `Default` と `BSDF` に作用します。他のサーフェスは種類によって反射率が決まるため metallic チャンネルを持たず、この引数を無視します。
+
+## テクスチャ {/* #textures */}
+
+木目、描かれたロゴ、粗さマップのように、プロパティがサーフェス上で変化する場合はテクスチャを指定します。テクスチャは `gs.textures` にあります。
+
+| テクスチャ | 内容 |
+|---|---|
+| [`ColorTexture(color=...)`](api:genesis.options.textures.ColorTexture) | 一様な 1 色。テクスチャオブジェクトを必要とする引数向け |
+| [`ImageTexture(image_path=..., encoding=...)`](api:genesis.options.textures.ImageTexture) | メッシュのテクスチャ座標でサンプリングする画像 |
+| [`BatchTexture`](api:genesis.options.textures.BatchTexture) | 環境ごとに 1 つのテクスチャ。バッチレンダラーが描画する（[並列シミュレーション](../get-started/parallel-simulation.mdx)） |
+| [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | シミュレーション実行中に変化する画像（[後述](#changing-a-texture-at-runtime)） |
+
+各テクスチャは、それが制御するチャンネルに割り当てます。ベースカラーは `diffuse_texture` に、データマップは `roughness_texture`、`normal_texture`、`occlusion_texture`、`opacity_texture` などに割り当てます。
+
+```python
+surface = gs.surfaces.Default(
+    diffuse_texture=gs.textures.ImageTexture(image_path="textures/checker.png"),
+    roughness_texture=gs.textures.ImageTexture(image_path="rough.png", encoding="linear"),
+    normal_texture=gs.textures.ImageTexture(image_path="normal.png", encoding="linear"),
+)
+```
+
+:::warning
+
+色ではなくデータを格納するマップ、つまり粗さ、metallic、法線、オクルージョン、不透明度のマップには、すべて `encoding="linear"` を設定してください。デフォルトの [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) はガンマ補正をかけます。これはカラー画像には正しく、データマップは壊してしまいます。`.hdr` と `.exr` ファイルには `encoding="linear"` が必須で、それ以外のエンコーディングを指定するとエラーになります。
+
+:::
+
+Genesis World は画像のパスを、まず作業ディレクトリを基準に解決し、次にパッケージに同梱されたアセットディレクトリ（`genesis/assets`）を基準に解決します。そのため、`"textures/checker.png"` で Genesis World に同梱のチェッカー画像が読み込まれます。
+
+### 実行時のテクスチャ変更 {/* #changing-a-texture-at-runtime */}
+
+`DynamicTexture` は、画面や表示灯のように、シミュレーション実行中に変化する画像でディフューズマップまたはエミッシブマップを埋めます。画像の `resolution` と、各環境が切り替えられる画像の集合である `variants` を宣言します。ビルド後、`set_texture(variant=...)` は環境ごとに 1 つのバリアントを表示します。`is_batched=True` にすると、各環境は独自の画像も持ち、`set_texture(pixels)` がそれを書き込みます。2 つの環境にあるアヒルの例を示します。
+
+```python
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck/duck.obj", scale=0.0005, euler=(90.0, 0.0, 90.0), fixed=True),
+    surface=gs.surfaces.Default(
+        diffuse_texture=gs.textures.DynamicTexture(
+            resolution=(256, 256),  # (width, height), pixels
+            variants={
+                "asset": None,  # the texture the asset gives the map
+                "purple": gs.textures.ColorTexture(color=(0.71, 0.62, 0.86)),
+            },
+            is_batched=True,
+        ),
+    ),
+)
+scene.build(n_envs=2)
+
+duck.set_texture(variant="purple")  # every environment
+duck.set_texture(variant=["asset", "purple"])  # one variant per environment
+duck.set_texture(np.random.rand(2, 3))  # one RGB color per environment, written to the batched image
+```
+
+ビルド時とリセット後には、すべての環境が最初のバリアントを表示します。メッシュにはテクスチャ座標が必要で、動的テクスチャを描画するのはラスタライザーだけです。完全なスクリプト [`examples/rendering/dynamic_texture.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/dynamic_texture.py) は、マウスでテクスチャに描く操作も行います。
+
+## レイトレーシングするシーンのライティング {/* #lighting-a-ray-traced-scene */}
+
+Luisa レイトレーサー（`gs.renderers.RayTracer`。[カメラ](./cameras.mdx#ray-tracing-with-luisa)を参照）は、発光するジオメトリでシーンを照らします。`RayTracer(lights=...)` に並べた球光源、`scene.add_mesh_light()` で追加したメッシュ、そして `Emission` サーフェスを持つすべてのエンティティです。環境マップは同じ考え方を背景に適用したもので、シーンを囲む球の上の発光画像がその内側のすべてを照らします。また、レイトレーサーは反射、屈折、透過を完全に計算します。ラスタライザーはこれらを近似します。
+
+`examples/rendering/demo.py` からの次の抜粋は、環境マップと球光源を 1 つ設定します。
+
+```python title="examples/rendering/demo.py"
+scene = gs.Scene(
+    # ...
+    renderer=gs.renderers.RayTracer(  # type: ignore
+        env_surface=gs.surfaces.Emission(
+            emissive_texture=gs.textures.ImageTexture(
+                image_path="textures/indoor_bright.png",
+            ),
+        ),
+        env_radius=15.0,
+        env_euler=(0, 0, 180),
+        lights=[
+            {"pos": (0.0, 0.0, 10.0), "radius": 3.0, "color": (15.0, 15.0, 15.0)},
+        ],
+    ),
+    # ...
+)
+```
+
+`env_radius` は環境球の半径でメートル単位、`env_euler` はマップを回転させる外因性 x-y-z 角で度単位です。
+
+## サーフェスが描画されるジオメトリ {/* #geometry-a-surface-is-drawn-on */}
+
+エンティティのマテリアルが、そのサーフェスがどのジオメトリを覆うかを決めます。固体は視覚メッシュを描画し、シミュレーションに合わせて移動または変形させます。液体や粒状体は、粒子から再構成した表面を描画します。代わりに衝突ジオメトリ、粒子、四面体を見るには[デバッグビュー](../viewer/visualization.mdx#debug-view)に切り替えてください。デバッグビューはサーフェスの設定をそのまま保ちます。
+
+## 泡としぶき {/* #foam-and-spray */}
+
+高速に動く流体は空気を巻き込みます。砕ける波の白波、跳ねで飛び散るしぶき、水面下を運ばれる気泡です。レイトレーサーは、粒子ベースの流体の周りに二次的な泡粒子としてこれらをレンダリングします。泡はレンダリング上の効果なので、物理は変わらず、ラスタライザーは何も描画しません。
+
+流体のサーフェスで `generate_foam=True` として有効にし、[`gs.options.FoamOptions`](api:genesis.options.misc.FoamOptions) で調整します。
+
+```python
+scene.add_entity(
+    material=gs.materials.SPH.Liquid(),
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.4, 0.4, 0.4)),
+    surface=gs.surfaces.Water(
+        generate_foam=True,
+        foam_options=gs.options.FoamOptions(
+            radius_scale=0.2,  # foam particle radius, relative to a fluid particle
+            k_foam=1000.0,  # foam particles generated per frame
+            spray_decay=2.0,
+            foam_decay=1.0,
+            bubble_decay=5.0,
+        ),
+    ),
+)
+```
+
+泡は 3 つの集団に分かれ、それぞれが固有の消散率を持ち、消散率が大きいほどその集団は早く消えます。空中のしぶきには `spray_decay`、水面に浮かぶ泡には `foam_decay`、水中の気泡には `bubble_decay` を使います。[`color`](api:genesis.options.misc.FoamOptions.color) は泡粒子に RGBA で色を付けます。
+
+## 関連項目 {/* #see-also */}
+
+- [カメラ](./cameras.mdx): 画像のレンダリングとレンダラーの選択。
+- [Nyx レンダラー](./nyx-renderer.mdx): PBR マテリアルと HDRI ライティングによるフォトリアルなフレーム。
+- [USD アセットのインポート](../assets/usd-import.mdx): 独自のマテリアルを持つアセット。

@@ -1,0 +1,52 @@
+---
+sidebar_position: 2
+source_hash: 8ac53b6e54c6
+---
+
+# Solveurs de corps mous
+
+En plus du [solveur de corps rigides](../rigid-solver/index.mdx), Genesis World a quatre solveurs pour les matériaux qui se déforment ou s'écoulent : MPM, FEM, PBD et SPH. Le matériau que vous donnez à une entité (entity) choisit à la fois le solveur qui la fait avancer et son **modèle constitutif**, la règle qui transforme la déformation en contrainte mécanique. Les matériaux MPM et FEM déduisent les forces de la déformation, tandis que PBD et SPH imposent des contraintes sur les positions et les densités des particules.
+
+## Solveurs {/* #solvers */}
+
+| Solveur | Modélise | Représentation |
+|---|---|---|
+| [**MPM**](./mpm.mdx) (méthode des points matériels, material point method) | Solides élastiques, plastiques, sable, neige, liquides | Les particules portent l'état, et une grille de fond résout les forces. |
+| [**FEM**](./fem.mdx) (méthode des éléments finis, finite element method) | Solides élastiques raides, muscles volumiques, coques minces | Un maillage tétraédrique. |
+| [**PBD**](./pbd.mdx) (dynamique basée sur les positions, position-based dynamics) | Tissus, cordes, déformables qui gardent leur topologie | Des particules reliées par des contraintes. |
+| [**SPH**](./sph.mdx) (hydrodynamique des particules lissées, smoothed particle hydrodynamics) | Liquides à surface libre | Des particules. |
+
+Le simulateur n'active un solveur que s'il contient au moins une entité. Un cinquième matériau, [`gs.materials.Kinematic`](api:gs.materials.Kinematic), donne une entité qui est dessinée et ne prend aucune part à la physique. Pour pousser ou remuer un corps mou (soft body) avec un outil piloté, utilisez plutôt une entité rigide, que le [coupleur historique (legacy coupler)](api:genesis.options.solvers.LegacyCouplerOptions) couple aux entités MPM, SPH, PBD et FEM.
+
+## Déformation et contrainte {/* #deformation-and-stress */}
+
+Chaque matériau continu suit le **gradient de déformation** $\mathbf F$, l'application locale qui envoie la forme au repos d'un petit voisinage sur sa forme déformée. Son déterminant $J = \det \mathbf F$ est le rapport local des volumes : $J = 1$ conserve le volume, $J < 1$ comprime et $J > 1$ dilate. Un modèle constitutif transforme $\mathbf F$ en contrainte, en général par une densité d'énergie de déformation $\psi(\mathbf F)$ dont la dérivée donne la force.
+
+La plupart des solides prennent trois paramètres :
+
+- **`E` :** le module de Young, en Pa. Un `E` plus grand donne un corps plus raide, et un système plus raide demande des sous-pas plus courts.
+- **`nu` :** le coefficient de Poisson. Une valeur proche de `0.5` rend le matériau presque incompressible.
+- **`rho` :** la masse volumique, en kg/m³, ou en kg/m² pour les tissus PBD.
+
+Genesis World en déduit les coefficients de Lamé, $\mu$ pour la résistance au cisaillement et $\lambda$ pour la résistance à un changement de volume :
+
+$$\mu = \frac{E}{2(1+\nu)}, \qquad \lambda = \frac{E\,\nu}{(1+\nu)(1-2\nu)}.$$
+
+Plusieurs modèles factorisent d'abord $\mathbf F$. La décomposition polaire $\mathbf F = \mathbf R \mathbf S$ la sépare en une rotation et un étirement symétrique. La décomposition en valeurs singulières $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$ place les étirements principaux sur la diagonale de $\boldsymbol\Sigma$, et c'est là qu'agissent les modèles plastiques.
+
+## Choisir un modèle {/* #choosing-a-model */}
+
+| Comportement | Matériau | Paramètres principaux |
+|---|---|---|
+| Reprend sa forme | `MPM.Elastic`, `FEM.Elastic`, `PBD.Elastic` | `model`, ou les compliances pour PBD |
+| Se bosselle et garde la bosse | `MPM.ElastoPlastic` | `use_von_mises`, `von_mises_yield_stress` |
+| S'écoule comme des grains | `MPM.Sand` | `friction_angle` |
+| Se tasse comme la neige | `MPM.Snow` | `yield_lower`, `yield_higher` |
+| S'écoule comme un liquide | `MPM.Liquid`, `SPH.Liquid`, `PBD.Liquid` | `viscous` pour MPM, `mu` et `surface_tension` pour SPH |
+| Se contracte sur commande | `MPM.Muscle`, `FEM.Muscle` | `n_groups` |
+| Tissus et coques | `PBD.Cloth`, `FEM.Cloth` | les compliances, ou `thickness` pour FEM |
+
+## Voir aussi {/* #see-also */}
+
+- [Déformables et fluides](../../../guides/physics/deformables-and-fluids.mdx) : construire et exécuter une scène avec chacun de ces solveurs.
+- [Couplage](../../../guides/physics/coupling/index.mdx) : la façon dont les forces passent d'un solveur à l'autre.

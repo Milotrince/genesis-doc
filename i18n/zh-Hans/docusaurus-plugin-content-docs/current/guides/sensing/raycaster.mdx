@@ -1,0 +1,189 @@
+---
+sidebar_position: 4
+source_hash: f64df1375cf3
+---
+
+# 射线投射传感器
+
+射线投射器从自身坐标系发出一组固定样式的射线，找出每条射线首次击中场景几何体的位置，并返回击中点及其距离。有两种传感器共用这一机制：`gs.sensors.Lidar` 以点云和距离集合的形式返回击中结果，用于测距、建图和避障；[`gs.sensors.DepthCamera`](api:genesis.options.sensors.options.DepthCamera) 则把针孔射线网格的距离排列成一张深度图像。
+
+<Video src="/media/videos/depth_camera.mp4" label="一台装有深度相机的机器人位于立柱之间，射线击中点以红色绘出，旁边是实时深度图像" />
+
+[`examples/sensors/lidar_teleop.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/lidar_teleop.py) 把传感器装在一台用键盘驾驶的 Go2 上，`--pattern {spherical,depth,grid}` 选择射线样式。[`examples/sensors/depth_camera_custom_vverts.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/depth_camera_custom_vverts.py) 让深度相机对准刚性几何体和变形几何体。
+
+## 最小示例 {/* #minimal-example */}
+
+在机器人上安装一台旋转激光雷达，给它的射线放一个可击中的物体，并在每一步之后读取点云：
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/go2/urdf/go2.urdf", fixed=True))
+scene.add_entity(gs.morphs.Box(size=(0.5, 0.5, 1.0), pos=(2.0, 0.0, 0.5), fixed=True))
+
+lidar = scene.add_sensor(
+    gs.sensors.Lidar(
+        pattern=gs.sensors.SphericalPattern(n_points=(128, 64)),  # (horizontal, vertical) rays
+        entity_idx=robot.idx,  # mount on the base link of the robot
+        pos_offset=(0.3, 0.0, 0.1),  # m, in the link frame
+        max_range=20.0,  # m
+        return_world_frame=True,
+        draw_debug=True,
+    )
+)
+
+scene.build()
+for _ in range(1000):
+    scene.step()
+    result = lidar.read()
+    points = result.points  # m, world frame, shape (128, 64, 3)
+    distances = result.distances  # m, shape (128, 64)
+```
+
+`gs.sensors.Lidar` 是 [`gs.sensors.Raycaster`](api:genesis.options.sensors.options.Raycaster) 的另一个名字。射线投射器对刚体求解器的碰撞几何体投射，也对设置了 `use_visual_raycasting=True` 的实体（entity）的视觉几何体投射；如果场景中两者都没有，它会在构建时报错。
+
+## 射线如何投射 {/* #how-a-raycaster-casts */}
+
+**样式**在传感器坐标系中描述射线：每条射线一个起点和一个单位方向，与传感器所在位置无关。它的 `return_shape`，例如球面扫描的 `(n_horizontal, n_vertical)`，决定了每次读数的布局。
+
+在每次 `scene.step()` 中，Genesis World 把所挂连杆的位姿与 `pos_offset` 和 `euler_offset` 复合，将样式放置到世界中，然后投射每条射线并保留它击中的第一个表面。设置 `entity_idx` 和 `link_idx_local` 即可把传感器挂到任意刚性或运动学实体的某个连杆上，使射线随连杆一起运动。不设置 `entity_idx` 时传感器固定在世界中，此时 `pos_offset` 和 `euler_offset` 位于世界坐标系。
+
+## 读取数据 {/* #reading-data */}
+
+`read()` 返回 [`RaycasterReturnType`](api:genesis.engine.sensors.raycaster.RaycasterReturnType)，一个由 `points` 和 `distances` 组成的命名元组：
+
+```python
+result = lidar.read()
+result.points  # m, shape ([n_envs,] *return_shape, 3)
+result.distances  # m, shape ([n_envs,] *return_shape)
+```
+
+- **`distances`** 保存每条射线沿射线方向到击中点的距离。在 [`max_range`](api:genesis.options.sensors.options.Raycaster.max_range) 内未击中任何物体的射线读数为 [`no_hit_value`](api:genesis.options.sensors.options.Raycaster.no_hit_value)，因此形状保持不变。
+- **`points`** 保存每条射线的击中点，未击中时为零。[`return_world_frame`](api:genesis.options.sensors.options.Raycaster.return_world_frame) 为 `True` 时这些点位于世界坐标系。为 `False` 时，每个点是从射线起点指向击中点的向量，位于传感器坐标系。
+- **`return_points=False`** 跳过击中点：`read().points` 为 `None`，传感器的内存和每步开销降到约四分之一。只需距离时使用它，例如深度图像。
+
+## 射线样式 {/* #ray-patterns */}
+
+样式决定传感器所建模的对象。从 `gs.sensors` 构造下面三种之一，并作为 `pattern` 传入。
+
+| 样式 | 射线布局 | 典型硬件 |
+|---|---|---|
+| [`SphericalPattern`](api:genesis.options.sensors.raycaster.SphericalPattern) | 方位角 × 仰角扫描线 | 3D 激光雷达 |
+| [`DepthCameraPattern`](api:genesis.options.sensors.raycaster.DepthCameraPattern) | 针孔图像网格 | 深度相机 |
+| [`GridPattern`](api:genesis.options.sensors.raycaster.GridPattern) | 从平面发出的平行射线 | 高度图 |
+
+### SphericalPattern {/* #sphericalpattern */}
+
+射线在水平（方位角）和竖直（仰角）视场内呈扇形展开。可以按数量、按角分辨率或以显式角度给出射线：
+
+```python
+gs.sensors.SphericalPattern(
+    fov=(360.0, 60.0),  # (horizontal, vertical), degrees, each centered on 0, or a (min, max) range
+    n_points=(128, 64),  # (horizontal, vertical) ray counts, so return_shape is (128, 64)
+)
+```
+
+`angular_resolution=(h, v)`（单位为度/射线）会覆盖 `n_points`，`angles=(h_angles, v_angles)` 则同时覆盖两者。要为真实设备建模，从数据手册中抄录其视场和射线数：一台竖直视场 30 度、水平步进 0.2 度的 16 线激光雷达对应 `fov=(360.0, 30.0), n_points=(1800, 16)`。
+
+### DepthCameraPattern {/* #depthcamerapattern */}
+
+`DepthCameraPattern` 是一个针孔相机，其光轴为传感器的局部 **+X** 轴。它的 `return_shape` 为 `(height, width)`：
+
+```python
+gs.sensors.DepthCameraPattern(
+    res=(128, 96),  # (width, height), pixels, so return_shape is (96, 128)
+    fov_horizontal=90.0,  # degrees, the vertical field follows from the aspect ratio
+)
+```
+
+要改为指定竖直视场，传入 `fov_vertical` 并同时设置 `fov_horizontal=None`。要直接给出内参，传入以像素为单位的两个焦距 `fx` 和 `fy`，并可选地传入主点 `cx`、`cy`，详见 [`DepthCameraPattern`](api:genesis.options.sensors.raycaster.DepthCameraPattern)。
+
+### GridPattern {/* #gridpattern */}
+
+`GridPattern` 从平面上的点发出平行射线，例如用来测量机器人下方的高度图：
+
+```python
+gs.sensors.GridPattern(
+    resolution=0.1,  # spacing of the grid, m, at least 1 mm
+    size=(2.0, 2.0),  # (length, width) of the grid, m
+    direction=(0.0, 0.0, -1.0),  # ray direction in the sensor frame, here straight down
+)
+```
+
+网格包含每条边的两个端点，因此这些参数得到的 `return_shape` 为 `(21, 21)`。
+
+### 自定义样式 {/* #custom-pattern */}
+
+要投射任意其他射线集合，继承 [`gs.sensors.RaycastPattern`](api:genesis.options.sensors.raycaster.RaycastPattern)。在 `_get_return_shape()` 中返回布局，并在 `compute_ray_dirs()` 中向 `_ray_dirs` 填入传感器坐标系下的单位方向。除非同时重写 `compute_ray_starts()`，射线都从传感器原点发出。
+
+```python
+import torch
+
+
+class CrossPattern(gs.sensors.RaycastPattern):
+    def _get_return_shape(self):
+        return (4,)
+
+    def compute_ray_dirs(self):
+        self._ray_dirs[:] = torch.tensor(
+            [
+                [1.0, 0.0, 0.0],  # forward
+                [0.0, 1.0, 0.0],  # left
+                [-1.0, 0.0, 0.0],  # back
+                [0.0, -1.0, 0.0],  # right
+            ],
+            dtype=gs.tc_float,
+            device=gs.device,
+        )
+
+
+sensor = scene.add_sensor(gs.sensors.Lidar(pattern=CrossPattern(), entity_idx=robot.idx))
+```
+
+## 深度相机 {/* #depth-cameras */}
+
+`gs.sensors.DepthCamera` 是一个采用 `DepthCameraPattern` 的射线投射器。它的读取方式与激光雷达相同，另外提供 `read_image()`，以深度图像的形式返回距离：
+
+```python
+depth_cam = scene.add_sensor(
+    gs.sensors.DepthCamera(
+        pattern=gs.sensors.DepthCameraPattern(
+            res=(96, 72),  # (width, height), pixels
+            fov_horizontal=90.0,
+        ),
+        entity_idx=go2.idx,
+        link_idx_local=0,
+        pos_offset=(0.3, 0.0, 0.1),  # m, in the link frame
+        max_range=5.0,  # m
+        return_points=False,
+    )
+)
+
+scene.build()
+scene.step()
+depth = depth_cam.read_image()  # m, shape ([n_envs,] 72, 96)
+```
+
+`read_image()` 一次返回所有环境。同一场景中的深度相机和激光雷达对同一套几何体投射，Genesis World 只为两者准备一次。
+
+## 多环境 {/* #multiple-environments */}
+
+以 `n_envs` 构建后，每次读取都会多出一个前置的批次维度，而样式的布局保持不变：
+
+```python
+scene.build(n_envs=4)
+scene.step()
+result = lidar.read()
+result.points.shape  # (4, 128, 64, 3)
+result.distances.shape  # (4, 128, 64)
+```
+
+## 另请参阅 {/* #see-also */}
+
+- [相机传感器](./camera-sensors.mdx)：由相机渲染的 RGB 图像。
+- [记录数据](./recorders.mdx)：实时绘制深度图像，或随仿真一起保存。
+- [约定](../../concepts/conventions.mdx)：Z 轴朝上的世界坐标系，以及返回点所用的单位。

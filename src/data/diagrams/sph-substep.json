@@ -1,0 +1,160 @@
+{
+  "width": 400,
+  "height": 512,
+  "alt": {
+    "en": "One SPH substep: find the neighbors from the hash grid, compute the density and the DFSPH factor, run the divergence solve, add gravity, viscosity and surface tension, run the density solve, then apply the coupling and advect the particles before the next substep.",
+    "ja": "SPH の 1 substep。ハッシュグリッドから近傍を取得し、密度と DFSPH 係数を求め、発散ソルブを行い、重力、粘性、表面張力を加え、密度ソルブを行い、カップリングの後に粒子を移流して次の substep へ進みます。",
+    "ko": "SPH substep 하나: 해시 그리드에서 이웃을 찾고, 밀도와 DFSPH 계수를 계산하고, 발산 풀이를 실행하고, 중력, 점성, 표면 장력을 더하고, 밀도 풀이를 실행한 뒤, 다음 substep 전에 커플링을 적용하고 입자를 이류합니다.",
+    "fr": "Un substep SPH : trouver les voisins depuis la grille de hachage, calculer la densité et le facteur DFSPH, exécuter la résolution de divergence, ajouter gravité, viscosité et tension de surface, exécuter la résolution de densité, puis appliquer le couplage et advecter les particules avant le substep suivant.",
+    "zh-Hans": "SPH 的一个 substep：从哈希网格获取邻居，计算密度与 DFSPH 系数，进行散度求解，加上重力、黏性和表面张力，进行密度求解，然后耦合并平流粒子，进入下一个 substep。"
+  },
+  "nodes": [
+    {
+      "id": "neighbors",
+      "x": 220,
+      "y": 45.5,
+      "w": 264,
+      "label": {
+        "en": "Neighbors",
+        "ja": "近傍",
+        "ko": "이웃",
+        "fr": "Voisins",
+        "zh-Hans": "邻居"
+      },
+      "detail": {
+        "en": "from the hash grid",
+        "ja": "ハッシュグリッドから",
+        "ko": "해시 그리드에서",
+        "fr": "depuis la grille de hachage",
+        "zh-Hans": "从哈希网格获取"
+      }
+    },
+    {
+      "id": "density",
+      "x": 220,
+      "y": 136.5,
+      "w": 264,
+      "label": {
+        "en": "Density",
+        "ja": "密度",
+        "ko": "밀도",
+        "fr": "Densité",
+        "zh-Hans": "密度"
+      },
+      "detail": {
+        "en": "and DFSPH factor",
+        "ja": "と DFSPH 係数",
+        "ko": "및 DFSPH 계수",
+        "fr": "et facteur DFSPH",
+        "zh-Hans": "与 DFSPH 系数"
+      }
+    },
+    {
+      "id": "divergence",
+      "x": 220,
+      "y": 219,
+      "w": 264,
+      "tone": "accent",
+      "label": {
+        "en": "Divergence solve",
+        "ja": "発散ソルブ",
+        "ko": "발산 풀이",
+        "fr": "Résolution de divergence",
+        "zh-Hans": "散度求解"
+      }
+    },
+    {
+      "id": "forces",
+      "x": 220,
+      "y": 301.5,
+      "w": 264,
+      "label": {
+        "en": "Forces",
+        "ja": "力",
+        "ko": "힘",
+        "fr": "Forces",
+        "zh-Hans": "力"
+      },
+      "detail": {
+        "en": "gravity, viscosity, surface tension",
+        "ja": "重力、粘性、表面張力",
+        "ko": "중력, 점성, 표면 장력",
+        "fr": "gravité, viscosité, capillarité",
+        "zh-Hans": "重力、黏性、表面张力"
+      }
+    },
+    {
+      "id": "pressure",
+      "x": 220,
+      "y": 384,
+      "w": 264,
+      "tone": "accent",
+      "label": {
+        "en": "Density solve",
+        "ja": "密度ソルブ",
+        "ko": "밀도 풀이",
+        "fr": "Résolution de densité",
+        "zh-Hans": "密度求解"
+      }
+    },
+    {
+      "id": "advect",
+      "href": "/guides/physics/coupling/",
+      "x": 220,
+      "y": 466.5,
+      "w": 264,
+      "label": {
+        "en": "Coupling",
+        "ja": "カップリング",
+        "ko": "커플링",
+        "fr": "Couplage",
+        "zh-Hans": "耦合"
+      },
+      "detail": {
+        "en": "then advection",
+        "ja": "次に移流",
+        "ko": "이후 이류",
+        "fr": "puis advection",
+        "zh-Hans": "然后平流"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "neighbors",
+      "to": "density"
+    },
+    {
+      "from": "density",
+      "to": "divergence"
+    },
+    {
+      "from": "divergence",
+      "to": "forces"
+    },
+    {
+      "from": "forces",
+      "to": "pressure"
+    },
+    {
+      "from": "pressure",
+      "to": "advect"
+    },
+    {
+      "from": "advect",
+      "to": "neighbors",
+      "fromSide": "left",
+      "toSide": "left",
+      "via": [
+        [
+          50,
+          466.5
+        ],
+        [
+          50,
+          45.5
+        ]
+      ]
+    }
+  ]
+}

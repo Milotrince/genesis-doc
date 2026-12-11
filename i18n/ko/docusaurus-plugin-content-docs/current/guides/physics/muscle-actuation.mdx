@@ -1,0 +1,175 @@
+---
+sidebar_position: 7
+source_hash: 8237f9358150
+---
+
+# 근육 구동
+
+<Video src="/media/videos/muscle.mp4" label="MPM 구와 FEM 구가 같은 사인파 구동에 따라 수축하고 이완하는 모습" />
+
+근육 재질은 **근섬유**가 내장된 탄성 재질입니다. 매 스텝 구동 값을 설정하면 섬유가 자신의 방향을 따라 응력을 더합니다. 이 응력은 구동 값과 재질의 강성에 비례하므로, 물체는 섬유 방향으로 수축합니다. 두 솔버가 근육을 시뮬레이션하며, 둘 다 같은 호출을 받습니다.
+
+- [`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle)은 물질점법(material point method, MPM) 솔버를 **입자**마다 구동합니다.
+- [`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle)은 유한 요소법(finite element method, FEM) 솔버를 사면체 **요소**마다 구동합니다.
+
+## 최소 예제 {/* #minimal-example */}
+
+[`examples/tutorials/advanced_muscle.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_muscle.py)는 중력이 없는 씬에 MPM 구와 FEM 구를 놓고, 위 영상처럼 둘 다 사인파로 맥동시킵니다. 근육에는 일반적인 변형체에 더해 두 가지가 필요합니다. 첫째는 `Muscle` 재질입니다.
+
+```python title="examples/tutorials/advanced_muscle.py"
+E, nu = 3.0e4, 0.45
+rho = 1000.0
+
+robot_mpm = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.5, 0.2, 0.3),
+        radius=0.1,
+    ),
+    material=gs.materials.MPM.Muscle(
+        E=E,
+        nu=nu,
+        rho=rho,
+        model="neohooken",
+    ),
+)
+
+robot_fem = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.5, -0.2, 0.3),
+        radius=0.1,
+    ),
+    material=gs.materials.FEM.Muscle(
+        E=E,
+        nu=nu,
+        rho=rho,
+        model="stable_neohookean",
+    ),
+)
+```
+
+둘째는 조인트 제어 메서드 대신 매 스텝 전에 호출하는 `set_actuation`입니다.
+
+```python title="examples/tutorials/advanced_muscle.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+scene.reset()
+for i in range(horizon):
+    actu = [0.2 * (0.5 + np.sin(0.01 * np.pi * i))]
+    robot_mpm.set_actuation(actu)
+    robot_fem.set_actuation(actu)
+    scene.step()
+```
+
+두 솔버는 구성 모델에 서로 다른 이름을 붙입니다. MPM은 `"corotation"` 또는 `"neohooken"`을 받고, FEM은 `"linear"`, `"stable_neohookean"`, `"linear_corotated"`를 받습니다. [MPM](../../concepts/physics/soft-solvers/mpm.mdx#muscle) 페이지와 [FEM](../../concepts/physics/soft-solvers/fem.mdx#muscles) 페이지가 각 모델이 계산하는 응력을 설명합니다.
+
+## 타임스텝과 중력 {/* #time-step-and-gravity */}
+
+강성이 큰 연성체(soft body)에는 짧은 적분 간격이 필요합니다. 예제는 [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions)에서 씬 스텝을 0.5 ms로, 각 솔버에서 간격을 0.05 ms로 설정합니다. 그래서 모든 솔버가 씬 스텝마다 `5e-4 / 5e-5 = 10` 서브스텝을 실행합니다. 활성 솔버는 모두 같은 수의 서브스텝을 실행하므로, 각 솔버에 같은 `dt`를 줍니다.
+
+```python title="examples/tutorials/advanced_muscle.py"
+dt = 5e-4
+substep_dt = 5e-5
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=dt,
+        gravity=(0, 0, 0),
+    ),
+    rigid_options=gs.options.RigidOptions(
+        dt=substep_dt,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        dt=substep_dt,
+        lower_bound=(-1.0, -1.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    fem_options=gs.options.FEMOptions(
+        dt=substep_dt,
+        damping=45.0,
+    ),
+    # ...
+)
+```
+
+`gravity=(0, 0, 0)`이면 구가 떠 있으므로, 움직임은 근육에서만 나옵니다. MPM 솔버는 `lower_bound`와 `upper_bound` 사이의 상자 안에서 시뮬레이션하며, 상자 가장자리에 닿은 입자는 그곳에서 멈춥니다. 그러므로 물체의 전체 움직임을 담도록 상자의 크기를 정합니다.
+
+## 근육 그룹과 섬유 방향 {/* #muscle-groups-and-fiber-directions */}
+
+<Video src="/media/videos/worm.mp4" label="벌레 모양의 MPM 물체가 아래쪽 뒷부분 근육 그룹의 수축과 이완으로 앞으로 기어가는 모습" />
+
+나누기 전까지 근육 물체는 하나의 그룹이며([`n_groups`](api:genesis.engine.materials.MPM.muscle.Muscle.n_groups)가 1), 모든 섬유가 +Z 방향입니다. 그러면 구동 값 하나가 물체 전체를 그 축을 따라 수축시키므로, 구는 맥동할 뿐 앞으로 나아가지 않습니다. 물체를 앞으로 나아가게 하려면 물체를 그룹으로 나누고 각 부분에 섬유 방향을 줍니다. 그룹 수는 재질의 `n_groups`로 선언합니다.
+
+```python title="examples/tutorials/advanced_worm.py"
+worm = scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file="meshes/worm/worm.obj",
+        pos=(0.3, 0.3, 0.001),
+        scale=0.1,
+        euler=(90, 0, 0),
+    ),
+    material=gs.materials.MPM.Muscle(
+        E=5e5,
+        nu=0.45,
+        rho=10000.0,
+        model="neohooken",
+        n_groups=4,
+    ),
+    # ...
+)
+
+scene.build(n_envs=3)
+```
+
+빌드 후 [`set_muscle`](api:genesis.engine.entities.mpm_entity.MPMEntity.set_muscle)은 각 단위를 그룹과 섬유 방향에 할당합니다. 단위는 MPM에서는 입자, FEM에서는 요소입니다.
+
+- `muscle_group`: 단위마다 `[0, n_groups)` 범위의 정수 하나입니다.
+- `muscle_direction`: 단위마다 섬유 방향 하나, 또는 모든 단위에 쓰는 벡터 하나입니다. 단위 벡터를 전달합니다. Genesis World는 벡터를 주어진 그대로 사용하며, FEM 솔버는 길이가 1이 아닌 벡터에 예외를 발생시킵니다.
+
+[`examples/tutorials/advanced_worm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_worm.py)는 입자 위치에 따라 벌레를 위아래와 앞뒤로 나눈 네 부분으로 가르고, 모든 섬유를 +Y 방향으로 향하게 합니다.
+
+```python title="examples/tutorials/advanced_worm.py"
+if isinstance(worm.material, gs.materials.MPM.Muscle):
+    pos = worm.get_particles_pos()[0]
+    n_units = worm.n_particles
+elif isinstance(worm.material, gs.materials.FEM.Muscle):
+    pos = worm.get_verts_pos()[0, worm.get_el2v()].mean(dim=1)
+    n_units = worm.n_elements
+else:
+    raise NotImplementedError
+pos_max, pos_min = pos.max(dim=0).values, pos.min(dim=0).values
+pos_range = pos_max - pos_min
+
+lu_thr, fh_thr = 0.3, 0.6
+muscle_group = torch.zeros((n_units,), dtype=gs.tc_int, device=gs.device)
+mask_upper = pos[:, 2] > (pos_min[2] + pos_range[2] * lu_thr)
+mask_fore = pos[:, 1] < (pos_min[1] + pos_range[1] * fh_thr)
+muscle_group[mask_upper & mask_fore] = 0  # upper fore body
+muscle_group[mask_upper & ~mask_fore] = 1  # upper hind body
+muscle_group[~mask_upper & mask_fore] = 2  # lower fore body
+muscle_group[~mask_upper & ~mask_fore] = 3  # lower hind body
+
+muscle_direction = (0.0, 1.0, 0.0)
+
+worm.set_muscle(
+    muscle_group=muscle_group,
+    muscle_direction=muscle_direction,
+)
+```
+
+이제 `set_actuation`은 그룹마다 값 하나를 받으며, 그 형태는 `(n_groups,)`입니다. 아래쪽 뒷부분 그룹만 맥동시키면 벌레가 앞으로 기어갑니다.
+
+```python title="examples/tutorials/advanced_worm.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+scene.reset()
+for i in range(horizon):
+    actu = (0.0, 0.0, 0.0, 1.0 * (0.5 + math.sin(0.005 * math.pi * i)))
+    worm.set_actuation(actu)
+    scene.step()
+```
+
+## 강체 골격으로 연성체 구동 {/* #driving-a-soft-body-with-a-rigid-skeleton */}
+
+근육 재질은 [하이브리드 엔티티(entity)](./hybrid-entities.mdx)의 외피도 이룹니다. 하이브리드 엔티티에서는 강체 골격이 사용자가 제어하는 조인트를 가지고, MPM 외피가 골격의 링크를 따라갑니다. 이 엔티티는 `set_actuation` 대신 조인트를 통해 `control_dofs_position`, `control_dofs_velocity`, `control_dofs_force`로 제어합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [하이브리드 엔티티](./hybrid-entities.mdx): 강체 골격이 구동하는 부드러운 외피입니다.
+- [변형체와 유체](./deformables-and-fluids.mdx): MPM, FEM, PBD, SPH 솔버 중에서 선택합니다.

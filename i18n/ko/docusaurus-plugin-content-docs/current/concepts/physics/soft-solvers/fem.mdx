@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+source_hash: 98f3d9809442
+---
+
+# FEM
+
+유한 요소법(finite element method, FEM) 솔버는 각 엔티티(entity)를 사면체로 메시화하고, 각 사면체의 변형을 네 꼭짓점의 위치에서 계산합니다. 재질의 구성 모델은 그 변형을 꼭짓점에 작용하는 힘으로 바꿉니다. 그런 다음 각 서브스텝은 명시적 갱신이나 암시적 풀이로 꼭짓점을 진행합니다.
+
+<Diagram id="fem-substep" />
+
+엔티티의 재질인 [`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic), [`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle), [`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth)가 FEM 솔버를 선택하고, [`gs.options.FEMOptions`](api:genesis.options.solvers.FEMOptions)가 그 솔버를 설정합니다. 다음 외팔보는 한쪽 끝이 고정되어 있고 중력을 받아 처집니다.
+
+```python
+import genesis as gs
+
+gs.init()
+scene = gs.Scene(fem_options=gs.options.FEMOptions(use_implicit_solver=True))
+
+beam_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.5, 0.06, 0.06)),
+    material=gs.materials.FEM.Elastic(E=1e6, nu=0.2, model="linear_corotated"),
+)
+# The box spans -0.25 to 0.25 m along x in the frame of its morph, so this clamps its left end
+beam_spec.select(gs.indices.Vertex.in_box((-0.25, -0.03, -0.03), (-0.249, 0.03, 0.03))).set_is_fixed(True)
+beam = scene.add_entity(spec=beam_spec)
+
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## 사면체 요소 {/* #tetrahedral-elements */}
+
+엔티티를 추가하면 Genesis World는 TetGen으로 morph의 표면을 사면체화하고 그 결과를 디스크에 캐시합니다. morph가 메시의 품질을 정합니다. [`maxvolume`](api:genesis.options.morphs.Box.maxvolume)은 사면체 부피의 상한이므로, 값이 작을수록 요소가 많아지고, 변형의 해상도가 높아지고, 서브스텝당 비용이 커집니다.
+
+각 사면체는 하나의 **요소**입니다. 빌드할 때 솔버는 꼭짓점의 정지 위치 $\mathbf x_0, \dots, \mathbf x_3$에서 요소마다 두 가지 양을 저장합니다. 정지 모서리 행렬 $[\,\mathbf x_0 - \mathbf x_3,\ \mathbf x_1 - \mathbf x_3,\ \mathbf x_2 - \mathbf x_3\,]$의 역행렬 $\mathbf B$와 정지 부피 $V$입니다. 꼭짓점이 반대 방향으로 정렬된 요소는 빌드할 때 오류를 발생시킵니다. 질량은 꼭짓점에 집중됩니다. 각 요소는 네 꼭짓점 각각에 $\rho V / 4$를 줍니다.
+
+시뮬레이션 중 요소의 [변형 기울기](./index.mdx#deformation-and-stress)는 현재 위치에서 같은 방식으로 만든 변형된 모서리 행렬 $\mathbf D$에 $\mathbf B$를 곱한 값입니다.
+
+$$\mathbf F = \mathbf D\,\mathbf B, \qquad J = \det \mathbf F .$$
+
+사면체 내부의 변위는 네 꼭짓점에 대해 선형이므로, $\mathbf F$는 요소 안에서 일정합니다. 재질의 모델은 제1 Piola-Kirchhoff 응력 $\mathbf P = \partial\psi/\partial\mathbf F$를 주고, 요소는 $-V\,\mathbf P\,\mathbf B^\top$의 각 열을 처음 세 꼭짓점에 하나씩 적용하고 그 합의 음수를 네 번째 꼭짓점에 적용합니다. 따라서 요소의 힘은 합이 0이 되고 운동량을 보존합니다.
+
+## 탄성 모델 {/* #elastic-models */}
+
+[`model`](api:genesis.engine.materials.FEM.elastic.Elastic.model)은 Lamé 계수 $\mu$와 $\lambda$로 표현한 변형 에너지 밀도 $\psi(\mathbf F)$를 선택하며, Genesis World는 이 계수를 [`E`](api:genesis.engine.materials.FEM.elastic.Elastic.E)와 [`nu`](api:genesis.engine.materials.FEM.elastic.Elastic.nu)에서 유도합니다. 저희는 기본값으로 `"linear"`를 씁니다.
+
+- **`"linear"`:** 미소 변형률 $\boldsymbol\varepsilon = \tfrac12(\mathbf F + \mathbf F^\top) - \mathbf I$에 대해 $\psi = \mu\lVert\boldsymbol\varepsilon\rVert_F^2 + \tfrac{\lambda}{2}(\operatorname{tr}\boldsymbol\varepsilon)^2$입니다. 응력은 $\mathbf F$에 대해 선형이고 Hessian은 일정합니다. $\boldsymbol\varepsilon$은 항등 행렬에서만 0이므로, 회전한 요소는 변형된 것으로 읽힙니다. 큰 회전에서 이 모델은 가짜 응력을 만들고, 요소가 커집니다.
+- **`"stable_neohookean"`:** $\lambda' = \lambda + \mu$, $\alpha = 1 + \mu/\lambda'$에 대해 $\psi = \tfrac12\left[\mu(\lVert\mathbf F\rVert_F^2 - 3) + \lambda'(J - \alpha)^2\right]$입니다. $\lambda$를 이동한 덕분에 미소 변형에서 선형 모델과 같은 강성을 가지며, $\alpha$는 정지 형상에 응력이 없게 합니다. 에너지에 $J$의 로그가 없으므로 퇴화하거나 뒤집힌 요소에서도 유한하게 유지되며, 따라서 큰 변형과 많은 접촉에 적합합니다.
+- **`"linear_corotated"`:** 요소의 좌표계에서 측정한 선형 에너지입니다. 솔버는 각 서브스텝을 시작할 때 $\mathbf F$의 극분해에서 회전 $\mathbf R$을 추출하고, $\boldsymbol\varepsilon = \tfrac12(\mathbf R^\top\mathbf F + \mathbf F^\top\mathbf R) - \mathbf I$를 계산합니다. 그러면 회전에는 에너지가 들지 않고, 늘어남에 대한 응답은 선형으로 유지됩니다.
+
+아래 그림은 중력을 받는 삼각형 보에서 세 모델을 실행하며, 각 응력 공식은 사면체에서 삼각형으로 축소했습니다. 같은 `E`와 `nu`에서 선형 보는 더 아래로 처지고 굽으면서 늘어나지만, stable Neo-Hookean 보와 corotated 보는 면적을 유지합니다.
+
+<FemBeam />
+
+명시적 솔버는 모델의 응력을 계산하고, 암시적 솔버는 그 Hessian도 계산합니다. 각 솔버는 세 모델 중 두 모델에 대해 구현되어 있습니다.
+
+| `model` | 명시적 솔버 | 암시적 솔버 |
+|---|---|---|
+| `"linear"` | 예 | 예 |
+| `"stable_neohookean"` | 예 | 아니요: 커널이 컴파일될 때 오류를 발생시킵니다 |
+| `"linear_corotated"` | 아니요: 커널이 컴파일될 때 오류를 발생시킵니다 | 예 |
+
+## 명시적 적분 {/* #explicit-integration */}
+
+명시적 솔버가 기본값입니다(`use_implicit_solver=False`). 길이 $\Delta t$의 각 서브스텝은 탄성력으로 모든 꼭짓점의 속도를 갱신한 다음, 새 속도로 위치를 갱신합니다.
+
+$$\mathbf v \leftarrow e^{-\Delta t\,c}\left(\mathbf v + \Delta t\,\mathbf f / m\right) + \Delta t\,\mathbf g, \qquad \mathbf x \leftarrow \mathbf x + \Delta t\,\mathbf v,$$
+
+여기서 $c$는 [`damping`](api:genesis.options.solvers.FEMOptions.damping)으로, 중력을 제외한 속도의 감쇠율이며 단위는 1/s입니다. 서브스텝 하나의 비용은 요소에 대한 한 번의 패스와 꼭짓점에 대한 한 번의 패스이며, 선형 풀이는 없습니다.
+
+이 갱신은 서브스텝이 탄성파가 가장 작은 요소를 가로지르는 시간보다 짧을 때만 안정적입니다. 그 시간은 `E`가 커질수록, `nu`가 0.5에 가까워질수록, 요소가 작아질수록 줄어들므로, 강성이 크거나 메시가 촘촘한 물체에는 짧은 서브스텝이 많이 필요합니다. 위치가 NaN이 되면 Genesis World는 오류를 보고하고 더 짧은 타임스텝을 제안합니다. 솔버의 간격은 `FEMOptions`의 [`dt`](api:genesis.options.solvers.FEMOptions.dt)나 `SimOptions`의 [`substeps`](api:genesis.options.solvers.SimOptions.substeps)로 설정합니다.
+
+## 암시적 적분 {/* #implicit-integration */}
+
+[`use_implicit_solver=True`](api:genesis.options.solvers.FEMOptions.use_implicit_solver)이면 각 서브스텝은 후진 오일러 스텝을 진행합니다. 솔버는 다음 증분 에너지를 최소화하는 끝 위치 $\mathbf x$를 찾습니다.
+
+$$E(\mathbf x) = \sum_i \frac{m_i}{2\Delta t^2}\lVert\mathbf x_i - \tilde{\mathbf x}_i\rVert^2 + \sum_e V_e\,\psi(\mathbf F_e) + E_\text{damping}(\mathbf x),$$
+
+여기서 $\tilde{\mathbf x}_i = \mathbf x_i^n + \Delta t\,\mathbf v_i^n + \Delta t^2\,\mathbf g$는 탄성력이 없을 때 각 꼭짓점이 도달할 위치입니다. 새 속도는 변위를 $\Delta t$로 나눈 값입니다. 이 스텝은 명시적 한계보다 훨씬 긴 서브스텝에서도 안정적이므로, 강성이 큰 물체를 적은 서브스텝으로 실행할 수 있습니다. 그 대가로 서브스텝마다 선형 풀이가 하나 필요합니다.
+
+솔버는 뉴턴 방법으로 $E$를 최소화합니다. 각 뉴턴 반복은 전처리 켤레 기울기법(preconditioned conjugate gradient, PCG)으로 Hessian의 선형 시스템을 풉니다. 전처리기는 Hessian의 3x3 대각 블록과, 각 엔티티의 꼭짓점 클러스터의 강체 운동에 대한 거친 보정을 결합합니다. `FEMOptions`의 다음 옵션이 이 풀이를 제어합니다.
+
+| 옵션 | 기본값 | 효과 |
+|---|---|---|
+| [`n_newton_iterations`](api:genesis.options.solvers.FEMOptions.n_newton_iterations) | `1` | 서브스텝당 뉴턴 반복 횟수. |
+| [`newton_dx_threshold`](api:genesis.options.solvers.FEMOptions.newton_dx_threshold) | `1e-6` m | 한 반복 동안 꼭짓점의 이동이 제곱평균제곱근으로 이 값보다 작아지면 해당 환경은 반복을 멈춥니다. |
+| [`n_pcg_iterations`](api:genesis.options.solvers.FEMOptions.n_pcg_iterations) | `500` | 뉴턴 반복당 PCG 반복 횟수. |
+| [`pcg_threshold`](api:genesis.options.solvers.FEMOptions.pcg_threshold) | 단정밀도에서 `1e-6`, 배정밀도에서 `1e-9` | PCG가 멈추는 잔차 제곱의 감소율. 위치 오차는 그 제곱근에 비례합니다. |
+| [`n_linesearch_iterations`](api:genesis.options.solvers.FEMOptions.n_linesearch_iterations) | `0` | 각 뉴턴 스텝 뒤의 백트래킹 스텝 수. `0`이면 모든 뉴턴 스텝을 그대로 적용합니다. |
+
+암시적 솔버의 두 모델은 모두 에너지가 끝 위치에 대해 2차입니다. 선형 모델은 항상 그렇고, corotated 모델은 서브스텝 시작 시점에 $\mathbf R$을 고정하기 때문에 그렇습니다. 따라서 Hessian은 서브스텝 안에서 일정하고, `pcg_threshold`까지 푼 뉴턴 반복 한 번으로 최솟값에 도달합니다. 그래서 저희는 기본값으로 반복 한 번에 선 탐색 없음을 씁니다. 근육도 에너지를 2차로 유지합니다([근육](#muscles) 참고).
+
+암시적 솔버는 Rayleigh 모델로 감쇠하며, $E_\text{damping}$은 질량 항과 강성 항을 더합니다.
+
+$$E_\text{damping} = \sum_i \frac{\alpha\,m_i}{2\Delta t}\lVert\mathbf x_i - \mathbf x_i^n\rVert^2 + \sum_e \frac{\beta\,V_e}{2\Delta t}\,\delta\mathbf F_e : \frac{\partial^2\psi}{\partial\mathbf F^2} : \delta\mathbf F_e ,$$
+
+여기서 $\delta\mathbf F_e$는 서브스텝 동안 $\mathbf F_e$의 변화량입니다. [`damping_alpha`](api:genesis.options.solvers.FEMOptions.damping_alpha)($\alpha$, 기본값 `0.5`)는 모든 운동을 질량에 비례해 늦추고, [`damping_beta`](api:genesis.options.solvers.FEMOptions.damping_beta)($\beta$, 기본값 `5e-4`)는 변형을 강성에 비례해 감쇠하므로 강성이 큰 메시의 빠른 진동부터 제거합니다. `damping`은 명시적 솔버에만 적용됩니다.
+
+강성이 큰 물체, 긴 타임스텝, 그리고 암시적 솔버를 요구하는 SAP 커플러를 통한 접촉에는 암시적 솔버를 선택합니다. stable Neo-Hookean 모델, 또는 씬이 어차피 짧은 서브스텝으로 실행되는 연성체(soft body)에는 명시적 솔버를 선택합니다.
+
+## 근육 {/* #muscles */}
+
+`FEM.Muscle`은 섬유를 가진 `FEM.Elastic`입니다. 각 요소는 정지 섬유 방향 $\mathbf m$(기본값 `(0, 0, 1)`)과 [`n_groups`](api:genesis.engine.materials.FEM.muscle.Muscle.n_groups)개 중 하나의 근육 그룹을 가집니다. 그룹의 구동량 $a$는 섬유 방향의 능동 응력을 더하며, 강성 $k$는 `E`와 같습니다.
+
+$$\mathbf P_\text{active} = k\,a\,\mathbf d\,\mathbf m^\top, \qquad \mathbf d = \frac{\mathbf F\mathbf m}{\lVert\mathbf F\mathbf m\rVert},$$
+
+따라서 양수 $a$는 섬유의 변형된 방향인 $\mathbf d$를 따라 요소를 수축시킵니다. 명시적 솔버는 현재 $\mathbf F$에서 $\mathbf d$를 구합니다. 암시적 솔버는 서브스텝 시작 시점에서 $\mathbf d$를 구하며, 이로써 에너지가 끝 위치에 대해 2차로 유지됩니다. 그룹과 방향은 [`set_muscle`](api:genesis.engine.entities.fem_entity.FEMEntity.set_muscle)로 설정하고, 구동량은 각 스텝 전에 [`set_actuation`](api:genesis.engine.entities.fem_entity.FEMEntity.set_actuation)으로 설정합니다. 제어 루프는 [근육 구동](../../../guides/physics/muscle-actuation.mdx)에서 다룹니다.
+
+## 구속된 꼭짓점 {/* #constrained-vertices */}
+
+[`set_vertex_constraints`](api:genesis.engine.entities.fem_entity.FEMEntity.set_vertex_constraints)는 꼭짓점을 목표 위치에 고정하거나 강체 링크를 따라가게 합니다. 명시적 솔버에서 하드 구속 조건은 각 서브스텝 뒤에 꼭짓점의 위치를 목표로 설정하고 속도를 0으로 설정합니다. 소프트 구속 조건은 강성 $k$의 임계 감쇠 스프링으로 꼭짓점을 당기며, 이 스프링은 후진 오일러로 적분하므로 어떤 $k$에서도 안정적입니다. 암시적 솔버는 풀이 내내 두 종류의 꼭짓점을 모두 목표에 고정합니다. [`max_vertex_constraints`](api:genesis.options.solvers.FEMOptions.max_vertex_constraints)는 엔티티 스펙이 고정하는 꼭짓점을 제외하고, 환경당 구속되는 꼭짓점 수의 상한을 정합니다.
+
+## 천과 IPC 커플러 {/* #cloth-and-the-ipc-coupler */}
+
+`FEM.Cloth`는 얇은 셸을 시뮬레이션하며, [IPC 커플러](../../../guides/physics/coupling/ipc-coupler.mdx)에서만 동작합니다. 이 엔티티는 사면체화 없이 용접된 표면 메시의 삼각형을 요소로 유지합니다. IPC 커플러는 이 엔티티를 [`thickness`](api:genesis.engine.materials.FEM.cloth.Cloth.thickness)(미터 단위)로 설정하는 변형률 제한 Baraff-Witkin 셸로 시뮬레이션하며, [`bending_stiffness`](api:genesis.engine.materials.FEM.cloth.Cloth.bending_stiffness)를 설정하면 굽힘 항을 더합니다.
+
+IPC 커플러에서는 FEM 솔버가 자체 힘 계산과 풀이를 건너뛰고, 커플러가 모든 FEM 엔티티를 직접 시뮬레이션합니다. 부피를 가진 엔티티는 `model`과 관계없이 `E`와 `nu`에서 구한 커플러 자체의 stable Neo-Hookean 모델로 시뮬레이션합니다. 그러면 이 페이지의 적분, 감쇠, 풀이 옵션은 효과가 없습니다. FEM 엔티티가 서로, 천과, 또는 강체와 상호 관통 없이 유지되어야 할 때 IPC 커플러를 사용합니다.
+
+## 더 읽을거리 {/* #further-reading */}
+
+무료 책 [Physics-Based Simulation](https://phys-sim-book.github.io/)은 이 페이지의 방법을 유도합니다.
+
+- [Strain energy](https://phys-sim-book.github.io/hyperelasticity/strain-energy/strain_energy.html): 에너지 밀도, 회전 불변성, 극분해.
+- [Linear finite elements](https://phys-sim-book.github.io/finite-element-method/linear-finite-elements/linear_FEM.html): 선형 요소의 변형 기울기, 질량 행렬(mass matrix), 탄성력.
+- [3D elastodynamics](https://phys-sim-book.github.io/finite-element-method/3d-elastodynamics/3d_elastodynamics.html): 사면체에 대한 같은 이산화.
+- [Implicit time integration](https://phys-sim-book.github.io/simulation-with-optimization/discrete-space-and-time/implicit_time_integration.html): 암시적 솔버가 최소화 문제로 푸는 후진 오일러.
+
+## 참고 문헌 {/* #references */}
+
+- Smith, B., Goldade, T., Kim, T. "Stable Neo-Hookean Flesh Simulation." ACM TOG 2018.
+
+## 참고 항목 {/* #see-also */}
+
+- [연성체 솔버](./index.mdx): 모든 연성체 솔버가 공유하는 변형 기울기와 Lamé 계수.
+- [변형체와 유체](../../../guides/physics/deformables-and-fluids.mdx): 씬에서 FEM 엔티티를 빌드하고 실행하는 방법.
+- [SAP 커플러](../../../guides/physics/coupling/sap-coupler.mdx): 암시적 솔버를 쓰는 강체-FEM 접촉.

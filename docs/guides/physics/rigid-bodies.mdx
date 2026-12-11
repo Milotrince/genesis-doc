@@ -1,0 +1,76 @@
+---
+sidebar_position: 1
+---
+
+# Rigid bodies
+
+A rigid entity is a solid that keeps its shape, simulated by the rigid solver. It is the default kind of entity in Genesis World, and it covers most of robotics: arms, grippers, mobile bases, and the props they handle. Its material, [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid), is also the default `material` of [`scene.add_entity`](api:genesis.engine.scene.Scene.add_entity), so a morph alone adds one:
+
+```python
+box = scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+franka = scene.add_entity(gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"))
+```
+
+Both calls return a [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity). The box is a single body, while the Franka is **articulated**: a tree of rigid **links** connected by **joints**. Each link carries collision **geoms**, the shapes that make contact, and each joint adds the **degrees of freedom** (**dofs**) it moves along:
+
+<Diagram id="rigid-entity-tree" />
+
+## Structure of an entity
+
+An entity exposes its structure as `entity.links` and `entity.joints`, with their counts `n_links` and `n_joints`, and its dof count as `n_dofs`. A free body has 6 dofs, 3 for translation and 3 for rotation, and a fixed one has none. Read the base pose with `get_pos()` and `get_quat()`, which returns a quaternion in `(w, x, y, z)` order, and the joint positions with `get_dofs_position()`. [Control your robot](../get-started/control-your-robot.mdx) drives those dofs with the built-in controller.
+
+The morph sets whether the base of the entity is fixed to the world or free. An MJCF file states its base joint itself. A URDF base and a primitive are free unless you pass `fixed=True` to the morph. [Loading assets](../assets/loading-assets.mdx) covers the morph options.
+
+## Physical properties
+
+The material sets the density and the friction of every collision geom of the entity:
+
+```python
+box = scene.add_entity(
+    gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)),
+    material=gs.materials.Rigid(
+        rho=1000.0,  # density in kg/m^3, which sets the mass
+        friction=1.0,  # sliding (Coulomb) friction coefficient
+        friction_torsional=0.005,  # resists spin about the contact normal, in meters
+        friction_rolling=0.0001,  # resists rolling about the contact tangents, in meters
+    ),
+)
+```
+
+When you leave [`rho`](api:genesis.engine.materials.rigid.Rigid.rho) unset, Genesis World uses a typical density, a lower one for a plain object than for an articulated robot, so set it whenever the mass matters.
+
+Torsional and rolling friction each add work to the constraint solve on every contact, so they are opt-in at the scene level. Enable them with [`enable_torsional_friction`](api:genesis.options.solvers.RigidOptions.enable_torsional_friction) and [`enable_rolling_friction`](api:genesis.options.solvers.RigidOptions.enable_rolling_friction) on [`gs.options.RigidOptions`](api:genesis.options.solvers.RigidOptions), together with the elliptic friction cone if resting objects must stay put:
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        friction_cone=gs.friction_cone.elliptic,  # exact isotropic cone
+        enable_torsional_friction=True,
+        enable_rolling_friction=True,  # requires enable_torsional_friction
+    ),
+)
+```
+
+The pyramidal [`friction_cone`](api:genesis.options.solvers.RigidOptions.friction_cone) is easier to solve but lets a resting stack creep slowly. The elliptic cone holds it. With the Newton [`constraint_solver`](api:genesis.options.solvers.RigidOptions.constraint_solver), it also selects the `signorini` contact resolution, which bounds friction by the normal force the contact has developed. A body sliding on a flat floor then decelerates at `friction` times gravity instead of lifting off. Set `contact_resolution` yourself to override that choice. [Constraint model](../../concepts/physics/rigid-solver/constraints.mdx) shows both cones.
+
+Two examples isolate one coefficient each. [`examples/rigid/torsional_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/torsional_grasp.py) pinches a ball between two plates and spins it, and only `friction_torsional` resists the spin of the point contact. [`examples/rigid/rolling_coast.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/rolling_coast.py) rolls two balls side by side, and only the one with a `friction_rolling` coefficient coasts to a stop.
+
+## Properties of selected links and geoms
+
+To give some links or geoms their own density or friction, build the entity from an entity spec, [`gs.entities.Rigid`](api:genesis.options.entities.Rigid), and select those parts on it before adding it. Here the fingers of a Franka grip harder than the rest of the arm:
+
+```python
+franka_spec = gs.entities.Rigid(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+franka_spec.select(gs.indices.Link.named("left_finger", "right_finger")).set_friction(1.5)
+franka = scene.add_entity(spec=franka_spec)
+```
+
+[`gs.indices.Link`](api:genesis.options.indices.Link) selects links by name or glob pattern, and [`gs.indices.Geom`](api:genesis.options.indices.Geom) selects collision geoms by name or by their order in the asset. A selection sets `set_rho`, `set_friction`, `set_friction_torsional`, and `set_friction_rolling`. The finest level wins: a value set on geoms overrides one set on their links, which overrides the material. [`examples/rigid/franka_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/franka_cube.py) narrows the selection to the fingertip pads, and [Entity spec and part selection](../../api/engine/entity/entity-spec.mdx) lists every selector and setter.
+
+## See also
+
+- [Joints and actuators](./joints-and-actuators.mdx): the damping, armature, and controller gains of each dof.
+- [Control your robot](../get-started/control-your-robot.mdx): position, velocity, and force control of a rigid robot.
+- [Rigid solver](../../concepts/physics/rigid-solver/index.mdx): the contact and constraint model behind rigid dynamics.

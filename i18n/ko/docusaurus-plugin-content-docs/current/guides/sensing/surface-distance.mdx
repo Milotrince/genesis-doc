@@ -1,0 +1,65 @@
+---
+sidebar_position: 6
+source_hash: 0457aeebe23c
+---
+
+# 표면 거리
+
+[`gs.sensors.SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe)는 링크 위의 하나 이상의 프로브 점에서, 추적하는 링크 집합의 가장 가까운 메시 표면까지의 거리를 보고합니다. 프로브는 링크와 함께 움직이므로, 이 센서는 로봇의 각 점이 그 물체들에 얼마나 가까운지를 매 스텝 측정합니다. 접근 및 파지 계획에 사용하거나, 정책의 거리 관측값으로 사용합니다.
+
+<Video src="/media/videos/proximity.mp4" label="손바닥과 손가락 끝에 프로브를 단 Shadow Hand와, 각 프로브에서 오리 메시 위의 가장 가까운 점까지 이은 선" />
+
+전체 스크립트는 [`examples/sensors/surface_distance_shadowhand.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/surface_distance_shadowhand.py)입니다. Shadow Hand의 손바닥과 손가락 끝에 프로브를 장착하고, 키보드로 손을 움직이는 동안 오리 메시와 상자까지의 거리를 측정합니다.
+
+## 최소 예제 {/* #minimal-example */}
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/shadow_hand/shadow_hand.urdf"))
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.06, pos=(-0.2, 0.4, 0.6)),
+)
+
+sensor = scene.add_sensor(
+    gs.sensors.SurfaceDistanceProbe(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("palm").idx_local,
+        probe_local_pos=((0.0, 0.0, 0.0),),  # one probe at the origin of the palm link
+        probe_radius=0.5,  # sensing range, m
+        track_link_idx=(duck.base_link_idx,),
+    )
+)
+
+scene.build()
+scene.step()
+
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+```
+
+## 프로브와 추적 링크 {/* #probes-and-tracked-links */}
+
+프로브는 링크의 프레임에 고정된 점입니다. `probe_local_pos`는 프로브마다 미터 단위의 `(x, y, z)` 오프셋 하나를 담으며, 모든 프로브는 엔티티(entity) `entity_idx`의 링크 `link_idx_local` 위에 있습니다. 예제처럼 손가락 끝과 손바닥에 여러 프로브를 두면 손 전체가 물체에 어떻게 접근하는지 보여 줍니다.
+
+`track_link_idx`는 거리를 측정할 링크를 **전역** 링크 인덱스로 나열합니다. 이 인덱스는 추적하는 엔티티에서 읽습니다. 단일 링크 메시는 `duck.base_link_idx`, 관절형 엔티티의 한 링크는 `entity.get_link(name).idx`입니다. 센서는 그 링크들에 있는 모든 메시 geom의 삼각형까지 측정하므로, 각 거리는 실제 표면까지의 거리입니다.
+
+[`probe_radius`](api:genesis.options.sensors.options.SurfaceDistanceProbe.probe_radius)는 각 프로브의 감지 범위입니다. 이 범위 안에 추적하는 표면이 없는 프로브는 `probe_radius`를 읽습니다.
+
+## 센서 읽기 {/* #reading-the-sensor */}
+
+`read()`는 각 프로브에서 가장 가까운 추적 표면까지의 거리를 반환합니다. `nearest_points` 속성은 그 표면 위의 대응점을 월드 프레임으로 담고, `nearest_points_ground_truth`는 참값(ground truth) 읽기의 점을 담습니다.
+
+```python
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+points = sensor.nearest_points  # m, world frame, shape (n_envs, n_probes, 3)
+```
+
+`nearest_points`는 병렬 환경이 없는 씬에서도 맨 앞 환경 축을 유지하며, 이때 그 길이는 1입니다. Genesis World는 매 스텝 이 값을 기록하므로, 첫 `scene.step()` 전까지는 0을 담습니다. 범위 안에 표면이 없는 프로브는 자신의 위치를 가장 가까운 점으로 보고합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [레이캐스터 센서](./raycaster.mdx): 가장 가까운 표면까지가 아니라 고정된 레이를 따른 거리입니다.
+- [센서](./index.mdx): 측정값과 참값 읽기, 이력, `scene.read_sensors()`를 사용한 배치 읽기입니다.

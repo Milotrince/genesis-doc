@@ -1,0 +1,100 @@
+---
+sidebar_position: 1
+source_hash: f95689130ad7
+---
+
+# IMU
+
+**惯性测量单元（inertial measurement unit，IMU）**像机载传感器一样报告刚体实体（entity）某个连杆的运动：加速度计给出的线加速度、陀螺仪给出的角速度，以及磁力计给出的局部磁场。可用于为状态估计器提供输入、用逼真的本体感知训练策略，或记录某个连杆的动力学。
+
+<Video src="/media/videos/imu.mp4" label="一台 Franka 机械臂的手上装有 IMU，正在画圆，旁边是加速度计真值与测量值的实时曲线" />
+
+完整脚本是 [`examples/sensors/imu_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/imu_franka.py)，它让 Franka 的手做圆周运动，并实时绘制 IMU 读数。
+
+## 最小示例 {/* #minimal-example */}
+
+用 [`gs.sensors.IMU`](api:genesis.options.sensors.options.IMU) 把 IMU 挂到一个连杆上，用 `idx` 指定实体，用 `idx_local` 指定连杆：
+
+```python
+end_effector = franka.get_link("hand")
+
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+    )
+)
+
+scene.build()
+
+for _ in range(1000):
+    scene.step()
+    data = imu.read()
+    acc = data.lin_acc  # m/s^2, shape ([n_envs,] 3)
+```
+
+`read()` 返回一个 [`IMUReturnType`](api:genesis.engine.sensors.imu.IMUReturnType) 命名元组，字段为 `lin_acc`（m/s²）、`ang_vel`（rad/s）和 `mag`。每个字段的形状为 `([n_envs,] 3)`，并以传感器坐标系表示。
+
+## IMU 测量什么 {/* #what-the-imu-measures */}
+
+传感器坐标系是其连杆的坐标系经 `pos_offset` 平移、经 `euler_offset` 旋转后的结果，因此三项读数都随连杆一起转动。
+
+加速度计报告**比力**：传感器的加速度减去重力。因此静止的 IMU 沿其局部向上轴读到约 `(0, 0, 9.81)` m/s²，与真实加速度计一致。
+
+当 `pos_offset` 使传感器偏离连杆原点时，Genesis World 会加上切向项 `α × r` 和向心项 `ω × (ω × r)`，使旋转连杆的读数等于该偏移处的 IMU 实际感受到的加速度。
+
+磁力计读取一个均匀磁场 [`magnetic_field`](api:genesis.options.sensors.options.IMU.magnetic_field)，它在世界坐标系中给出，并在传感器坐标系中报告。当航向估计依赖于磁场时，请把它设为你所建模场地的磁场。
+
+## 安装传感器 {/* #mounting-the-sensor */}
+
+`pos_offset` 和 `euler_offset` 相对于连杆坐标系放置传感器。设置 `draw_debug=True` 时，查看器会在传感器处绘制三个箭头：红色表示加速度，绿色表示角速度，蓝色表示磁场。
+
+```python
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+        pos_offset=(0.0, 0.0, 0.15),  # meters, in the link frame
+        euler_offset=(0.0, 0.0, 0.0),  # extrinsic x-y-z, degrees
+        draw_debug=True,
+    )
+)
+```
+
+## 为传感器的非理想因素建模 {/* #modeling-sensor-imperfections */}
+
+在设置非理想因素之前，IMU 是理想的。它的三个通道各自接受一组逐轴参数，以前缀 `acc_`、`gyro_` 或 `mag_` 命名，其值可从你所建模 IMU 的数据手册中读取：
+
+- [`acc_noise`](api:genesis.options.sensors.options.IMU.acc_noise)、`gyro_noise`、`mag_noise`：每个读数的白噪声。
+- [`acc_bias`](api:genesis.options.sensors.options.IMU.acc_bias)、`gyro_bias`、`mag_bias`：常值偏置，即传感器校准前表现出的偏移。
+- [`acc_random_walk`](api:genesis.options.sensors.options.IMU.acc_random_walk)、`gyro_random_walk`、`mag_random_walk`：随步数累积的漂移，状态估计器需要跟踪它。
+- [`acc_resolution`](api:genesis.options.sensors.options.IMU.acc_resolution)、`gyro_resolution`、`mag_resolution`：数字输出的量化。
+- [`acc_cross_axis_coupling`](api:genesis.options.sensors.options.IMU.acc_cross_axis_coupling)、`gyro_cross_axis_coupling`、`mag_cross_axis_coupling`：轴间失准。
+
+读出的 [`delay`](api:genesis.options.sensors.options.IMU.delay) 和 [`jitter`](api:genesis.options.sensors.options.IMU.jitter) 作用于全部三个通道。下面摘自示例的代码按数据手册式的规格设置噪声、漂移和失准：
+
+```python title="examples/sensors/imu_franka.py"
+imu = scene.add_sensor(
+    gs.sensors.IMU(
+        entity_idx=franka.idx,
+        link_idx_local=end_effector.idx_local,
+        pos_offset=(0.0, 0.0, 0.15),
+        acc_cross_axis_coupling=(0.0, 0.01, 0.02),
+        gyro_cross_axis_coupling=(0.03, 0.04, 0.05),
+        acc_noise=(0.01, 0.01, 0.01),
+        gyro_noise=(0.01, 0.01, 0.01),
+        acc_random_walk=(0.001, 0.001, 0.001),
+        gyro_random_walk=(0.001, 0.001, 0.001),
+        delay=0.01,
+        jitter=0.01,
+        draw_debug=True,
+    )
+)
+```
+
+`read()` 返回带有这些非理想因素的读数，`read_ground_truth()` 返回不带它们的读数，两者形状相同。两者都接受可选的 `envs_idx` 来选择环境。[IMU 参考](../../api/engine/sensors/imu.mdx)列出了每个参数。
+
+## 另请参阅 {/* #see-also */}
+
+- [记录数据](./recorders.mdx)：像示例那样把 IMU 读数保存到文件或实时绘图。
+- [传感器](./index.mdx)：历史、用 `scene.read_sensors()` 批量读取，以及延迟与噪声如何组合。

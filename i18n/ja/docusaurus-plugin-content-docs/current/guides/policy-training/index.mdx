@@ -1,0 +1,11 @@
+---
+source_hash: ea5f6834de33
+---
+
+# 方策の学習
+
+ここにある強化学習（reinforcement learning、RL）の例はどれも、1 つの GPU 上で数千の環境が並列にステップを進める、同じ 1 つのループに従います。
+
+<Diagram id="rl-loop" />
+
+最小の完全なパイプラインである [RL による歩行方策の学習](./examples/locomotion.mdx)から始めます。バッチ化された環境が初めてなら、その前に[並列シミュレーション](../get-started/parallel-simulation.mdx)を読みます。ループを速く保つ方法は、[効率的な RL 環境の書き方](../performance/efficient-environments.mdx)を参照します。

@@ -1,0 +1,94 @@
+---
+sidebar_position: 1.5
+---
+
+# Tuning simulation parameters
+
+An object that explodes, jitters, slips, or tunnels in a rigid scene traces back to the model, the commands, or a Genesis World setting. Check the model and the commands first, then change one setting at a time in the order below, because a later setting cannot fix what an earlier one got wrong. For error messages and for capturing a failing run, see [Troubleshooting](../get-started/troubleshooting.mdx).
+
+## Find your symptom
+
+| Symptom | Where to start |
+|---|---|
+| NaNs, or objects flying apart | The [initial state and collision geometry](#before-changing-solver-settings), then a smaller [integration interval](#time-step-and-substeps). |
+| Thin or fast objects passing through each other | The collision thickness against the motion per substep, in [Time step and substeps](#time-step-and-substeps). |
+| Resting objects jittering or creeping | The [contact geometry and friction model](#contact-behavior), then [solver convergence](#solver-convergence-and-precision). |
+| A grasped object slipping or twisting | [Friction and contact geometry](#contact-behavior), and the [force range](#joint-and-controller-behavior) of the gripper. |
+| A robot tracking slowly or oscillating | [Joint properties, gains, and commands](#joint-and-controller-behavior). |
+| An error about the capacity of a contact buffer | The buffer-specific instructions in [Troubleshooting](../get-started/troubleshooting.mdx). |
+| Too much time per step | A measurement with [Profiling](../performance/profiling.mdx), before you cut substeps or iterations. |
+
+## Before changing solver settings
+
+1. Reduce the scene to the smallest script that still shows the problem.
+2. Check units, masses, inertias, joint axes, and joint limits against the intended model.
+3. Show the collision geometry with `vis_options=gs.options.VisOptions(debug=True)`, and look for initial overlaps and unwanted self-collision.
+4. Check the controller targets and force limits, including abrupt target changes and targets beyond the joint limits.
+
+Choose a measure of success before you change anything, such as penetration depth, drift, tracking error, task completion, or time per step. After each change, rerun the script from the same initial state with the same command sequence. A `.gstraj` [recording](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files) shows the original failure, but replaying it cannot evaluate new settings, because seeking a frame also restores the model parameters it was recorded with.
+
+Scene, solver, and material options take effect at `scene.build()`, so compare them across rebuilt scenes. Joint parameters can also change after the build, through the `set_dofs_*` methods of [Joints and actuators](./joints-and-actuators.mdx).
+
+## Time step and substeps
+
+`SimOptions.dt` sets how much simulated time one `scene.step()` advances, in seconds, and `SimOptions.substeps` divides that step into smaller integration intervals of `dt / substeps`. Raise `substeps` to give the solvers a smaller interval while your control loop keeps issuing one command per `scene.step()`. A smaller `dt` also shrinks the interval, but it changes the rate of your commands unless the loop compensates.
+
+A smaller interval improves stability and accuracy and costs more solver work per simulated second. For a thin or fast object, compare the distance it travels in one substep with the thickness of its collision geometry. If it can cross that thickness between two collision checks, reduce the interval or thicken the collision shape.
+
+[`examples/rigid/bolt_nut_self_screw.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/bolt_nut_self_screw.py) engages a screw thread through contact alone, with a 0.02 s step divided into 20 substeps and a stiffened contact response:
+
+```python title="examples/rigid/bolt_nut_self_screw.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.02,
+        substeps=20,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        # ...
+        constraint_timeconst=4e-3,
+    ),
+    # ...
+)
+```
+
+The example chooses its contact stiffness and its integration interval together, so take them as settings for fine-thread contact rather than as a general preset.
+
+Soft-body and particle solvers usually need a smaller interval than rigid bodies, and every time-based solver of a scene advances at the same substep interval. A solver `dt` set explicitly on its options fixes that interval. It must divide the scene step into a whole number of substeps and agree with any other rate you set, `SimOptions.substeps` included. Otherwise the scene raises an error. [Options system](../using-the-api/options-system.mdx) gives the rules. For a coupled scene, start from an example with the intended materials and coupler, such as [`examples/coupling/grasp_soft_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/grasp_soft_cube.py), then check stability at your stiffness and resolution.
+
+## Contact behavior
+
+Check the collision geometry first, because the surface you see can differ from the surface that makes contact. The `convexify` and `decimate` options of the morph control how Genesis World simplifies a collision mesh. A contact that a coarse collision shape misses needs a geometry change, and no friction or solver setting compensates for it.
+
+The material and the solver options act on different parts of the contact:
+
+- **Sliding friction.** The `friction` coefficient of [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) sets it. For a slipping grasp, also check where the contact points land and the force range of the gripper.
+- **Friction cone.** [`RigidOptions.friction_cone`](api:gs.options.RigidOptions.friction_cone) selects the pyramidal approximation or the elliptic cone. The elliptic cone is the exact isotropic cone. Paired with the high [`impratio`](api:gs.options.RigidOptions.impratio) it resolves to, it holds resting stacks and grasps without slow creep, and the solve takes longer. Measure both the drift and the time per step in your scene. The elliptic cone cannot run with `noslip_iterations` or in a differentiable scene.
+- **Torsional and rolling friction.** They resist twisting and rolling at a contact. Enable them with `enable_torsional_friction` and `enable_rolling_friction` on `RigidOptions`, the second requiring the first, and set their strength with `friction_torsional` and `friction_rolling` on the material. [`examples/rigid/torsional_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/torsional_grasp.py) combines them with the elliptic cone.
+
+`RigidOptions.constraint_timeconst` is the time constant, in seconds, at which constraints correct their errors. A smaller value gives a stiffer response down to a floor of twice the integration interval, below which the solve turns unstable. Check penetration and oscillation together when you change it.
+
+`use_gjk_collision=True` replaces the MPR collision detector with GJK, which is more stable and much slower. Compare the two when contacts come out wrong for your geometry, and measure the runtime. It changes which contacts the detector reports, and leaves how the constraint solver responds to them unchanged.
+
+For slip that persists after the main solve, `noslip_iterations` adds a correction pass. The pass is experimental and adds work to every step, so try it only after the contact model and the commands check out. [Rigid bodies](./rigid-bodies.mdx) covers the friction settings, and [`RigidOptions`](api:genesis.options.solvers.RigidOptions) documents every option.
+
+## Joint and controller behavior
+
+For slow tracking or oscillation, inspect the commands and the joint properties before any contact parameter. Keep targets within the joint limits, and avoid abrupt jumps in the commanded position or velocity.
+
+Passive damping and the velocity gain `kv` both reduce oscillation, and they model different things. Damping is the resistance of the joint to motion, whether or not the controller is active, and `kv` is the response of the controller to a velocity error, so tune each to what it represents. Armature is inertia in joint coordinates, such as the inertia of a motor reflected through its gearbox: add it for that missing inertia rather than changing the mass of a link. When a light link oscillates under position control, check `kp` and the integration interval together, and set the actuator force limits with `set_dofs_force_range`.
+
+[Joints and actuators](./joints-and-actuators.mdx) maps these choices to model-file fields and setters. [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) sets gains and commands in a policy-driven environment.
+
+## Solver convergence and precision
+
+[`RigidOptions.iterations`](api:gs.options.RigidOptions.iterations) caps the iterations of the constraint solver, and the solver exits early once it meets [`tolerance`](api:gs.options.RigidOptions.tolerance). Raise the cap when the solve has not converged, and stop once another increase no longer changes the result. A batch of environments waits for its slowest one on every step, so more iterations slow the whole batch, and they cannot correct a wrong model. [Constraint model](../../concepts/physics/rigid-solver/constraints.mdx) explains the solve.
+
+[`constraint_solver`](api:gs.options.RigidOptions.constraint_solver) selects Newton's method or conjugate gradient, and [`integrator`](api:gs.options.RigidOptions.integrator) selects the integration scheme of the rigid solver. Check the integration interval first when you diagnose instability, then compare these choices on the same scene and commands.
+
+To test whether rounding error causes the problem, rerun with `gs.init(precision="64")`. Precision is fixed at [initialization](../using-the-api/initialization.mdx#precision), so the comparison needs a fresh process. Measure runtime and memory along with the behavior you are trying to improve.
+
+## See also
+
+- [Joints and actuators](./joints-and-actuators.mdx): the joint and controller parameters, and their setters.
+- [Troubleshooting](../get-started/troubleshooting.mdx): error messages, buffer capacities, and capturing a failing run.
+- [Profiling](../performance/profiling.mdx): finding where the time of a step goes.

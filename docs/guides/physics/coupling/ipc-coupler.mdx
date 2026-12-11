@@ -1,0 +1,185 @@
+---
+sidebar_position: 2
+---
+
+# IPC coupler
+
+The IPC coupler resolves contact with Incremental Potential Contact (IPC), a barrier-based model built on the [libuipc](https://github.com/spiriMirror/libuipc) library. It advances every coupled body through a single smooth potential whose barrier term grows without bound as two surfaces approach, so contact under IPC stays intersection-free however hard two bodies are pressed together. IPC takes longer per step than the legacy coupler.
+
+Use it for cloth with self-collision, for FEM solids pressed hard against each other, and for a gripper closing on a deformable object. For scenes with MPM, SPH, or PBD entities, or for coarse rigid contact, stay on the legacy coupler. [Coupling](./index.mdx) compares the three.
+
+## Installation
+
+IPC depends on `libuipc`, distributed as the optional `pyuipc` package:
+
+```bash
+pip install pyuipc
+```
+
+:::warning
+
+`pyuipc` supports x86 Linux and Windows, on the CPU or an NVIDIA GPU. Without it, creating a scene with [`IPCCouplerOptions`](api:genesis.options.solvers.IPCCouplerOptions) raises an `ImportError`.
+
+:::
+
+## Minimal example
+
+The complete script is [`examples/ipc/ipc_objects_falling.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_objects_falling.py): a cloth sheet falls onto a rigid box and a soft FEM ball, all resolved by IPC. Select the coupler by passing `IPCCouplerOptions` as `coupler_options`:
+
+```python title="examples/ipc/ipc_objects_falling.py"
+import genesis as gs
+
+# ...
+gs.init(backend=gs.cpu, logging_level="info")
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.02,
+    ),
+    coupler_options=gs.options.IPCCouplerOptions(
+        contact_d_hat=0.01,  # Contact barrier distance (10mm) - must be appropriate for mesh resolution
+        two_way_coupling=True,  # Enable two-way coupling (forces from IPC to Genesis rigid bodies)
+    ),
+    # ...
+)
+```
+
+IPC takes its time step, gravity, and differentiable mode from [`SimOptions`](api:genesis.options.solvers.SimOptions). Every body it couples falls under the gravity of `SimOptions`, so a solver options object that sets a different `gravity` raises at build. IPC carries no gradient, so a scene with `requires_grad=True` raises at build too.
+
+Entities join the IPC world through their material. A cloth is an FEM shell, [`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth):
+
+```python title="examples/ipc/ipc_objects_falling.py"
+asset_path = snapshot_download(
+    repo_type="dataset",
+    repo_id="Genesis-Intelligence/assets",
+    revision="8aa8fcd60500b9f3a36c356080224bdb1be9ee59",
+    allow_patterns="IPC/grid20x20.obj",
+    max_workers=1,
+)
+cloth = scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file=f"{asset_path}/IPC/grid20x20.obj",
+        scale=1.5,
+        pos=(0.0, 0.0, 1.0),
+        euler=(120, -30, 0),
+    ),
+    material=gs.materials.FEM.Cloth(
+        E=1e5,  # Young's modulus (Pa) - soft cloth (100 kPa)
+        nu=0.499,  # Poisson's ratio - nearly incompressible
+        rho=200,  # Density (kg/m^3)
+        thickness=0.001,  # Shell thickness (m) - 1mm
+        bending_stiffness=50.0,  # Bending resistance
+    ),
+    # ...
+)
+```
+
+The example downloads the coarse `grid20x20.obj` mesh because the barrier needs triangles larger than `contact_d_hat`: a mesh finer than the barrier distance violates its thickness. Size `contact_d_hat` to your mesh resolution.
+
+A passive rigid prop that IPC drives entirely takes `coup_type="ipc_only"`:
+
+```python title="examples/ipc/ipc_objects_falling.py"
+cube_size = 0.2
+cube_height = 0.3  # Height below cloth
+box = scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(-0.25, 0, cube_height),
+        size=(cube_size, cube_size, cube_size),
+    ),
+    material=gs.materials.Rigid(
+        rho=500,
+        coup_type="ipc_only",
+    ),
+    # ...
+)
+```
+
+## How rigid entities couple
+
+An FEM entity couples through its vertex positions. A rigid entity enters the IPC world as one affine body per link, through affine body dynamics (ABD), and its [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) material declares how it exchanges state with Genesis World through `coup_type`:
+
+<Diagram id="ipc-coup-type" />
+
+- **`two_way_soft_constraint`:** Genesis World drives each link, and a soft position and orientation constraint ties it to its affine body, so contact forces flow back. Use it for a floating-base robot, or for an arm where only some links should couple.
+- **`external_articulation`:** IPC couples the robot at the dof level. It requires a fixed base and joints with dofs, and raises otherwise.
+- **`ipc_only`:** IPC owns the dynamics of the body, gravity and collision included, and copies the resulting pose back to Genesis World. It applies to non-articulated rigid objects only, and requires `gravity_compensation=0` on the material.
+
+To couple only some links of a `two_way_soft_constraint` robot, such as the fingers of a gripper and not its arm, name them in `coup_links`:
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda_non_overlap.xml"),
+    material=gs.materials.Rigid(
+        coup_type="two_way_soft_constraint",
+        coup_links=("left_finger", "right_finger"),
+        coup_friction=0.8,
+    ),
+)
+```
+
+Friction is a property of each material: `coup_friction` on a rigid material and `friction_mu` on an FEM material. The contact stiffness comes from [`IPCCouplerOptions.contact_resistance`](api:genesis.options.solvers.IPCCouplerOptions.contact_resistance), and a material overrides it with its own `contact_resistance`. Pass `needs_coup=False` to leave a rigid entity out of the IPC world, or `enable_coup_collision=False` to keep its coupling forces and drop its contacts.
+
+IPC builds one IPC scene shared by every environment, so it raises on `batch_links_info`, `batch_dofs_info`, or `batch_joints_info` in `RigidOptions`, and on a density or friction set on selected links or geoms of an entity spec. Set those on the material instead.
+
+## Coupler options
+
+`IPCCouplerOptions` holds the Genesis World coupling behavior and passes the rest through to libuipc, which keeps its own value for any option left unset. The coupling options are:
+
+- [`contact_d_hat`](api:genesis.options.solvers.IPCCouplerOptions.contact_d_hat) is the contact barrier distance, and [`contact_friction_enable`](api:genesis.options.solvers.IPCCouplerOptions.contact_friction_enable) enables or disables friction for every contact. [`contact_resistance`](api:genesis.options.solvers.IPCCouplerOptions.contact_resistance) sets the stiffness of ground contact, and of every entity whose material sets none.
+- [`constraint_strength_translation`](api:genesis.options.solvers.IPCCouplerOptions.constraint_strength_translation) and [`constraint_strength_rotation`](api:genesis.options.solvers.IPCCouplerOptions.constraint_strength_rotation) set how stiffly an affine body follows its Genesis World link. Raise them for tighter tracking, and lower them when the coupling destabilizes.
+- Disable [`two_way_coupling`](api:genesis.options.solvers.IPCCouplerOptions.two_way_coupling) to keep IPC forces and torques from acting back on Genesis World rigid bodies.
+- Disable [`enable_rigid_ground_contact`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_ground_contact) when Genesis World already handles the contact with the ground plane, and [`enable_rigid_rigid_contact`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_rigid_contact) to keep only soft-soft and soft-rigid contact.
+- Enable [`enable_rigid_dofs_sync`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_dofs_sync) for `external_articulation` to sync the reference dof state of IPC with Genesis World each step, which couples tighter but can amplify small divergences.
+
+The [IPC coupler API](../../../api/engine/couplers/ipc-coupler.mdx) lists the Newton, line-search, linear-system, and collision-detection options.
+
+## Robot grasping
+
+[`examples/ipc/ipc_robot_grasp_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_robot_grasp_cube.py) has a Franka arm grasp and lift a deformable cube. IPC couples only the fingers, and the scene drops the rigid-rigid and ground contacts of IPC, since only the contact between the fingers and the cube matters:
+
+```python title="examples/ipc/ipc_robot_grasp_cube.py"
+coupler_options = None
+if not args.no_ipc:
+    coupler_options = gs.options.IPCCouplerOptions(
+        newton_translation_tolerance=10.0,
+        constraint_strength_translation=10.0,
+        constraint_strength_rotation=10.0,
+        enable_rigid_ground_contact=False,
+        enable_rigid_rigid_contact=False,
+    )
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,
+    ),
+    coupler_options=coupler_options,
+    # ...
+)
+# ...
+if not args.no_ipc:
+    cube_material = gs.materials.FEM.Elastic(
+        E=5.0e4,
+        nu=0.45,
+        rho=1000.0,
+        friction_mu=0.5,
+        model="stable_neohookean",
+    )
+else:
+    cube_material = gs.materials.Rigid()
+scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(0.65, 0.0, 0.03),
+        size=(0.05, 0.05, 0.05),
+    ),
+    material=cube_material,
+    # ...
+)
+```
+
+Run it with `--coup-type external_articulation` to couple the whole arm at the dof level instead. [`examples/ipc/ipc_robot_cloth_teleop.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_robot_cloth_teleop.py) drives the arm from the keyboard to manipulate two pieces of cloth.
+
+## See also
+
+- [Coupling](./index.mdx): how to choose between the legacy, SAP, and IPC couplers.
+- [SAP coupler](./sap-coupler.mdx): the convex contact solver for rigid-FEM contact.
+- [Non-rigid solvers](../../../concepts/physics/soft-solvers/index.mdx): FEM, cloth, and the other deformable models.

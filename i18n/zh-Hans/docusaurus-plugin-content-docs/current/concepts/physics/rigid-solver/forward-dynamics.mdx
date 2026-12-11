@@ -1,0 +1,67 @@
+---
+sidebar_position: 1
+source_hash: bbd5a3385524
+---
+
+# 正向动力学
+
+正向动力学是刚体子步的第一层：它放置各个连杆，构建质量矩阵（mass matrix），并求解 $M(q)\,\ddot q = \tau$，得到没有任何接触或约束作用时刚体会产生的加速度。随后，[碰撞检测](./collision-detection.mdx)和[约束求解](./constraints.mdx)修正这一加速度，子步末尾的积分再用它推进状态。
+
+<Diagram id="rigid-substep" />
+
+## 运动学 {/* #kinematics */}
+
+刚体实体（entity）的状态由其关节位置 `qpos` 和速度 `qvel` 构成，各连杆的位姿由它们推出。正运动学（forward kinematics）从每棵运动学树的根部向外遍历，把父连杆的位姿与关节变换复合，从而在世界坐标系中放置每个连杆、geom 和附着的坐标系。第二遍以同样的方式传播速度。
+
+碰撞检测读取 geom 位姿，约束求解器读取由位姿构建的雅可比矩阵，传感器和渲染读取连杆坐标系。这两遍在每个子步末尾都会再次运行，因此在两次步进之间调用的 getter 读到的是该步产生的状态。
+
+## 质量矩阵 {/* #mass-matrix */}
+
+求解器用复合刚体算法组装 $M$：它把惯量从叶节点向根节点累加，使每个连杆携带其整棵子树的空间惯量。求解器每个子步只分解一次 $M$，此后所有把力映射为加速度的阶段都复用这一分解，约束求解器的每次迭代也不例外。
+
+## 接触之前的力 {/* #forces-before-contact */}
+
+$\tau$ 汇集不依赖于接触的各种力：
+
+- **驱动力**，来自每个自由度（dof）的控制模式：PD 目标、速度目标或直接施加的力。
+- **被动关节力**，来自每个自由度的阻尼和刚度。
+- **重力**，按实体由 `gravity_compensation` 缩放。
+- **科里奥利力和离心力**项。
+- **外力**，即自上一步以来通过 API 施加的力。
+
+用分解后的 $M$ 求解 $M\,\ddot q = \tau$，即得到无约束加速度。
+
+## 积分 {/* #integration */}
+
+求解器先更新速度，再用新速度更新位置。这种半隐式的顺序比用旧速度同时更新两者更稳定：
+
+$$
+\dot q_{k+1} = \dot q_k + \ddot q_k\,\Delta t
+\qquad\text{then}\qquad
+q_{k+1} = q_k + \dot q_{k+1}\,\Delta t .
+$$
+
+阻尼需要更谨慎地处理。由旧速度计算的阻尼力在一个子步内消去该速度的 $\Delta t\, b / m$，因此一旦 $\Delta t\, b / m$ 超过 1，更新就会越过零点，超过 2 则发散。因此，刚体求解器的每种积分器都对关节阻尼做隐式处理：它求解 $(M + \Delta t\, D)\,\ddot q' = M\,\ddot q$，其中 $D$ 是关节阻尼构成的对角矩阵。这种更新对任意时间步长都会衰减。下图依据这两个公式，针对单个自由度计算两种更新：
+
+<DampingStability />
+
+各积分器的区别在于除阻尼之外还隐式处理哪些项。通过 [`RigidOptions`](api:gs.options.RigidOptions) 的 [`integrator`](api:genesis.options.solvers.RigidOptions.integrator) 选择积分器：
+
+| `integrator` | 隐式阻尼之外的处理 | 开销 |
+|---|---|---|
+| `gs.integrator.Euler` | 无。自由刚体采用上面的更新。 | 每个子步一次分解。 |
+| `gs.integrator.implicitfast` | 位置控制或速度控制的自由度的速度增益并入阻尼，独立的自由刚体按隐式中点法推进。 | 每个子步两次分解。 |
+| `gs.integrator.approximate_implicitfast` | 同上，但阻尼从一开始就并入质量矩阵，因此约束加速度和外力加速度也会受到阻尼。 | 每个子步一次分解。这一修正是一阶近似。 |
+
+默认值是 `approximate_implicitfast`，因为它省去了第二次分解。它的修正是近似的，因此当场景刚度足够大、差异在轨迹中显现时，选择 `implicitfast`。在 `Euler` 下，无阻尼的自由度严格执行 `qvel += dt * qacc`。
+
+## 时间步长与子步 {/* #timestep-and-substeps */}
+
+[`SimOptions`](api:gs.options.SimOptions) 的 [`dt`](api:genesis.options.solvers.SimOptions.dt) 是一次 `scene.step()` 推进的时间，它决定你的控制循环的频率。[`substeps`](api:genesis.options.solvers.SimOptions.substeps) 把每一步拆成相应数量的遍历，每一遍在 `dt / substeps` 时长内依次运行全部三层。状态只在步与步的边界处对外可见，因此物理计算的时间间隔比控制器更细。开销随子步数线性增长。
+
+对场景而言过长的子步会使状态超出有效范围。力或加速度中出现 NaN 时，该环境会被标记，下一步会抛出异常，而不是让 NaN 继续传播。[仿真参数调优](../../../guides/physics/tuning.mdx)讲解如何选择 `dt` 和 `substeps`。
+
+## 另请参阅 {/* #see-also */}
+
+- [约束模型](./constraints.mdx)：修正这一加速度的求解过程。
+- [RigidSolver](../../../api/engine/solvers/rigid-solver.mdx)：`RigidOptions` 和 `integrator` 的取值。

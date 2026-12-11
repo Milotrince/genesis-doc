@@ -1,0 +1,214 @@
+---
+sidebar_position: 1
+---
+
+# Cameras
+
+<Figure src="/media/images/multimodal.png" alt="The Franka scene rendered four ways by one camera: color, depth, segmentation mask, and surface normals" />
+
+A camera renders a Genesis World scene off-screen: color, depth, a segmentation mask, and surface normals, plus video. It needs no display, so it works headless on a server, in a container, or over SSH.
+
+The complete script is [`examples/tutorials/visualization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/visualization.py). This excerpt holds its camera part:
+
+```python title="examples/tutorials/visualization.py"
+cam = scene.add_camera(
+    res=(640, 480),
+    pos=(3.5, 0.0, 2.5),
+    lookat=(0, 0, 0.5),
+    fov=30,
+    GUI="PYTEST_VERSION" not in os.environ,
+)
+
+scene.build()
+
+rgb, depth, segmentation, normal = cam.render(rgb=True, depth=True, segmentation=True, normal=True)
+```
+
+`res` is `(width, height)` in pixels, `pos` and `lookat` are in meters in the world frame, and `fov` is the vertical field of view in degrees. The script opens the camera window except under pytest.
+
+:::note
+
+[`scene.add_camera()`](api:genesis.engine.scene.Scene.add_camera) returns a **visualization camera**, which you drive yourself: call `render()` for pixels and `start_recording()` for video. A robot's onboard camera is a [camera sensor](../sensing/camera-sensors.mdx) instead, added with `scene.add_sensor()`, read with `read()` like any other sensor, and saved through the [recorders](../sensing/recorders.mdx).
+
+:::
+
+## Adding a camera
+
+Add cameras before `scene.build()`. Each one renders independently of the [viewer](../viewer/visualization.mdx), so it can show angles the viewer does not. With `GUI=True`, the camera also shows each rendered frame in an OpenCV window of its own.
+
+For a fisheye camera, pass `model="fisheye"`, or a calibrated `lens=gs.options.FisheyeLens(...)` to match a real camera, as for a [fisheye camera sensor](../sensing/camera-sensors.mdx#fisheye-cameras). The rasterizer renders both, the batch renderer renders the uncalibrated fisheye only, and the ray tracer renders neither.
+
+## Rendering images
+
+[`cam.render()`](api:genesis.vis.camera.Camera.render) renders the outputs that its flags `rgb`, `depth`, `segmentation` and `normal` select. It always returns the four arrays in that order, with `None` in place of each one you did not ask for. Each array has shape `(height, width, ...)`, transposed from `res=(width, height)`.
+
+The segmentation mask holds one integer index per pixel. Index 0 is the background, and `scene.segmentation_idx_dict` maps every other index to the object it covers, at the level set by [`VisOptions.segmentation_level`](api:genesis.options.vis.VisOptions.segmentation_level): `"entity"`, `"link"`, or `"geom"`. Pass `colorize_seg=True` for a mask you can look at instead.
+
+:::tip
+
+An OpenCV window opened with `GUI=True` can show a black first frame. Call `cam.render()` again, or `cv2.waitKey(1)`, to refresh it.
+
+:::
+
+## Recording a video
+
+<Video src="/media/videos/cam_record.mp4" label="A camera orbiting the Franka arm, recorded with start_recording" />
+
+Call `start_recording()`, step the scene, then `stop_recording()` to finalize the file. The camera renders itself from inside `scene.step()` whenever a frame is due and streams each frame to disk, so memory never limits the length of a recording. Here the camera orbits the scene while it steps:
+
+```python
+import math
+
+cam.start_recording(save_to_filename="video.mp4", fps=60)
+
+for i in range(120):
+    cam.set_pose(
+        pos=(3.0 * math.sin(i / 60), 3.0 * math.cos(i / 60), 2.5),
+        lookat=(0, 0, 0.5),
+    )
+    scene.step()
+
+cam.stop_recording()
+```
+
+Without `save_to_filename`, Genesis World names the file after the calling script. Two frames are always a whole number of simulation steps apart, so the highest framerate is one frame per step. Genesis World rounds a framerate off that grid to the nearest one and logs a warning. One second of video covers [`realtime_factor`](api:genesis.options.vis.ViewerOptions.realtime_factor) seconds of simulated time (see [the viewer](../viewer/visualization.mdx)), so at a `realtime_factor` of 1.0 the video plays at real time whatever its framerate.
+
+<RecordingClock />
+
+Call `cam.pause_recording()` to leave a span of the simulation out, a settling phase for instance, then `cam.start_recording()` with no argument to resume the same file. The paused span leaves no gap in the video. Passing a filename or a framerate on resume raises, because both are fixed for the whole video. After `stop_recording()`, the camera can record a new file at a new framerate.
+
+In a batched scene, a camera that renders every environment writes one file per rendered environment, suffixed with its index (`video_0.mp4`, `video_1.mp4`, ...). The batch renderer always does this, and the rasterizer does it with `VisOptions(split_envs=True)`. Otherwise the camera is bound to the environment `env_idx` and writes one file. To record sensor readings and other data on a schedule, see [Recording data](../sensing/recorders.mdx).
+
+## Moving a camera
+
+`cam.set_pose(pos=..., lookat=...)` places the camera at any time. Two methods move it with the scene instead, once per step:
+
+- [`cam.follow_entity(entity)`](api:genesis.vis.camera.Camera.follow_entity) keeps an entity in view as it moves, with `fix_orientation=True` to translate the camera without turning it. See [`examples/rendering/follow_entity.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/follow_entity.py).
+- [`cam.attach(link, offset_T)`](api:genesis.vis.camera.Camera.attach) mounts the camera on a rigid link at the 4×4 transform `offset_T`, for a wrist or head camera.
+
+## Lighting
+
+The rasterizer lights the scene from [`VisOptions.lights`](api:genesis.options.vis.VisOptions.lights), plus a uniform [`ambient_light`](api:genesis.options.vis.VisOptions.ambient_light). This lighting applies to the viewer and to every camera added with `scene.add_camera()`. Set the list yourself to control direction, color, and intensity:
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(
+        lights=[
+            gs.options.vis.DirectionalLight(
+                dir=(-1, -1, -1),  # direction the light travels, world frame
+                color=(1.0, 1.0, 1.0),  # RGB in [0, 1]
+                intensity=5.0,
+            ),
+            gs.options.vis.PointLight(
+                pos=(2.0, 0.0, 3.0),  # meters, world frame
+                color=(1.0, 0.9, 0.8),
+                intensity=8.0,
+            ),
+        ],
+        ambient_light=(0.1, 0.1, 0.1),  # uniform fill, so shadows are not pure black
+    ),
+)
+```
+
+| Light | Shines | Set |
+|---|---|---|
+| [`DirectionalLight`](api:genesis.options.vis.DirectionalLight) | parallel rays from one direction, like sunlight | `dir`, `color`, `intensity` |
+| [`PointLight`](api:genesis.options.vis.PointLight) | outward from a point | `pos`, `color`, `intensity` |
+| [`SpotLight`](api:genesis.options.vis.SpotLight) | in a cone from a point, like a torch | `pos`, `dir`, `color`, `intensity`, `cutoff` (degrees from the axis to the edge) |
+
+A rasterized camera sensor shares these lights only while a viewer is open. Otherwise it uses the default `VisOptions.lights` plus the `lights` of its own options.
+
+The other renderers take their lights elsewhere. The ray tracer lights the scene with the sphere lights in `gs.renderers.RayTracer(lights=...)`, mesh lights added with [`scene.add_mesh_light()`](api:genesis.engine.scene.Scene.add_mesh_light), its `env_surface` environment map, and any entity with an [`Emission`](api:genesis.options.surfaces.Emission) surface (see [Surfaces and textures](./surfaces-and-textures.mdx#lighting-a-ray-traced-scene)). The batch renderer takes [`scene.add_light()`](api:genesis.engine.scene.Scene.add_light), [below](#batch-rendering-with-gs-madrona).
+
+## Rendering backends
+
+[`gs.Scene(renderer=...)`](api:genesis.engine.scene.Scene) selects how every camera added with `scene.add_camera()` turns the scene into pixels. The viewer always uses the rasterizer.
+
+| Renderer | Use it for | Cost |
+|---|---|---|
+| [`gs.renderers.Rasterizer()`](api:genesis.options.renderers.Rasterizer) | fast images for control, debugging, and video | no refraction or global illumination |
+| [`gs.renderers.BatchRenderer()`](api:genesis.options.renderers.BatchRenderer) | images of many environments at once | CUDA only |
+| [`gs.renderers.RayTracer()`](api:genesis.options.renderers.RayTracer) | photorealistic stills | deprecated, and built from source |
+
+For photorealistic frames, use the [Nyx renderer](./nyx-renderer.mdx). It attaches as a camera sensor rather than a scene-wide renderer, so one scene can pair fast rasterized cameras with a path-traced Nyx camera.
+
+### OpenGL platform
+
+The rasterizer renders offscreen through EGL on Linux, CGL on macOS, and pyglet on Windows. A Linux machine with no display and no EGL library falls back to OSMesa, a software rasterizer. When rendering runs on the CPU, Genesis World logs `Software rendering context detected`, and `cam.render()` takes longer. On Linux with an NVIDIA GPU, the usual cause is a missing `libnvidia-gl-<driver version>` package.
+
+To choose the platform yourself, set `PYOPENGL_PLATFORM` to `egl`, `osmesa`, `cgl`, or `pyglet` before you import Genesis World. `osmesa` renders offscreen only, so it cannot open the viewer.
+
+### Batch rendering with gs-madrona {/* #batch-rendering-with-gs-madrona */}
+
+The batch renderer, built on gs-madrona, renders every environment of a batched scene in one pass. Select it with `renderer=gs.renderers.BatchRenderer(use_rasterizer=True)`, or [`use_rasterizer=False`](api:genesis.options.renderers.BatchRenderer.use_rasterizer) to path-trace. On Linux x86_64, Genesis World installs gs-madrona as a dependency. It runs on CUDA only, so [`examples/rigid/single_franka_batch_render.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/single_franka_batch_render.py) has no CPU fallback. The example writes its frames to `out/batch_render`, or to the directory given with `-o`:
+
+```bash
+python examples/rigid/single_franka_batch_render.py
+```
+
+The batch renderer ignores `VisOptions.lights`. Add its lights with `scene.add_light()` after creating the scene and before `scene.build()`:
+
+```python
+scene.add_light(
+    pos=(0.0, 0.0, 10.0),  # meters, used by positional lights
+    dir=(0.0, 0.0, -1.0),  # direction the light travels, normalized internally
+    color=(1.0, 1.0, 1.0),  # RGB in [0, 1]
+    intensity=1.0,
+    directional=True,  # parallel rays if True, positional if False
+    castshadow=True,
+    cutoff=45.0,  # spotlight cutoff angle, degrees
+    attenuation=0.0,  # falloff 1 / (1 + attenuation * distance^2) of positional lights
+)
+```
+
+### Ray tracing with Luisa {/* #ray-tracing-with-luisa */}
+
+:::warning
+
+The Luisa ray tracer is deprecated in favor of [Nyx](./nyx-renderer.mdx), and it requires building `LuisaRender` from source.
+
+:::
+
+Pass `renderer=gs.renderers.RayTracer()` to the scene, as [`examples/rendering/demo.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/demo.py) does for the render at the top of [Surfaces and textures](./surfaces-and-textures.mdx). It takes `tracing_depth`, `env_surface` and `lights`, and it enables the `spp` and `denoise` arguments of `scene.add_camera()`, plus `lens=gs.options.ThinLens(...)` for depth of field. We tested the following setup on Ubuntu 22.04 with CUDA 12.4.
+
+1. Fetch the submodule, from the root of the genesis-world repository:
+
+   ```bash
+   git submodule update --init --recursive
+   ```
+
+2. Install the render extras:
+
+   ```bash
+   pip install -e ".[render]"
+   ```
+
+3. Put `gcc`/`g++` 11 or later and CMake 3.26 or later on your `PATH`.
+
+4. Install the Vulkan, X11, UUID, and zlib development headers, through `apt` with sudo or `conda install -c conda-forge` without.
+
+5. Configure `LuisaRender`:
+
+   ```bash
+   cd genesis/ext/LuisaRender && cmake -S . -B build -D CMAKE_BUILD_TYPE=Release -D PYTHON_VERSIONS=$(python -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') -D LUISA_COMPUTE_DOWNLOAD_NVCOMP=ON -D LUISA_COMPUTE_ENABLE_GUI=OFF -D LUISA_RENDER_BUILD_TESTS=OFF
+   ```
+
+6. Build it:
+
+   ```bash
+   cmake --build build -j $(nproc)
+   ```
+
+7. Run the demo, from the root of the repository:
+
+   ```bash
+   python examples/rendering/demo.py
+   ```
+
+Prebuilt `LuisaRender` binaries for common CUDA and Python versions are on [Google Drive](https://drive.google.com/drive/folders/1Ah580EIylJJ0v2vGOeSBU_b8zPDWESxS?usp=sharing), named `build_<commit-tag>_cuda<version>_python<version>`. To skip steps 3 to 6, download the one that matches your system, rename it to `build/`, and place it in `genesis/ext/LuisaRender`.
+
+## See also
+
+- [Surfaces and textures](./surfaces-and-textures.mdx): how each entity looks when rendered.
+- [Nyx renderer](./nyx-renderer.mdx): photorealistic frames through a camera sensor.
+- [Visualization](../viewer/visualization.mdx): the interactive viewer and `realtime_factor`.

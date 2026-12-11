@@ -1,0 +1,109 @@
+{
+  "width": 678,
+  "height": 194,
+  "alt": {
+    "en": "One substep, of length dt / substeps: the rigid solver runs forward dynamics, collision detection, the constraint solve and the integration, the soft solvers MPM, FEM, PBD and SPH run beside it, and the coupler exchanges forces between them.",
+    "ja": "1 substep (長さ dt / substeps) の流れ。剛体ソルバーが順動力学、衝突検出、拘束の求解、積分を行い、その横で軟体ソルバー MPM、FEM、PBD、SPH が動き、coupler が両者の間で力をやり取りします。",
+    "ko": "길이 dt / substeps인 substep 하나: 강체 솔버는 순동역학, 충돌 감지, 구속 조건 풀이, 적분을 실행하고, 연체 솔버 MPM, FEM, PBD, SPH가 나란히 실행되며, coupler가 그 사이에서 힘을 교환합니다.",
+    "fr": "Un substep, de durée dt / substeps : le solveur rigide exécute la dynamique directe, la détection de collisions, la résolution des contraintes et l'intégration, les solveurs mous MPM, FEM, PBD et SPH tournent à côté, et le coupler échange des forces entre eux.",
+    "zh-Hans": "一个 substep（长度 dt / substeps）：刚体求解器依次进行正向动力学、碰撞检测、约束求解和积分，软体求解器 MPM、FEM、PBD、SPH 在旁运行，coupler 在两者之间交换力。"
+  },
+  "groups": [
+    {
+      "label": {
+        "en": "one substep, dt / substeps",
+        "ja": "1 substep、dt / substeps",
+        "ko": "substep 하나, dt / substeps",
+        "fr": "un substep, dt / substeps",
+        "zh-Hans": "一个 substep，dt / substeps"
+      },
+      "x": 12,
+      "y": 12,
+      "w": 654,
+      "h": 170
+    }
+  ],
+  "nodes": [
+    {
+      "id": "rigid",
+      "href": "/concepts/physics/rigid-solver/",
+      "x": 140,
+      "y": 107,
+      "w": 236,
+      "tone": "accent",
+      "label": {
+        "en": "Rigid solver",
+        "ja": "剛体ソルバー",
+        "ko": "강체 솔버",
+        "fr": "Solveur rigide",
+        "zh-Hans": "刚体求解器"
+      },
+      "detail": {
+        "en": "1  forward dynamics\n2  collision detection\n3  constraint solve\n4  integration",
+        "ja": "1  順動力学\n2  衝突検出\n3  拘束の求解\n4  積分",
+        "ko": "1  순동역학\n2  충돌 감지\n3  구속 조건 풀이\n4  적분",
+        "fr": "1  dynamique directe\n2  détection de collisions\n3  résolution des contraintes\n4  intégration",
+        "zh-Hans": "1  正向动力学\n2  碰撞检测\n3  约束求解\n4  积分"
+      }
+    },
+    {
+      "id": "coupler",
+      "href": "/guides/physics/coupling/",
+      "x": 372,
+      "y": 107,
+      "w": 110,
+      "label": {
+        "en": "Coupler",
+        "ja": "Coupler",
+        "ko": "Coupler",
+        "fr": "Coupler",
+        "zh-Hans": "Coupler"
+      }
+    },
+    {
+      "id": "soft",
+      "href": "/concepts/physics/soft-solvers/",
+      "x": 570,
+      "y": 107,
+      "w": 170,
+      "label": {
+        "en": "Soft solvers",
+        "ja": "軟体ソルバー",
+        "ko": "연체 솔버",
+        "fr": "Solveurs mous",
+        "zh-Hans": "软体求解器"
+      },
+      "detail": {
+        "en": "MPM, FEM, PBD, SPH",
+        "ja": "MPM、FEM、PBD、SPH",
+        "ko": "MPM, FEM, PBD, SPH",
+        "fr": "MPM, FEM, PBD, SPH",
+        "zh-Hans": "MPM、FEM、PBD、SPH"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "coupler",
+      "to": "rigid",
+      "label": {
+        "en": "forces",
+        "ja": "力",
+        "ko": "힘",
+        "fr": "forces",
+        "zh-Hans": "力"
+      }
+    },
+    {
+      "from": "coupler",
+      "to": "soft",
+      "label": {
+        "en": "forces",
+        "ja": "力",
+        "ko": "힘",
+        "fr": "forces",
+        "zh-Hans": "力"
+      }
+    }
+  ]
+}

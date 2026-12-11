@@ -1,0 +1,180 @@
+---
+sidebar_position: 3
+source_hash: 0c06a6aaf8af
+---
+
+# ビューアーの操作とプラグイン
+
+<Video src="/media/videos/viewer_plugin_mouse_spring.mp4" label="MouseInteractionPlugin を使い、ビューアー内でマウスで箱をドラッグする様子" />
+
+ビューアーは 2 種類の拡張を受け付けます。**キー割り当て**は、キーが押されたとき、押し続けられているとき、離されたときに関数を呼び出します。**ビューアープラグイン**はウィンドウのマウスとキーボードのイベントを受け取り、シミュレーションの各ステップで実行され、各フレームで描画します。メッシュ上の点のピッキングや、マウスによる剛体のドラッグといったツールはプラグインです。サンプルは [`examples/viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin) にあります。
+
+## 最小例 {/* #minimal-example */}
+
+このシーンは組み込みの `MouseInteractionPlugin` を追加して箱をドラッグできるようにし、`Esc` に終了を割り当てます。
+
+```python
+import genesis as gs
+from genesis.vis.keybindings import Key, KeyAction, Keybind
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+scene.viewer.add_plugin(gs.vis.viewer_plugins.MouseInteractionPlugin())
+scene.build()
+
+is_running = True
+
+
+def stop():
+    global is_running
+    is_running = False
+
+
+scene.viewer.register_keybinds(
+    Keybind("quit", Key.ESCAPE, KeyAction.RELEASE, callback=stop),
+)
+
+while is_running:
+    scene.step()
+```
+
+`scene.viewer.add_plugin()` は `scene.build()` の前でも後でも使えます。`register_keybinds()` はビルド済みのシーンを必要とし、`scene.build()` の前に呼ぶと例外が発生します。
+
+## キー割り当て {/* #keybindings */}
+
+[`scene.viewer.register_keybinds()`](api:genesis.vis.viewer.Viewer.register_keybinds) は、`genesis.vis.keybindings` の `Keybind` オブジェクトを 1 つ以上受け取ります。
+
+```python
+from genesis.vis.keybindings import Key, KeyAction, Keybind, KeyMod
+
+scene.viewer.register_keybinds(
+    Keybind("greeting", Key.G, KeyAction.PRESS, callback=lambda: print("Hello!")),
+    Keybind("reset", Key.T, KeyAction.PRESS, key_mods=(KeyMod.CTRL,), callback=scene.reset),  # Ctrl+T
+)
+```
+
+`Keybind` は、一意の `name`、`Key` 列挙型の `key`、そして `key_action`（デフォルトは `KeyAction.RELEASE`）を受け取ります。
+
+| `key_action` | 発火のタイミング |
+|---|---|
+| `KeyAction.PRESS` | キーが押されたときに 1 回 |
+| `KeyAction.HOLD` | キーが押されている間、繰り返し |
+| `KeyAction.RELEASE` | キーが離されたときに 1 回 |
+
+`key_mods` は修飾キーを要求し、`args` と `kwargs` はコールバックに渡されます。既に使われている名前や、同じアクションに既に割り当てられているキーを指定すると、`overwrite=True` を渡さない限り例外が発生します。`scene.viewer.remap_keybind()` は既存のキー割り当てを別のキーに移します。
+
+<Figure src="/media/images/keybindings_instructions.png" alt="独自のキー割り当てを含むキーボード操作の説明を一覧表示する、ビューアーのオーバーレイ" />
+
+ビューアーのヘルプテキストには、独自のものも含めてすべてのキー割り当てが一覧表示されるため、ユーザーはコードを読まずに操作方法を見つけられます。ヘルプテキストを非表示にする場合や、デフォルトのカメラ操作と録画のショートカットを外す場合は、対応する [`ViewerOptions`](api:genesis.options.vis.ViewerOptions) のフィールドを設定します。
+
+```python
+scene = gs.Scene(
+    viewer_options=gs.options.ViewerOptions(
+        enable_help_text=False,
+        enable_default_keybinds=False,
+    ),
+    show_viewer=True,
+)
+```
+
+## ビューアープラグイン {/* #viewer-plugins */}
+
+ビューアーはウィンドウの各イベント（マウス、キーボード、リサイズ）をプラグインに渡し、シミュレーションの 1 ステップごとに 1 回、レンダリングする 1 フレームごとに 1 回、各プラグインを呼び出します。そのためプラグインは、レンダリングループに手を加えずに、独自の状態を保持し、入力に反応し、デバッグ用ジオメトリを描画できます。ビューアーは、シーンのビルド後にプラグインの `build()` フックを 1 回呼び出します。ビルド済みのシーンにプラグインを追加したときは、その場で呼び出します。
+
+Genesis World には `MouseInteractionPlugin` が同梱されており、`ViewerOptions(enable_gui=True)` の [GUI パネル](./interactive-debugging.mdx#interactive-gui-panel)もプラグインです。その他のプラグインは、`genesis.vis.viewer_plugins.ViewerPlugin` をサブクラス化し、必要なフックをオーバーライドして作成します。
+
+| フック | 呼ばれるタイミング |
+|---|---|
+| `build(viewer, camera, scene)` | シーンのビルド後に 1 回。最初に `super().build(...)` を呼ぶこと |
+| `on_mouse_motion(x, y, dx, dy)` | マウスが動いたとき |
+| `on_mouse_drag(x, y, dx, dy, buttons, modifiers)` | ボタンを押したままマウスが動いたとき |
+| `on_mouse_press(x, y, button, modifiers)` | マウスボタンが押されたとき |
+| `on_mouse_release(x, y, button, modifiers)` | マウスボタンが離されたとき |
+| `on_mouse_scroll(x, y, dx, dy)` | スクロールホイールが回されたとき |
+| `on_key_press(symbol, modifiers)` | キーが押されたとき |
+| `on_key_release(symbol, modifiers)` | キーが離されたとき |
+| `on_resize(width, height)` | ウィンドウがリサイズされたとき |
+| `update_on_sim_step()` | `scene.step()` のたび |
+| `on_draw()` | レンダリングするフレームのたび。デバッグ描画用 |
+| `on_close()` | ビューアーが閉じるときに 1 回 |
+
+イベントフックは、イベントを消費するときは `EVENT_HANDLED`（`True`）を返します。すると後続のプラグインやビューアーのデフォルト操作にはそのイベントが届きません。イベントを先に渡すときは `None` を返します。こうして、スクロールホイールではカメラを動かしたまま、左クリックだけをプラグインが受け持てます。`build()` の後は `self.viewer`、`self.camera`、`self.scene` が設定されているため、フックからエンティティ（entity）の状態を読んだり、シーンに描画したりできます。
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLE_STATE, EVENT_HANDLED, ViewerPlugin
+
+
+class MyPlugin(ViewerPlugin):
+    def on_key_press(self, symbol: int, modifiers: int) -> EVENT_HANDLE_STATE:
+        if symbol == ord("x"):
+            # ... handle the key ...
+            return EVENT_HANDLED  # the viewer does not act on "x"
+        return None
+
+    def on_draw(self) -> None:
+        self.scene.clear_debug_objects()  # markers persist, so clear the previous frame first
+        self.scene.draw_debug_sphere((0.0, 0.0, 1.0), radius=0.05)
+```
+
+プラグインのキーは `register_keybinds()` で登録してください。そうするとデフォルトのキーと並んでヘルプテキストに表示されます。
+
+### 剛体のドラッグ {/* #dragging-bodies */}
+
+`gs.vis.viewer_plugins.MouseInteractionPlugin` は、マウスで剛体をドラッグします。`use_force=True` ではばねの力で剛体をカーソルの方へ引き寄せ、`use_force=False` では代わりに剛体の位置を直接設定します。`--use-force` フラグとバッチ化したビルドを含む完全なスクリプトは [`examples/viewer_plugin/mouse_interaction.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mouse_interaction.py) です。
+
+```python title="examples/viewer_plugin/mouse_interaction.py"
+scene.viewer.add_plugin(
+    gs.vis.viewer_plugins.MouseInteractionPlugin(
+        use_force=args.use_force,
+        color=(0.1, 0.6, 0.8, 0.6),
+        use_visual_geom=args.use_visual_geom,
+    )
+)
+```
+
+`color` はドラッグマーカーの RGBA で、`spring_slack` は `use_force=True` のときに剛体がカーソルの下にぶら下がる距離をメートル単位で設定します。`use_visual_geom` は、[ピッキングのプラグイン](#picking-with-screen-to-world-rays)と同じく、カーソルが選ぶジオメトリを選択します。
+
+### スクリーンからワールドへのレイによるピッキング {/* #picking-with-screen-to-world-rays */}
+
+<Video src="/media/videos/viewer_plugin_mesh_point.mp4" label="剛体のメッシュ上の点をクリックし、MeshPointSelectorPlugin が球で印を付ける様子" />
+
+オブジェクトのクリックと 3D でのドラッグには、どちらもカメラからカーソルを通るレイが必要です。`ViewerPlugin` の代わりに `RaycasterViewerPlugin` をサブクラス化してください。このクラスはシーンの剛体の衝突ジオメトリに対するレイキャスターを構築し、`update_on_sim_step()` で剛体の動きに合わせて同期します。その `_screen_position_to_ray(x, y)` は `Ray`（ワールド座標系での原点と方向）を返します。`self._raycaster.cast(*ray)` は、ワールド座標系での `distance`、`position`、`normal` と、レイが当たった `geom` を持つ `RayHit` を返します。`geom.link` はその geom を所有するリンクです。
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLED, RaycasterViewerPlugin
+
+
+class PickerPlugin(RaycasterViewerPlugin):
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if button != 1:  # left button only
+            return None
+        ray = self._screen_position_to_ray(x, y)
+        hit = self._raycaster.cast(*ray)
+        if hit is not None and hit.geom is not None:
+            link = hit.geom.link
+            world_pos = hit.position  # shape (3,), world frame
+            # ... use the hit ...
+            return EVENT_HANDLED
+        return None
+```
+
+代わりに視覚メッシュに対してレイを飛ばすには `use_visual_geom=True` を渡します。するとピッキングは描画されているものに従い、視覚ジオメトリしか持たないエンティティにも届きます。このときヒットは `RigidVisGeom` を持ちます。この方法では毎ステップすべての視覚三角形を走査し直すため、詳細なジオメトリでは衝突メッシュよりコストがかかります。また、spec で `use_visual_raycasting=True` を設定したエンティティ（`gs.entities.Rigid(..., use_visual_raycasting=True)` など）しか見えません。これは[レイキャスターセンサー](../sensing/raycaster.mdx)と同じオプトインです。
+
+[`examples/viewer_plugin/mesh_point_selector.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mesh_point_selector.py) は、この方法で完全なプラグインを構築します。スクリプト内で定義された `MeshPointSelectorPlugin` は、クリックのたびに剛体のメッシュ上の点を選択し、`on_draw()` で球として描画します。ビューアーを閉じるときには、選択した点をリンク座標で CSV ファイルに書き出します。このファイルから、センサーを取り付けるローカル位置が得られます。各ヒットをリンクの座標系に変換するため、選択した点は剛体とともに動きます。
+
+```python title="examples/viewer_plugin/mesh_point_selector.py"
+link_pos = tensor_to_array(link.get_pos())
+link_quat = tensor_to_array(link.get_quat())
+
+local_pos = gu.inv_transform_by_trans_quat(world_pos, link_pos, link_quat)
+```
+
+`link.get_pos()` はリンクのワールド位置で、`link.get_quat()` はその向きをスカラー先頭の `(w, x, y, z)` で表します。
+
+## 関連項目 {/* #see-also */}
+
+- [インタラクティブ GUI とデバッグ](./interactive-debugging.mdx): GUI パネルとデバッグ描画。
+- [レイキャスターセンサー](../sensing/raycaster.mdx): 同じレイキャストをセンサーとして使う方法。

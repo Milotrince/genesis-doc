@@ -1,0 +1,139 @@
+---
+sidebar_position: 1
+source_hash: bfc007eede52
+---
+
+# センサーパイプライン
+
+センサーマネージャーは `scene.step()` ごとにすべてのセンサーを 1 回計算して結果を保存します。そのため `read()` は何かを測定するのではなく、保存済みのスナップショットをコピーします。[カスタムセンサー](./writing-a-sensor.mdx)のフックは、ここに示すステージです。
+
+<Diagram id="sensor-pipeline" />
+
+## 参照としての読み取り {/* #read-is-a-lookup */}
+
+実際のロボットでは、制御ループが要求した時点で値を取得することはまれです。ファームウェアが独自のレートでハードウェアをサンプリングし、信号を処理し、デジタルのスナップショットを共有メモリに書き込みます。アプリケーションは、そこにあるスナップショットを読むだけです。Genesis World もセンサーを同じようにモデル化します。マネージャーが `scene.step()` の間に各スナップショットを書き込み、`read()` と `read_ground_truth()` がそれをコピーして取り出します。ここから 2 つの性質が導かれ、パイプラインの残りの部分はこれを保ちます。
+
+- **ステップ内の読み取りは冪等です。** 同じステップ内の 2 回の読み取りは、その間に何も再計算されないため、同じ値を返します。コントローラー、ロガー、可視化ツールが同じセンサーを読んでも、追加のコストはかからず、値が食い違うこともありません。
+- **誤差要因は取得時に確定します。** ノイズ、バイアス、ドリフトはスナップショットを書き込むときに加わります。したがって遅延した読み取りは、センサーが過去に出力したノイズ入りの値そのものを返します。
+
+## マネージャーが保存するもの {/* #what-the-manager-stores */}
+
+[`genesis/engine/sensors/sensor_manager.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/sensor_manager.py) にある `SensorManager` は、すべてのセンサーのストレージを所有し、各ステップで更新を駆動します。センサー自身はバッファを持ちません。マネージャーがストレージの一部分をセンサーに割り当て、センサーは一連のフックを通じてその部分に計算結果を書き込みます。
+
+マネージャーはセンサーをクラスごとにまとめ、1 回のパスでそのクラスの全センサーを計算します。クラス内では、各センサーが 1 つのバッファの連続した一部分を占め、取り付け先のエンティティ（entity）の順に並びます。そのため、クラスの全センサーは 1 つの dtype を共有しますが、形状は自由です。レイキャスターのパターンや温度センサーのグリッドは、バッチ処理を崩さずに読み取り値の形状を変えられます。
+
+マネージャーは 4 種類のバッファを保持します。
+
+| バッファ | 保持する内容 | 読み取るもの |
+|---|---|---|
+| 中間キャッシュ（dtype ごとに 1 つ） | `_post_process` の前の、現在のステップの作業値 | フック |
+| タイムラインリング（dtype ごとに真値（ground truth）用と測定値用を 1 つずつ） | `_apply_transform` の後、ハードウェアの誤差要因を加える前の、過去のステップの値 | `_apply_transform` 内の状態を持つフィルター |
+| 返却空間リング（クラスごとに真値用と測定値用を 1 つずつ） | 過去の各ステップの完成したスナップショット | 遅延、履歴 |
+| 返却キャッシュ（クラスごとに真値用と測定値用を 1 つずつ） | `read()` と `read_ground_truth()` がコピーする値 | 読み取り |
+
+マネージャーは、返却空間リングを必要とするクラスにだけそれを確保します。`delay`、`history_length`、または `_post_process` のオーバーライドを持つクラスです。返却空間リングがない場合、返却キャッシュは中間キャッシュのビューになり、ステップは `read()` が返す値を直接書き込みます。
+
+## ステップごとのパイプライン {/* #per-step-pipeline */}
+
+`SensorManager.step()` はまずタイムラインリングを回転させます。これにより、計算フックは新しいスロット 0 に書き込み、スロット 1 には前のステップの値が残ります。次に、各[共有コンテキスト](#shared-contexts)を、どのセンサーが読むよりも前に 1 回更新します。最後に、クラスごとに図のステージを実行します。
+
+1. `_update_shared_cache` は、クラスの全センサーの真値と測定値の作業値を計算します。`SimpleSensor` はこれを図に示す固定順のフックとして実装しており、各フックは[カスタムセンサーの作成](./writing-a-sensor.mdx#optional-pipeline-hooks)で 1 つずつ説明しています。
+2. `_post_process` は、各系統を中間空間から返却空間へ変換します。たとえば接触の数をブール値に変換します。
+3. マネージャーは返却空間リングを回転させ、完成した 2 つのスナップショットをスロット 0 に書き込みます。回転は `_post_process` の後に行うため、その呼び出しの間、スロット 0 には前回の出力が残っています。状態を持つ `_post_process` はそれを読みます。
+4. 真値の返却キャッシュはスロット 0 を受け取ります。`_apply_delay` は、`delay` 秒前のスロットをジッターの分だけずらして、測定値の返却キャッシュにコピーします。
+
+マネージャーは `_post_process` を読み取りのたびではなく、系統ごとにステップあたり 1 回適用します。これにより、変換の回数は読み取り側の数に依存せず、状態を持つ変換はステップごとにちょうど 1 回だけ実行されます。
+
+## 真値と測定値 {/* #ground-truth-and-measured */}
+
+すべてのセンサーは、図の 2 つの系統をパイプライン全体で運び、それぞれを専用のメソッドで読み取ります。
+
+- **`read()`** は、センサーの誤差要因と読み出し遅延を含む測定値を返します。実機への転移を目指すコントローラーはこちらを使います。
+- **`read_ground_truth()`** は、同じステップの値を誤差要因も遅延もなしに、同じ形状で返します。報酬、ログ記録、デバッグに使います。
+
+真値の系統はシミュレーションされた量だけを運ぶため、読み出し遅延の影響を受けません。真値の返却キャッシュはリングの現在のスロットを受け取り、測定値の系統はそれより古いスロットをサンプリングします。
+
+## 履歴と遅延 {/* #history-and-delay */}
+
+[`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) を `N` にすると、`read()` は直近 `N` 個のスナップショットを、バッチ軸の後ろの新しい軸に沿って積み重ねて返します。インデックス 0 が現在のステップです。
+
+```python
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+    )
+)
+# ... after scene.build() and some steps ...
+window = contact.read()  # shape ([n_envs,] 4, 1)
+```
+
+履歴と遅延はどちらも、各ステップの完成したスナップショットを保持する測定値の返却空間リングを読みます。タイムラインリングはハードウェアの誤差要因を加える前の値を保持するため、そこから読むと誤った履歴が返ります。マネージャーはリングの大きさを、遅延にジッター用の 1 スロットを加えたものと履歴のうち、より過去までさかのぼる方に合わせます。
+
+## 共有コンテキスト {/* #shared-contexts */}
+
+センサーの中には、複数の種類のセンサーで共通する高コストなリソースを必要とするものがあります。レイキャスターと深度カメラは同じジオメトリに対してレイを飛ばすため、加速構造を種類ごとに構築すると処理が重複します。**共有コンテキスト**はそのようなリソースで、1 回だけ構築され、それを宣言するすべての種類から読まれます。
+
+基底クラスは [`SharedSensorContext`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/base_sensor.py) です。センサーの種類は、使用するコンテキストを 2 番目の型パラメーターとして指定します。同じコンテキストクラスを指定するすべての種類は、マネージャーが所有する唯一のインスタンスを受け取ります。
+
+```python
+class RaycasterSensor(
+    KinematicSensorMixin, SimpleSensor[RaycasterOptions, RaycastContext, RaycasterSharedMetadata, RaycasterReturnType]
+): ...
+```
+
+コンテキストは、センサークラスの**メタデータ**とは別物です。メタデータは 1 つのクラスのセンサーごとのパラメーターをまとめ、1 つのカーネルでそれらすべてを処理できるようにするもので、センサーの数に応じて大きくなります。コンテキストは複数のクラスから読まれる 1 つのリソースで、その大きさはセンサーの数に依存しません。
+
+コンテキストは最適化にすぎないため、どの結果も変えてはなりません。マネージャーは決まったライフサイクルによってコンテキストの整合性を保ちます。
+
+- **`activate()`:** センサーが自身の `build()` から呼び出します。この時点でシーンのジオメトリは存在しています。最初の呼び出しでリソースを構築し、以降の呼び出しは何もしません。どのセンサーも有効化しないコンテキストは空のままで、コストはかかりません。
+- **`update()`:** マネージャーが、クラスの更新より前にステップごとに 1 回呼び出します。これにより、すべてのセンサーが同じ更新済みのリソースを読みます。コンテキストが無効の間は何もしません。
+- **`reset()`、`destroy()`:** マネージャーが `scene.reset()` のときと、シーンが破棄されるときに呼び出します。
+
+無効なコンテキストを読むと例外が発生します。そのため、センサーが読めるのは、いずれかのセンサーが有効化したリソースだけです。
+
+## クラス全体を一度に読む {/* #reading-a-whole-class-at-once */}
+
+ロガーや方策の観測など、すべてのセンサーを使う側のために、`scene.read_sensors()` と `entity.read_sensors()` は 1 回の呼び出しでセンサークラスごとに 1 つのテンソルを返します。どちらも、センサー種類のタグ `gs.sensors.types.<Name>` を、形状 `([n_envs,] [history,] class_size)` のテンソルに対応付けます。履歴の軸は、そのクラスのセンサーが履歴を持つときに現れます。
+
+```python
+data = scene.read_sensors()  # every sensor of the scene, grouped by class
+data = robot.read_sensors()  # the sensors attached to this entity
+```
+
+結果は新しく作られたテンソルなので、呼び出し側が変更してもマネージャーのストレージには影響しません。
+
+## パイプラインを形作るオプション {/* #options-that-shape-the-pipeline */}
+
+パイプラインには 2 つのオプションクラスが関わります。`SensorOptions` はすべてのセンサーが持つタイミングのオプションを保持し、`SimpleSensorOptions` は `SimpleSensor` が `_apply_hardware_imperfections` で適用する誤差要因を追加します。
+
+| オプション | パイプラインでの効果 |
+|---|---|
+| [`delay`](api:genesis.options.sensors.options.SensorOptions.delay) | `read()` が測定値の返却空間リングをどれだけ過去（秒）までさかのぼってサンプリングするか。Genesis World はこれを整数ステップに丸めます。 |
+| [`jitter`](api:genesis.options.sensors.options.SensorOptions.jitter) | ステップごと、環境ごとに `[0, jitter)` から一様に抽選される追加の遅延。`delay` 以下、かつ 1 タイムステップ以下です。 |
+| [`history_length`](api:genesis.options.sensors.options.SensorOptions.history_length) | 正の値のとき、`read()` は直近 `history_length` 個のスナップショットを返します。インデックス 0 が現在のステップです。 |
+| [`noise`](api:genesis.options.sensors.options.SimpleSensorOptions.noise) | 平均 0 のガウスノイズの標準偏差。ステップごとに抽選されます。 |
+| [`bias`](api:genesis.options.sensors.options.SimpleSensorOptions.bias) | 一定のオフセット。 |
+| [`random_walk`](api:genesis.options.sensors.options.SimpleSensorOptions.random_walk) | ステップごとに蓄積するドリフトの、1 ステップあたりの増分の標準偏差。 |
+| [`resolution`](api:genesis.options.sensors.options.SimpleSensorOptions.resolution) | 量子化の刻み幅。読み取り値はその倍数に丸められます。0.0 で丸めを無効にします。 |
+
+`SimpleSensor` はランダムウォーク、ノイズ、バイアスの順に加え、最後にその和を丸めます。これらはステップの作業値に適用され、タイムラインリングには適用されません。そのため `_apply_transform` 内の状態を持つフィルターが読み出しノイズを受け取ることはありません。
+
+## リングパイプラインを使わないセンサー {/* #sensors-outside-the-ring-pipeline */}
+
+カメラセンサーは読み取り時にレンダリングするため、`uses_ring_pipeline = False` を設定し、リングを確保しません。遅延、ジッター、履歴はいずれも返却空間リングを必要とするため、基底クラスはこのようなセンサーの作成時にそれらのオプションを拒否します。
+
+```python
+# Sensor.__init__
+if not self.uses_ring_pipeline:
+    if options.delay > 0.0:
+        gs.raise_exception(f"{type(self).__name__} does not support `delay`; got delay={options.delay}.")
+```
+
+その他の組み込みセンサー（IMU、接触、接触力、ジョイントトルク、レイキャスター、深度カメラ、表面距離、温度、触覚センサー）はすべて `SimpleSensor` から派生し、パイプライン全体を実行します。
+
+## 関連項目 {/* #see-also */}
+
+- [カスタムセンサーの作成](./writing-a-sensor.mdx): 独自のセンサーの種類を追加するためにオーバーライドするフックと、その形状と dtype の取り決め。
+- [センサー](../index.mdx): 組み込みセンサーの取り付けと読み取り。

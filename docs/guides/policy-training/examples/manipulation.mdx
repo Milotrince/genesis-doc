@@ -1,0 +1,165 @@
+---
+sidebar_position: 2
+---
+
+# Manipulation with two-stage training
+
+<Video src="/media/videos/manipulation_rl.mp4" label="A Franka arm aligning its gripper over randomly placed boxes, then grasping and lifting them" />
+
+This example trains a Franka arm to bring its gripper to a graspable pose over a randomly placed box, then closes the gripper and lifts with a scripted motion. It follows a two-stage recipe common in manipulation. A **teacher** policy learns with reinforcement learning (RL) from privileged state that only a simulator knows. A **student** policy then learns to imitate the teacher from stereo camera images, which a real robot has.
+
+<Diagram id="teacher-student" />
+
+The teacher learns quickly because it sees exact poses. The student never reads the reward: it reproduces the actions of the teacher from pixels, and it is the policy you deploy. The code is in [`examples/manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation):
+
+- [`grasp_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_env.py): the environment, shared by both stages.
+- [`grasp_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_train.py): the configuration, and training for both stages.
+- [`behavior_cloning.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/behavior_cloning.py): the student network and its training loop.
+- [`grasp_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_eval.py): running either policy.
+
+## Environment
+
+`GraspEnv` has the same shape as the [locomotion](./locomotion.mdx) and [drone](./drone-hover.mdx) environments: `reset()` returns observations, and `step(actions)` returns observations, rewards, resets, and extras. The scene holds a ground plane, a Franka arm with 7 **dof** and a parallel-jaw gripper, and a red box. Each reset draws a new position for the box in a patch in front of the robot, and perturbs its yaw, so the policy cannot memorize one target. The positions are in meters and the yaw in radians:
+
+```python title="examples/manipulation/grasp_env.py"
+random_x = torch.rand(self.num_envs, device=self.device) * 0.4 + 0.2
+random_y = (torch.rand(self.num_envs, device=self.device) - 0.5) * 0.5
+# ...
+random_yaw = (torch.rand(self.num_envs, device=self.device) * 2 * math.pi - math.pi) * 0.25
+```
+
+### Privileged observations
+
+The teacher observes 14 values of exact state, under the key `"policy"`. They are the position of the gripper relative to the box (3) and the orientation of the gripper (4), then the position (3) and the orientation (4) of the box, which is the target of the grasp:
+
+```python title="examples/manipulation/grasp_env.py"
+obs_components = [
+    finger_pos - obj_pos,  # 3D position difference
+    finger_quat,  # current orientation (w, x, y, z)
+    obj_pos,  # goal position
+    obj_quat,  # goal orientation (w, x, y, z)
+]
+```
+
+### Vision observations
+
+The student reads two RGB [camera sensors](../../sensing/camera-sensors.mdx) to the left and the right of the workspace. `get_stereo_rgb_images()` stacks their images along the channel axis and scales them to `[0, 1]`:
+
+```python
+rgb = env.get_stereo_rgb_images(normalize=True)  # shape (n_envs, 6, 64, 64), left then right
+```
+
+With the optional gs-madrona package on a CUDA backend, the cameras use the [batch renderer](../../rendering/cameras.mdx#batch-rendering-with-gs-madrona) and render every environment in one pass. Otherwise they fall back to the rasterizer:
+
+```python title="examples/manipulation/grasp_env.py"
+if _ENABLE_MADRONA and gs.backend == gs.cuda:
+    CameraOptions = BatchRendererCameraOptions
+    cam_kwargs = dict(use_rasterizer=True)
+else:
+    CameraOptions = RasterizerCameraOptions
+    cam_kwargs = {}
+```
+
+### Actions and control
+
+An action is a 6-vector: a change of position and of orientation of the end effector, each scaled by 0.05 per step. Damped least-squares inverse kinematics turns it into joint targets, which position control tracks:
+
+```python title="examples/manipulation/grasp_env.py"
+q_pos = self._dls_ik(action)
+# ...
+q_pos[:, self._fingers_dof] = self._gripper_open_dof
+# ...
+self._robot_entity.control_dofs_position(position=q_pos)
+```
+
+The gripper stays open while the policy acts. The policy only aligns the gripper over the box, and `grasp_and_lift_demo()` scripts the grasp and the lift afterwards.
+
+### Reward
+
+One term drives learning. The environment attaches a set of keypoints to the gripper and the same set to the box, and the reward grows as the two sets coincide, from 0 toward 1 when they are aligned:
+
+```python title="examples/manipulation/grasp_env.py"
+def _reward_keypoints(self) -> torch.Tensor:
+    # ... keypoints of the gripper and of the box, in the world frame ...
+    dist = torch.norm(finger_pos_keypoints - object_pos_keypoints, p=2, dim=-1).sum(-1)
+    return torch.exp(-dist)
+```
+
+Aligning keypoints constrains position and orientation at once, so the task needs no other shaping terms.
+
+## Stage 1: training the teacher
+
+The teacher trains with Proximal Policy Optimization (PPO) from [rsl-rl](https://github.com/leggedrobotics/rsl_rl), like the other examples. Its actor and critic are MLPs with hidden layers of `[256, 256, 128]` and ReLU activations. Install the dependencies:
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+Then train:
+
+```bash
+python examples/manipulation/grasp_train.py --stage=rl
+```
+
+By default it runs 2048 environments (`-b/--num-envs`) for 300 iterations (`--max-iterations`) on the GPU, and writes `model_<iter>.pt` checkpoints to `logs/grasp_rl/`. More environments give PPO more samples per update, up to the memory of your GPU. Follow the training in TensorBoard:
+
+```bash
+tensorboard --logdir=logs
+```
+
+<Figure src="/media/images/manipulation_curve.png" alt="TensorBoard reward curve of the teacher policy rising and leveling off over the training iterations" />
+
+## Stage 2: training the student
+
+The student is the `Policy` network of `behavior_cloning.py`, in three parts:
+
+- **Stereo encoder:** one CNN applied to both images, whose features a linear layer fuses. Sharing the weights between the views keeps the encoder small.
+- **Action head:** an MLP that predicts the 6-dimensional action from the fused features and the 7-dimensional pose of the end effector.
+- **Pose head:** an MLP that predicts the pose of the box from the images, position and quaternion. It exists for training only, to make the encoder represent the geometry of the box.
+
+The loss adds the error of the actions, measured against those of the teacher, and the error of the predicted poses, a position error plus a quaternion distance:
+
+```python title="examples/manipulation/behavior_cloning.py"
+action_loss = F.mse_loss(pred_action, batch["actions"])
+# ...
+pose_loss = pose_left_loss + pose_right_loss
+# ...
+total_loss = action_loss + pose_loss
+```
+
+The student learns from the teacher online, with a DAgger-style guard against compounding errors. At each step, the environment executes the action of the student when it is close to that of the teacher, and the action of the teacher otherwise. Rollouts therefore stay near states the teacher handles well, while still showing the student the results of its own mistakes:
+
+```python title="examples/manipulation/behavior_cloning.py"
+action_diff = torch.norm(student_action - teacher_action, dim=-1)
+condition = (action_diff < 1.0).unsqueeze(-1).expand_as(student_action)
+action = torch.where(condition, student_action, teacher_action)
+```
+
+Train the student once a teacher checkpoint exists, since this stage loads the latest one from `logs/grasp_rl/`:
+
+```bash
+python examples/manipulation/grasp_train.py --stage=bc
+```
+
+It runs 10 environments, because in this stage rendering the cameras, rather than simulating them, limits the speed, and writes its losses and `checkpoint_<iter>.pt` files to `logs/grasp_bc/`.
+
+## Evaluation
+
+`grasp_eval.py` runs either policy in the viewer, then the scripted grasp and lift. It reloads the configuration of the training run (`logs/grasp_<stage>/cfgs.pkl`), so the environment matches the one the policy trained in. It also frees the box, which is fixed during training, so that the arm can lift it. Run the teacher:
+
+```bash
+python examples/manipulation/grasp_eval.py --stage=rl
+```
+
+Run the student, which reads the stereo cameras alone. `--record` saves the main view and both camera streams to `out/grasp_bc/` as `video.mp4`, `left_cam.mp4`, and `right_cam.mp4`:
+
+```bash
+python examples/manipulation/grasp_eval.py --stage=bc --record
+```
+
+<Video src="/media/videos/manipulation_stereo.mp4" label="The stereo camera views the vision student policy reads while it aligns the gripper" />
+
+## See also
+
+- [Camera sensors](../../sensing/camera-sensors.mdx): the cameras behind the stereo observations.
+- [Inverse kinematics and motion planning](../../robot-control/ik-and-motion-planning.mdx): the inverse kinematics of Genesis World, which `GraspEnv` also supports through `ik_method="gs_ik"`.

@@ -1,0 +1,159 @@
+---
+sidebar_position: 1
+---
+
+# Inverse kinematics and motion planning
+
+This tutorial makes a Franka arm pick up a cube. It solves **inverse kinematics** (IK) for a target pose of the hand, plans a collision-free path to the resulting joint configuration, then closes the gripper and lifts.
+
+<Figure src="/media/images/IK_mp_grasp.png" alt="A Franka arm at its starting pose on the ground plane, with the small cube it picks up lying in front of it" />
+
+The complete script is [`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py). The task runs in four phases, each a target for the hand and a controller for the arm and the fingers:
+
+<Diagram id="grasp-phases" />
+
+The planners are built into Genesis World, so the example needs no extra dependency.
+
+## Scene and robot setup
+
+The scene holds a ground plane, a 4 cm cube to grasp, and the Franka arm. The cube rests on the ground, its center 2 cm above it:
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+cube = scene.add_entity(
+    gs.morphs.Box(
+        size=(0.04, 0.04, 0.04),
+        pos=(0.65, 0.0, 0.02),
+    )
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+scene.build()
+```
+
+The Franka has nine degrees of freedom (**dofs**): seven arm joints and two gripper fingers. Two index arrays let you command the arm and the fingers separately:
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+motors_dof = np.arange(7)
+fingers_dof = np.arange(7, 9)
+```
+
+Position control is a proportional-derivative (PD) controller, so it needs a stiffness gain `kp` and a damping gain `kv` per dof, and a force range that bounds its output. The values below suit the Franka, and a different robot needs its own:
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+franka.set_dofs_kp(
+    np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 100, 100]),
+)
+franka.set_dofs_kv(
+    np.array([450, 450, 350, 350, 200, 200, 200, 10, 10]),
+)
+franka.set_dofs_force_range(
+    np.array([-87, -87, -87, -87, -12, -12, -12, -100, -100]),
+    np.array([87, 87, 87, 87, 12, 12, 12, 100, 100]),
+)
+```
+
+## Solving inverse kinematics
+
+IK finds the joint positions that put a link at a given pose. [`inverse_kinematics()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.inverse_kinematics) is a method of the robot: name the link that acts as the end-effector, give its target pose, and it returns a configuration `qpos` for every dof of the robot.
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+end_effector = franka.get_link("hand")
+
+# move to pre-grasp pose
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),
+    quat=np.array([0, 1, 0, 0]),
+)
+```
+
+`pos` is in meters, and both `pos` and `quat` are in the right-handed, Z-up world frame. Quaternions are scalar-first `(w, x, y, z)`. `(0, 1, 0, 0)` is a rotation of 180 degrees about the world X axis, which points the gripper straight down at the cube.
+
+The returned `qpos` includes the two finger dofs. Setting them to 0.04 m per finger opens the gripper for the approach:
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# gripper open pos
+qpos[-2:] = 0.04
+```
+
+## Planning a path to the configuration
+
+IK gives the goal configuration, not a way to reach it. [`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) finds a collision-free path from the current configuration to `qpos_goal` and returns its waypoints, which the loop sends to the PD controller one per step. Its 200 waypoints at `dt = 0.01` s make 2 s of motion:
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+path = franka.plan_path(
+    qpos_goal=qpos,
+    num_waypoints=200 if "PYTEST_VERSION" not in os.environ else 10,  # 2s duration
+)
+# ...
+# execute the planned path
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+# ...
+# allow robot to reach the last waypoint
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+`PYTEST_VERSION` shortens the run when the test suite executes the example.
+
+The 100 extra steps matter because a PD controller trails its target: when the last waypoint is sent, the arm is still short of it, and the next phase would start from the wrong pose. See [Path planning](./path-planning.mdx) for the planners and their options.
+
+:::tip
+
+`scene.draw_debug_path(path, franka)` draws the planned path in the viewer, and `scene.clear_debug_object()` removes it. The example draws the path while the arm follows it.
+
+:::
+
+## Grasping and lifting
+
+The rest of the task alternates IK solves and control commands. To reach down to the cube, solve IK for a lower target, and drive the seven arm dofs alone with position control, while the fingers keep their command:
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# reach
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.130]),
+    quat=np.array([0, 1, 0, 0]),
+)
+# ...
+franka.control_dofs_position(qpos[:-2], motors_dof)
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+To grasp, switch the fingers from position control to **force control**. A position target for the fingers would depend on the exact width of the cube and on the fingers reaching it. A force target squeezes the cube with a constant force instead, and the fingers stop where the cube stops them. Each finger closes with 0.5 N:
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# grasp
+franka.control_dofs_position(qpos[:-2], motors_dof)
+franka.control_dofs_force(np.array([-0.5, -0.5]), fingers_dof)
+
+for i in range(100 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+Finally, solve IK for a raised target and move the arm while the fingers keep squeezing:
+
+```python title="examples/tutorials/IK_motion_planning_grasp.py"
+# lift
+qpos = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.28]),
+    quat=np.array([0, 1, 0, 0]),
+)
+# ...
+franka.control_dofs_position(qpos[:-2], motors_dof)
+for i in range(200 if "PYTEST_VERSION" not in os.environ else 1):
+    scene.step()
+```
+
+The fingers stay under force control from the grasp on, so the cube rises with the gripper.
+
+## See also
+
+- [Advanced and parallel IK](./advanced-ik.mdx): IK for several links, IK for every environment at once, forward kinematics, and the Jacobian.
+- [Path planning](./path-planning.mdx): the planners, their options, and planning while holding an object.
+- [Control your robot](../get-started/control-your-robot.mdx): position, velocity, and force control in depth.

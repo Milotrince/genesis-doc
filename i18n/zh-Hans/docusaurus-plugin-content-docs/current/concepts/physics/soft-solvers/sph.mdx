@@ -1,0 +1,146 @@
+---
+sidebar_position: 4
+source_hash: d2668edfd8ff
+---
+
+# SPH
+
+SPH 求解器用光滑粒子流体动力学（Smoothed-Particle Hydrodynamics，SPH）仅以粒子仿真液体：粒子处的每个量（首先是密度）都是对固定距离内邻居粒子的加权和。Genesis World 用无散 SPH（divergence-free SPH，DFSPH）保持液体不可压缩，它求解使每个粒子保持其静止密度的压力。你给实体（entity）指定材料 [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid) 时，它加入此求解器，[`gs.options.SPHOptions`](api:gs.options.SPHOptions) 配置该求解器。一个子步依次运行以下阶段：
+
+<Diagram id="sph-substep" />
+
+两次求解修正粒子的速度，并保持其位置不变，因此一个子步只把粒子排序进哈希网格一次，之后的每个阶段都遍历相同的单元。耦合器（coupler）在密度求解和平流之间运行，平流按修正后的速度移动每个粒子。[可变形体与流体](../../../guides/physics/deformables-and-fluids.mdx#sph-free-surface-liquids)构建并运行一个 SPH 场景。
+
+## 核函数与支撑半径 {/* #kernel-and-support-radius */}
+
+**核函数** $W$ 按距离 $r$ 为邻居加权，并在**支撑半径** $h$ 处降为零，Genesis World 把 $h$ 设为 [`particle_size`](api:genesis.options.solvers.SPHOptions.particle_size) 的两倍。核函数是三次样条，记 $q = r/h$：
+
+$$
+W(r) = \frac{8}{\pi h^3}
+\begin{cases}
+6q^3 - 6q^2 + 1 & 0 \le q \le \tfrac12 \\
+2(1-q)^3 & \tfrac12 < q \le 1 \\
+0 & q > 1 .
+\end{cases}
+$$
+
+材料的采样器在每个边长为 `particle_size` 的立方体中放置一个粒子，因此每个粒子代表静止体积 $V = \texttt{particle\_size}^3$，质量为 $V \rho_0$，其中 $\rho_0$ 是静止密度 [`rho`](api:genesis.engine.materials.SPH.liquid.Liquid.rho)。在这一点阵上核函数之和为一：静止液体深处的粒子有 26 个邻居，并处于其静止密度。[`SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid.sampler) 默认使用 `"regular"` 采样器，它把粒子放在该点阵上。更小的 `particle_size` 能分辨更薄的液膜和更小的液滴，而每减半一次，粒子数就变为 8 倍。
+
+## 密度 {/* #density */}
+
+粒子 $i$ 的密度是对其邻居 $j$ 的核函数求和，粒子自身通过 $W(0)$ 计入：
+
+$$
+\rho_i = \rho_0 \Big( V\,W(0) + \sum_j V\,W(\lVert \mathbf x_i - \mathbf x_j \rVert) + V_i^{\text{wall}} \Big).
+$$
+
+每个邻居按其静止体积 $V$ 计数，因此 $\rho_i / \rho_0$ 是相对密度：大于 1 时，$i$ 周围的液体处于压缩状态。靠近域壁的粒子邻居较少，若不加修正，它的密度会显得偏低，液体便会挤向壁面。项 $V_i^{\text{wall}}$ 把壁面作为**幽灵粒子**加入：即在延伸到每面壁之外的点阵上静止的液体，[壁面与移动边界](#walls-and-moving-boundaries)对此有说明。
+
+遍历邻居的同一过程还给出**颜色梯度** $\mathbf n_i = \sum_j V\,\nabla W_{ij}$，再加上壁面项的梯度。它在液体内部接近零，在自由表面处指向液体内部，表面张力就作用在那里。
+
+## 压力：无散 SPH {/* #pressure-divergence-free-sph */}
+
+DFSPH 每个子步运行两次求解，每次都是对速度的一系列 Jacobi 迭代：
+
+- **散度求解：** 在其他力作用之前，抵消每个粒子密度增长的速率 $\dot\rho_i = \sum_j V\,(\mathbf v_i - \mathbf v_j)\cdot\nabla W_{ij}$。由于液体可以自由膨胀，它只修正正的速率。远离壁面且邻居少于 20 个的粒子（例如飞溅中的粒子）不参与。
+- **密度求解：** 在重力、黏性和表面张力更新速度之后，抵消粒子在子步结束时将达到的密度误差 $\rho_i/\rho_0 + \Delta t\,\dot\rho_i - 1$。
+
+两次求解都把每个粒子的误差转换为**刚度** $\kappa_i$，所用系数每个子步由核函数梯度计算一次：
+
+$$
+\alpha_i = \frac{-1}{\big\lVert \sum_j V\,\nabla W_{ij} \big\rVert^2 + \sum_j \big\lVert V\,\nabla W_{ij} \big\rVert^2},
+\qquad
+\Delta \mathbf v_i = \sum_j (\kappa_i + \kappa_j)\, V\,\nabla W_{ij} .
+$$
+
+散度求解直接施加 $\Delta\mathbf v_i$，密度求解则在子步内施加它，乘以 $\Delta t$，并把 $\alpha_i$ 除以 $\Delta t^2$。密度求解的每次迭代把刚度移动 $\alpha_i$ 与误差之积的一半。完整的一步会使在相邻粒子间交替变号的模式不受阻尼，并且在液体突然压缩时过冲。各次迭代的刚度之和乘以 $-\rho_0$ 就是压力 $p_i$，Genesis World 把它限制为不小于零，因此压力只会把粒子推开。承受压力的粒子把膨胀也计为误差，迭代通过收回压力来修正它，不受压力的粒子只计入压缩。
+
+密度求解从上一子步压力的一半开始，这一**热启动**能节省迭代。热启动之后，平均误差可能已满足容差，而部分粒子仍在过冲，因此求解在热启动之后至少运行一次迭代。之后，每个环境各自停止：
+
+- **密度求解：** 当在活动粒子上平均的密度误差降至 $\rho_0$ 的 [`max_density_error_percent`](api:genesis.options.solvers.SPHOptions.max_density_error_percent) 百分比时，或在 [`max_density_solver_iterations`](api:genesis.options.solvers.SPHOptions.max_density_solver_iterations) 次迭代之后。
+- **散度求解：** 当平均速率降至每个子步 $\rho_0$ 的 [`max_divergence_error`](api:genesis.options.solvers.SPHOptions.max_divergence_error) 百分比时，或在 [`max_divergence_solver_iterations`](api:genesis.options.solvers.SPHOptions.max_divergence_solver_iterations) 次迭代之后。已满足此容差的速度场会跳过该求解。
+
+DFSPH 是 SPH 求解器唯一的压力求解器，因此液体没有需要调节的刚度常数或声速：容差决定液体的不可压缩程度。更严格的容差使液体更接近不可压缩，压力在子步之间也更稳定，代价是更多的迭代。更宽松的容差节省迭代，但会让压力在子步之间摆动，可能使静止的液体及漂浮其中的刚体抖动。当 Genesis World 以确定性算法运行时，它按固定顺序累加误差，因此求解每次运行的迭代次数相同。
+
+液体是单相的，没有空气来缓冲冲击，因此它对所撞击壁面施加的压力高于实测值。`SPHOptions` 的参考文档给出了溃坝的数值和对策：按所关注的时间尺度对壁面压力和力取平均后再读取。
+
+## 黏性与表面张力 {/* #viscosity-and-surface-tension */}
+
+重力、黏性、表面张力以及场景中的[力场](../../../guides/physics/force-fields.mdx)构成密度求解所修正的加速度。重力取 `SPHOptions` 上的 [`gravity`](api:genesis.options.solvers.SPHOptions.gravity)，未设置时取 [`SimOptions`](api:gs.options.SimOptions) 的值。
+
+对于位于偏移 $\mathbf x_{ij} = \mathbf x_i - \mathbf x_j$ 处的每个邻居 $j$，黏性加上：
+
+$$
+\mathbf a_i \mathrel{+}= 2(d+2)\, \bar\mu_{ij}\, \frac{V \rho_0}{\bar\rho_{ij}}\, \frac{\mathbf v_{ij}\cdot\mathbf x_{ij}}{\lVert\mathbf x_{ij}\rVert^2 + 0.01\,h^2}\, \nabla W_{ij},
+$$
+
+其中 $d = 3$ 是维数，$\bar\mu_{ij}$ 和 $\bar\rho_{ij}$ 是这对粒子黏性和密度的平均值。这对粒子两侧取相同的平均值，因此两粒子之间的力相互抵消，黏性守恒动量。该项是加速度，所以 [`mu`](api:genesis.engine.materials.SPH.liquid.Liquid.mu) 是以 m²/s 为单位的运动黏度，其默认值 0.005 m²/s 远大于水的 1e-6 m²/s。黏性按显式处理，当子步 $\Delta t$ 与最大的 `mu` 满足 $\Delta t\,\mu > 0.01\,h^2$ 时，构建会记录一条警告。超过这一界限后，黏性可能增加能量而不是耗散能量：减小子步或 `mu`，或增大 `particle_size`。
+
+表面张力是一种连续表面力。当 $\lVert\mathbf n\rVert > 0.2/h$ 时粒子位于自由表面，对于这样的粒子，在同样位于表面的邻居上求和得到的表面曲率及其给出的加速度为
+
+$$
+C_i = -\sum_j \frac{m_j}{\rho_j}\,(\hat{\mathbf n}_j - \hat{\mathbf n}_i)\cdot\nabla W_{ij},
+\qquad
+\mathbf a_i \mathrel{+}= \frac{\sigma\,C_i}{\rho_i}\,\mathbf n_i ,
+$$
+
+其中 $\hat{\mathbf n} = \mathbf n / \lVert\mathbf n\rVert$，$m_j = V\rho_0$，$\sigma$ 是以 N/m 为单位的 [`surface_tension`](api:genesis.engine.materials.SPH.liquid.Liquid.surface_tension)。比最外两层更深的粒子不参与，因为它们的颜色梯度是噪声，其方向会破坏曲率。该力把弯曲的自由表面拉向其曲率中心，因此液滴变圆，射流断裂成液滴。其默认值 0.0728 N/m 是 20 °C 时水的表面张力。更大的值使液体聚得更紧，代价是小液滴的稳定时间步长更小，设为 0 则关闭表面张力。
+
+## 邻居搜索 {/* #neighbor-search */}
+
+求解器在空间哈希网格中查找每个粒子的邻居。每个子步开始时，它按粒子所在的单元对粒子排序，使同一单元的粒子在内存中连续。然后每个粒子访问其所在单元周围 3 × 3 × 3 的单元块，跳过超出支撑半径的单元。
+
+单元边长为 [`hash_grid_cell_size`](api:genesis.options.solvers.SPHOptions.hash_grid_cell_size)，默认等于支撑半径，若小于该值，Genesis World 会抛出异常。网格在空间中重复：其以单元计的大小是域除以单元边长，每轴上限 150 个单元，或者是 [`hash_grid_res`](api:genesis.options.solvers.SPHOptions.hash_grid_res)（以米为单位）除以单元边长。超过上限后，域中相距较远的区域共享单元，这会在粒子访问的单元上耗费时间，但不会产生错误的邻居，因为求解器会检查到每个邻居的距离。
+
+## 壁面与移动边界 {/* #walls-and-moving-boundaries */}
+
+液体保持在从 [`lower_bound`](api:genesis.options.solvers.SPHOptions.lower_bound) 到 [`upper_bound`](api:genesis.options.solvers.SPHOptions.upper_bound) 的盒子内。盒子的壁面作为[密度](#density)中的幽灵粒子进入密度，也进入求解。在求解中，幽灵粒子取每个粒子周围液体的刚度（按核函数加权），并在热启动时再加上它们之间重力产生的静水压力。距壁面在 `particle_size` 的四分之一以内的粒子停止向壁面靠近，平流则把粒子限制在盒子内。
+
+刚体实体和 FEM 实体的表面是液体的移动边界。[旧版耦合器](api:genesis.options.solvers.LegacyCouplerOptions)把它们分割成三角形，并以与壁面相同的方式，把每个三角形背后固体的核体积加入密度和求解中。刚体承受它给液体的冲量的反作用。在耦合的刚体内部或距其表面半个粒子尺寸以内采样到的液体，会在场景构建时被移除。标志 [`rigid_sph`](api:genesis.options.solvers.LegacyCouplerOptions.rigid_sph) 和 [`fem_sph`](api:genesis.options.solvers.LegacyCouplerOptions.fem_sph) 分别启用相应的组合，[耦合](../../../guides/physics/coupling/index.mdx)介绍各个耦合器。
+
+## 选项与时间步长 {/* #options-and-timestep */}
+
+| 选项 | 作用 |
+|---|---|
+| [`particle_size`](api:genesis.options.solvers.SPHOptions.particle_size) | 粒子间距（米），为支撑半径的一半。它决定最细的细节和开销。 |
+| `lower_bound`、`upper_bound` | 域的壁面（米）。紧凑的盒子还能让哈希网格保持在上限以内。 |
+| `max_density_error_percent` | 密度求解达到的不可压缩程度。值越小，迭代越多。 |
+| `max_density_solver_iterations` | 这些迭代的上限，剧烈冲击时可能先于容差达到它。 |
+| `max_divergence_error`、`max_divergence_solver_iterations` | 散度求解的同一组选项。 |
+| `hash_grid_cell_size`、`hash_grid_res` | 邻居网格，见[邻居搜索](#neighbor-search)。 |
+
+求解器按 [`SimOptions`](api:genesis.options.solvers.SimOptions.dt) 的子步 `dt / substeps`，或按其自身的 [`dt`](api:genesis.options.solvers.SPHOptions.dt) 推进，不随流动做任何自适应。选择 [`substeps`](api:genesis.options.solvers.SimOptions.substeps)，使最快的粒子每个子步移动 `particle_size` 的一小部分。从 1 m 高处落下的液体速度约为 4.4 m/s，因此 0.5 ms 的子步使其移动 2.2 mm，即下例中 0.01 m 的 `particle_size` 的五分之一。
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=4e-3, substeps=8),  # 0.5 ms per substep
+    sph_options=gs.options.SPHOptions(
+        particle_size=0.01,  # meters
+        lower_bound=(-0.5, -0.5, 0.0),
+        upper_bound=(0.5, 0.5, 1.0),
+        max_density_error_percent=0.05,
+    ),
+)
+liquid = scene.add_entity(
+    material=gs.materials.SPH.Liquid(mu=0.002, surface_tension=0.0728),
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.3), size=(0.3, 0.3, 0.3)),
+)
+```
+
+下图以 2D 运行同一模型：在二维中归一化的核函数、作为幽灵粒子的壁面、DFSPH 的两次求解、黏性和表面张力。增大 `mu`，液体会更快平静下来，飞溅也更低，远超警告界限时，液体会持续扰动并四处飞溅。收紧密度容差，密度求解需要更多迭代才能达到它，容差宽松时，求解在热启动之后的那一次迭代后即结束。在这一粒子尺寸下，水的表面张力弱到看不出来，而其 100 倍的值对液柱角部的拉力与重力大致相当。
+
+<SphDamBreak />
+
+## 延伸阅读 {/* #further-reading */}
+
+- [Physics-Based Simulation](https://phys-sim-book.github.io/) 是一本免费图书。其基于位置的流体一章在 [Density Constraints](https://phys-sim-book.github.io/position-based-simulations/case-study-position-based-fluids/density_constraints.html) 中构建了相同的核密度估计，线性系统一章在 [Basic Iterative Methods](https://phys-sim-book.github.io/special-topics/linear-system/basic_iterative_methods.html) 中介绍了求解所用的 Jacobi 方法。
+- Bender, J., Koschier, D. "Divergence-Free Smoothed Particle Hydrodynamics." SCA 2015.
+- Bender, J., Koschier, D. "Divergence-Free SPH for Incompressible and Viscous Fluids." IEEE TVCG 2017.
+- Koschier, D., Bender, J., Solenthaler, B., Teschner, M. "Smoothed Particle Hydrodynamics Techniques for the Physics Based Simulation of Fluids and Solids." Eurographics 2019 Tutorials.
+- Brackbill, J. U., Kothe, D. B., Zemach, C. "A Continuum Method for Modeling Surface Tension." Journal of Computational Physics, 1992.
+
+## 另请参阅 {/* #see-also */}
+
+- [可变形体与流体](../../../guides/physics/deformables-and-fluids.mdx#sph-free-surface-liquids)：一个从设置到读取粒子位置的 SPH 场景。
+- [粒子发射器](../../../guides/physics/emitters.mdx)：向运行中的场景注入 SPH 液体。
+- [软体求解器](./index.mdx)：用于变形或流动材料的其他求解器。

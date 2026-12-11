@@ -1,0 +1,135 @@
+---
+sidebar_position: 1
+source_hash: e5bf53968d0c
+---
+
+# 効率的な RL 環境の書き方
+
+1 つの GPU で数千の環境を動かすとき、学習ループのスループットを左右するのは、`env.step()` が何を計算するかよりも、CPU を GPU の完了待ちにさせる頻度です。環境のコードは CPU 上の Python で実行され、GPU に処理をキューに積みます。`scene.step()` もすべてのテンソル演算も、GPU が実行し終える前に戻ります。バッチ処理をキューに積むだけのステップは GPU を働かせ続けますが、CPU 上の値を必要とする最初の演算がパイプライン全体を止めます。
+
+<Diagram id="gpu-sync" />
+
+このページでは全体を通して、四足歩行ロボットの歩行環境 [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) を手本にします。この環境は Go2 ロボットを `n_envs` 体ビルドし（[並列シミュレーション](../get-started/parallel-simulation.mdx)を参照）、その `step` はホストと一度も同期しません。
+
+## パフォーマンスのモデル {/* #performance-model */}
+
+次の 3 つの習慣はスループットを損ない、その損失は物理計算を速くしても取り戻せません。
+
+- **ホストとデバイスの同期:** テンソルの値を CPU 上で必要とする演算は、GPU がキューを空にするまでブロックします。`.item()`、`.cpu()`、`.tolist()`、`bool(t)`、`print(t)`、そして出力サイズがデータに依存する `.nonzero()` がこれに当たります。ステップごとに 1 回でも、数千ステップにわたれば実時間の大半を占めます。
+- **メモリ確保:** ループ内で `torch.zeros()`、`torch.tensor()`、あるいは in-place でない演算によって作られたテンソルは、CUDA のキャッシュアロケーターを経由します。アロケーターはメモリを探したり解放したりする際に同期することがあります。
+- **環境についての Python ループ:** 環境についての `for` ループは、1 回のバッチ演算のカーネルを `n_envs` 倍起動し、起動ごとの固定コストが演算そのものを上回ります。
+
+3 つとも対処法は同じです。形状 `([n_envs,] ...)` のテンソル全体を操作し、それをデバイス上に置いたままにし、ステップループの中で値をホストに読み戻さないことです。
+
+## テンソルをデバイス上に置く {/* #keep-tensors-on-the-device */}
+
+すべてのバッファを Genesis World のデバイス上に、Genesis World の dtype で確保します。そうすれば、後で移動もキャストも発生しません。`gs.device` は有効なバックエンドのデバイスで、`gs.tc_float`、`gs.tc_int`、`gs.tc_bool` は `gs.init()` で設定した精度に対応する torch の dtype です。
+
+```python title="examples/locomotion/go2_env.py"
+self.base_lin_vel = torch.empty((self.num_envs, 3), dtype=gs.tc_float, device=gs.device)
+# ...
+self.reset_buf = torch.ones((self.num_envs,), dtype=gs.tc_bool, device=gs.device)
+self.episode_length_buf = torch.empty((self.num_envs,), dtype=gs.tc_int, device=gs.device)
+```
+
+エンティティ（entity）の状態は、バッチ対応のゲッターで読み取ります。ゲッターはデバイス上のテンソルを返し、そのまま次の演算に渡せます。ここで `base_pos` の形状は `(n_envs, 3)`、`dof_pos` と `dof_vel` の形状は `(n_envs, n_motors)` です。
+
+```python title="examples/locomotion/go2_env.py"
+self.base_pos = self.robot.get_pos()
+# ...
+self.dof_pos = self.robot.get_dofs_position(self.motors_dof_idx)
+self.dof_vel = self.robot.get_dofs_velocity(self.motors_dof_idx)
+```
+
+ステップでよく読む剛体エンティティのゲッターは、`get_pos` と `get_quat`（ベースの姿勢、ワールド座標系）、`get_vel` と `get_ang`（ベースの並進速度と角速度）、そして `get_dofs_position` と `get_dofs_velocity` です。多数のセンサーを読むときは、センサーごとに `sensor.read()` を呼ぶのではなく、`scene.read_sensors()` か `entity.read_sensors()` を 1 回呼び出します。これはセンサーのクラスごとにバッチ化されたテンソルを 1 つ返します（[センサー](../sensing/index.mdx)を参照）。
+
+## バッファを事前確保して in-place で書き込む {/* #preallocate-buffers-and-write-in-place */}
+
+`step` と `reset` が書き込むテンソルは、すべて `__init__` で 1 回、最終的な形状と dtype で確保します。毎ステップ上書きするバッファには、ゼロ埋めが無駄な処理になるので `torch.empty()` を使い、累積値のように初期値が意味を持つ場合は `torch.zeros()` を使います。
+
+そのうえで、既存の記憶領域に書き込みます。in-place の書き込みはメモリを確保せず、テンソルの同一性を保ちます。ロガー、レコーダー、観測の組み立て処理がそのビューを保持している場合に、これが重要になります。
+
+| 演算 | 書き込む内容 |
+|---|---|
+| `buf.zero_()`, `buf.fill_(x)` | バッファ全体 |
+| `dst.copy_(src)` | `src` を `dst` に |
+| `buf.masked_fill_(mask, x)` | ブールマスクが真の位置に `x` |
+| `torch.where(mask, a, b, out=dst)` | マスクが真の位置に `a`、それ以外に `b` を `dst` に |
+
+Go2 環境の報酬計算はこのパターンに従います。`rew_buf` を in-place でゼロにし、各項をそこに加算します。ループは数個の報酬項について回り、各項は全環境にわたる 1 回のバッチ演算です。
+
+```python title="examples/locomotion/go2_env.py"
+self.rew_buf.zero_()
+for name, reward_func in self.reward_functions.items():
+    rew = reward_func() * self.reward_scales[name]
+    self.rew_buf += rew
+    self.episode_sums[name] += rew
+```
+
+## ブールマスクで環境を選択する {/* #select-environments-with-boolean-masks */}
+
+同期が紛れ込みやすいのは終了判定です。`condition.nonzero()` は、返すインデックスの個数をホスト側で知る必要があります。選択は、最後まで形状 `(n_envs,)` のブールマスクのまま扱います。バッチ比較でマスクを作り、条件を `|=` で組み合わせ、`envs_idx` として渡します。Genesis World のすべてのセッターはマスクを `envs_idx` として受け付けます。
+
+```python title="examples/locomotion/go2_env.py"
+self.reset_buf = self.episode_length_buf > self.max_episode_length
+self.reset_buf |= torch.abs(self.base_euler[:, 1]) > self.env_cfg["termination_if_pitch_greater_than"]
+self.reset_buf |= torch.abs(self.base_euler[:, 0]) > self.env_cfg["termination_if_roll_greater_than"]
+self.reset_buf |= self.scene.get_error_envs_mask()
+```
+
+最後の行は数値的な破綻を取り込みます。[`scene.get_error_envs_mask()`](api:genesis.engine.scene.Scene.get_error_envs_mask) は、前回のリセット以降に、NaN や接触数のオーバーフローなどのエラーをソルバーが検出した環境を返します。検出されたエラーは、その環境をリセットするか [`scene.clear_errno(envs_idx)`](api:genesis.engine.scene.Scene.clear_errno) でクリアするまで、毎回次のステップの開始時に例外を送出します。そうした環境をエピソードが終了した環境と一緒にリセットすれば、発散した 1 つの環境がバッチ全体を落とすことはありません。
+
+## 同期せずにリセットする {/* #reset-without-synchronizing */}
+
+リセットは、選択した環境に初期状態を書き込みます。セッターにはブールマスクと、事前確保したソースのテンソルを渡します。
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_qpos(self.init_qpos, envs_idx=envs_idx, zero_velocity=True)
+```
+
+[`zero_velocity=True`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_qpos) は同じ書き込みで速度もクリアするので、セッターを 2 回呼ぶ必要がなくなります。全体リセットか部分リセットかで 1 回だけ分岐します。すべての環境をリセットするには `envs_idx=None` を渡します。これはセッターの全体上書きの経路を通り、自前のバッファもマスク付き書き込みではなく `zero_()` と `fill_()` でクリアできます。
+
+```python title="examples/locomotion/go2_env.py"
+if envs_idx is None:
+    # ...
+    self.actions.zero_()
+    # ...
+    self.episode_length_buf.zero_()
+    self.reset_buf.fill_(True)
+else:
+    # ...
+    self.actions.masked_fill_(envs_idx[:, None], 0.0)
+    # ...
+    self.episode_length_buf.masked_fill_(envs_idx, 0)
+    self.reset_buf.masked_fill_(envs_idx, True)
+```
+
+一部の環境に保存済みの状態を復元するには、`scene.reset(state, envs_idx=mask)` を呼び出します。
+
+## 指令を与える {/* #apply-commands */}
+
+Go2 の方策は駆動されるジョイントごとに 1 つの行動を出力し、環境はそれをスケールしてデフォルト姿勢でオフセットし、位置目標を得ます。
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+2 番目の引数 `dofs_idx_local` は、駆動する自由度（degree of freedom）を選びます。`slice` は、gather に使うインデックステンソルなしで連続した範囲を指定できます。Go2 の駆動される 12 個の自由度はベースの 6 個の自由度の後に並ぶので、環境は初期化時に `actions_dof_idx = torch.argsort(self.motors_dof_idx)` を 1 回計算し、ジョイント名の順に並んだ方策の出力を、スライスの自由度の順に並べ替えます。
+
+`a * scale + b` のような式は結果のためにメモリを確保します。バッファの同一性を保つ必要がある場合は、`out=` 引数を使って、事前確保したテンソルの中で目標を組み立てます。観測を組み立てる `torch.concatenate` のように形状を変える演算はメモリ確保が避けられないので、そのままにしておきます。
+
+剛体エンティティの指令には、PD 目標と力を与える `control_dofs_position`、`control_dofs_velocity`、`control_dofs_force` と、状態を直接書き込む `set_dofs_position`、`set_dofs_velocity`、`set_qpos` があります。
+
+## パフォーマンスモード {/* #performance-mode */}
+
+環境が完成したら、`gs.init(performance_mode=True)` で初期化します。すると Genesis World はシーンの固定されたテンソル形状に合わせてカーネルをコンパイルするのでステップが速くなり、シーンが変わるたびにカーネルを再コンパイルします。[初期化とバックエンド](../using-the-api/initialization.mdx)で説明しているとおり、長い学習ではオンにし、開発中はオフにしておきます。
+
+## プロファイラーでの確認 {/* #verifying-with-the-profiler */}
+
+同期がどこにあるかは、推測せずに計測します。数ステップ分のトレースでは、同期はカーネル起動の間の空白として現れ、そこで GPU は CPU を待っています。トレースの取り方と読み方は[プロファイリング](./profiling.mdx#timing-gpu-kernels-with-the-pytorch-profiler)で説明しています。
+
+## 関連項目 {/* #see-also */}
+
+- [ドメインランダム化（domain randomization）](../policy-training/domain-randomization.mdx): 同期のないステップを崩さずに、環境ごとに物理特性を変える方法。
+- [RL による歩行方策の学習](../policy-training/examples/locomotion.mdx): 完全な学習パイプラインの中の Go2 環境。

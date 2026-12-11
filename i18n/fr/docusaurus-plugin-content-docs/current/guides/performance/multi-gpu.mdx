@@ -1,0 +1,143 @@
+---
+sidebar_position: 3
+source_hash: 43e43c1e43cb
+---
+
+# Simulation et entraînement multi-GPU
+
+Genesis World passe à l'échelle sur deux axes. Sur un GPU, une scène exécute à la fois de nombreuses copies du même monde sous forme d'[environnements parallèles](../get-started/parallel-simulation.mdx) en lot. Sur plusieurs GPU, un processus par périphérique exécute sa propre scène, attaché à ce périphérique par des variables d'environnement :
+
+<Diagram id="multi-gpu-processes" />
+
+Remplissez le premier GPU avant d'en ajouter un second. Un GPU exécute des milliers d'environnements, et un lot plus grand est plus simple et plus rapide qu'une frontière entre processus. Passez à plusieurs GPU quand vous avez besoin de plus d'environnements qu'un seul GPU n'en contient, ou quand un entraînement à parallélisme de données exécute un worker par périphérique. Deux exemples montrent les schémas :
+
+- [`examples/rigid/multi_gpu.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/multi_gpu.py) exécute une simulation indépendante par GPU avec `multiprocessing`.
+- [`examples/rigid/ddp_multi_gpu.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/ddp_multi_gpu.py) entraîne un modèle sur plusieurs GPU avec PyTorch DDP et `torchrun`.
+
+## Attacher un processus à un GPU {/* #pinning-a-process-to-one-gpu */}
+
+Genesis World exécute une scène sur exactement un périphérique. Chaque processus initialise son propre runtime, construit sa propre scène et se lie au périphérique que sélectionnent trois variables d'environnement :
+
+| Variable | Sélectionne |
+|---|---|
+| `CUDA_VISIBLE_DEVICES` | les GPU que CUDA et PyTorch peuvent voir ; réglée sur un seul indice, le processus voit ce GPU comme `cuda:0` |
+| `QD_VISIBLE_DEVICE` | le GPU de Quadrants, le compilateur qui exécute les noyaux de Genesis World |
+| `EGL_DEVICE_ID` | le GPU du rendu EGL hors écran, qui ne compte que pour un processus qui effectue le rendu d'images |
+
+:::warning
+
+Définissez les variables avant `gs.init()`. Genesis World les lit une seule fois à l'initialisation, si bien qu'une modification ultérieure n'a aucun effet sur le processus en cours.
+
+:::
+
+Réglez `CUDA_VISIBLE_DEVICES` et `QD_VISIBLE_DEVICE` sur le même indice, afin que la simulation et vos tenseurs PyTorch partagent un même périphérique.
+
+## Une simulation par GPU {/* #one-simulation-per-gpu */}
+
+`multi_gpu.py` démarre un processus par GPU. Chaque worker définit les variables de son GPU, puis exécute un programme mono-GPU ordinaire :
+
+```python title="examples/rigid/multi_gpu.py"
+def run(gpu_id, func):
+    # Set environment args
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+    os.environ["QD_VISIBLE_DEVICE"] = str(gpu_id)
+    os.environ["EGL_DEVICE_ID"] = str(gpu_id)
+    # main script
+    func()
+
+
+if __name__ == "__main__":
+    # One simulation per GPU, a single one when there is no GPU
+    num_gpus = max(torch.cuda.device_count(), 1)
+
+    processes = []
+    for i in range(num_gpus):
+        p = multiprocessing.Process(target=run, args=(i, main))
+        processes.append(p)
+        p.start()
+```
+
+`main()` appelle `gs.init(backend=gs.gpu)`, construit une scène et la fait avancer, sans aucun indice de GPU : les variables d'environnement font tout le travail d'attache. Utilisez ce schéma pour un travail indépendant qui n'échange jamais de gradients, comme des rollouts, des balayages de paramètres ou de la génération de données.
+
+## Entraînement à parallélisme de données avec DDP {/* #data-parallel-training-with-ddp */}
+
+`ddp_multi_gpu.py` entraîne une politique avec PyTorch [DistributedDataParallel](https://docs.pytorch.org/docs/stable/notes/ddp.html) (DDP). Chaque rang possède une scène complète avec son propre lot d'environnements, et DDP garde une copie du modèle sur chaque rang et fait la moyenne des gradients entre les rangs à chaque passe arrière. Le lot effectif est le `n_envs` de chaque rang multiplié par le nombre de rangs, si bien qu'ajouter des GPU réduit le bruit des gradients sans modifier aucune scène.
+
+Lancez-le avec `torchrun`, qui démarre un processus par GPU et définit les variables que lit DDP :
+
+```bash
+torchrun --standalone --nnodes=1 --nproc_per_node=2 examples/rigid/ddp_multi_gpu.py
+```
+
+Sans `torchrun`, le script s'entraîne comme un rang unique. Chaque worker lit son rang, s'attache au GPU correspondant et initialise la graine de Genesis World avec son rang, afin que les environnements des différents rangs diffèrent :
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+local_rank = int(os.environ.get("LOCAL_RANK", 0))
+os.environ["CUDA_VISIBLE_DEVICES"] = str(local_rank)
+os.environ["QD_VISIBLE_DEVICE"] = str(local_rank)
+# FIXME: Forcing rendering device is not working reliably on all machines
+# os.environ["EGL_DEVICE_ID"] = str(local_rank)
+
+# Each rank simulates its own batch of environments on its GPU, on CPU when there is none.
+gs.init(backend=gs.gpu, seed=local_rank)
+```
+
+L'exemple laisse `EGL_DEVICE_ID` non défini, car l'attache du GPU de rendu ne fonctionne pas de façon fiable sur toutes les machines. La simulation et l'entraînement sans affichage n'ont besoin d'aucun rendu : ne le définissez donc que si chaque rang effectue le rendu d'images et que vous avez vérifié que cela fonctionne sur votre matériel.
+
+Après `scene.build()`, le worker rejoint le groupe de processus. `CUDA_VISIBLE_DEVICES` laisse un seul GPU visible, qui est `cuda:0`. Sans CUDA, le worker se rabat sur le backend `gloo` sur le CPU, car DDP ne synchronise que les tenseurs CUDA par NCCL et les tenseurs CPU par Gloo :
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+scene.build(n_envs=args.num_envs)
+
+# model, trained on the CUDA GPU of the rank, otherwise on CPU since gradients are only synchronized across CUDA
+# (NCCL) or CPU (Gloo) tensors, whatever device the scene runs on
+if torch.cuda.is_available():
+    gpu_id = 0
+    torch.cuda.set_device(gpu_id)
+    backend, device = "nccl", torch.device("cuda", gpu_id)
+else:
+    backend, device = "gloo", torch.device("cpu")
+if "WORLD_SIZE" in os.environ:
+    dist.init_process_group(backend=backend, init_method="env://")
+else:
+    # Launched without torchrun, the script trains as a single rank whose group needs no network rendezvous
+    dist.init_process_group(backend=backend, store=dist.HashStore(), rank=0, world_size=1)
+
+# ...
+model = TinyMLP(obs_dim, act_dim).to(device)
+model = DDP(model, device_ids=[device.index] if device.type == "cuda" else None)
+```
+
+La boucle d'entraînement fait avancer la scène, lit les positions généralisées du Franka, de forme `(n_envs, n_qs)`, comme observations, et laisse DDP faire la moyenne des gradients entre les rangs. Sur un backend GPU, l'état se trouve déjà sur le périphérique, si bien qu'aucune donnée ne passe par l'hôte :
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+for step in range(args.steps):
+    scene.step()
+    qpos = franka.get_qpos().to(device)
+
+    obs = qpos + torch.randn_like(qpos)
+
+    logits = model(obs)
+    target = qpos.sum(dim=1, keepdim=True)
+    loss = torch.nn.functional.mse_loss(logits, target)
+
+    optim.zero_grad(set_to_none=True)
+    loss.backward()  # DDP handles all-reduce, gradients are averaged
+    optim.step()
+    # ...
+```
+
+À la fin, arrêtez dans l'ordre. La barrière fait atteindre le même point à chaque rang avant la fermeture du groupe de processus, ce qui évite un blocage quand un rang termine plus tôt :
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+dist.barrier()  # sync all ranks before shutting down the process group
+dist.destroy_process_group()
+gs.destroy()
+```
+
+`gs.device` indique le périphérique PyTorch de Genesis World après `gs.init()`, pour placer vos propres tenseurs sur le même GPU.
+
+## Voir aussi {/* #see-also */}
+
+- [Simulation parallèle](../get-started/parallel-simulation.mdx) : mettre en lot des environnements sur un GPU, et la convention de forme `([n_envs,] ...)`.
+- [Écrire un environnement RL efficace](./efficient-environments.mdx) : garder chaque rang occupé.

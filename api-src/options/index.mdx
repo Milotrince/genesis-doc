@@ -1,0 +1,30 @@
+---
+sidebar_position: 1
+---
+
+# Options
+
+Almost every component in Genesis World is configured through an **Options** class you pass in, and built into a working object when the scene builds (`RigidOptions` -> `RigidSolver`, `IMU` -> `IMUSensor`, and so on). Since the options and the object are two halves of one component, we document each **Options** with the object it configures.
+
+<ApiObject target="genesis.options.options.Options" />
+
+## Options classes
+
+| Reference page | Options |
+|---|---|
+| [Scene](../engine/scene.mdx) | `gs.options.ProfilingOptions` |
+| [Simulator](../engine/simulator.mdx) | `gs.options.SimOptions` |
+| [Solvers](../engine/solvers/index.mdx) | `gs.options.RigidOptions`, `gs.options.MPMOptions`, `gs.options.FEMOptions`, `gs.options.PBDOptions`, `gs.options.SPHOptions`, `gs.options.KinematicOptions` |
+| [Couplers](../engine/couplers/index.mdx) | `gs.options.LegacyCouplerOptions`, `gs.options.SAPCouplerOptions`, `gs.options.IPCCouplerOptions` |
+| [Entity spec and part selection](../engine/entity/entity-spec.mdx) | `gs.entities.*`, `gs.indices.*`, `gs.options.Geom`, `gs.options.VGeom`, `gs.options.Vertex` |
+| [Morph](../engine/entity/morph/index.mdx) | `gs.morphs.*` |
+| [Surface](../engine/entity/surface/index.mdx) | `gs.surfaces.*`, `gs.textures.*` |
+| [Viewer](../visualization/viewer.mdx) | `gs.options.ViewerOptions`, `gs.options.VisOptions` |
+| [Renderers](../visualization/renderers/index.mdx) | `gs.renderers.*` |
+| [Sensors](../engine/sensors/index.mdx) | `gs.sensors.*` |
+| [Recording and playback](../recording/index.mdx) | `gs.recorders.*` |
+
+## See also
+
+- [home](/api/): how the reference is organized, and the options/built-object convention.
+- [Options system](../../guides/using-the-api/options-system.mdx): configuring a scene through options.

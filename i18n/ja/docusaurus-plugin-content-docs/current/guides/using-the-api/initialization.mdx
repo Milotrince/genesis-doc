@@ -1,0 +1,119 @@
+---
+sidebar_position: 1
+source_hash: b58606e06375
+---
+
+# 初期化とバックエンド
+
+Genesis World のプログラムはすべて、[`gs.init()`](api:gs.init) の呼び出しから始まります。この呼び出しは計算バックエンドを選択し、浮動小数点の精度を固定し、乱数生成器にシードを与え、ロガーを作成します。その後に作成するシーンはすべて、このグローバルな状態に依存します。[`gs.Scene`](api:genesis.engine.scene.Scene) やオプションのオブジェクトを作成する前に、1 回だけ呼び出してください。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+```
+
+この行は、使用できる GPU があれば GPU で、なければ CPU で実行します。これを呼ばずに API を呼び出すと、最初の呼び出しで ``Genesis hasn't been initialized. Did you call `gs.init()`?`` が送出されます。`gs.init()` はキーワード引数だけを受け取ります。
+
+## バックエンドの選択 {/* #choosing-a-backend */}
+
+引数 `backend` は、物理を実行するデバイスを選択します。
+
+| バックエンド | 実行先 |
+|---|---|
+| `gs.gpu` | このマシンで最初に初期化できた GPU バックエンド、または CPU（下記参照）。 |
+| `gs.cpu` | CPU。 |
+| `gs.cuda` | CUDA による NVIDIA GPU。 |
+| `gs.amdgpu` | ROCm による AMD GPU。 |
+| `gs.metal` | Metal による Apple Silicon GPU。 |
+
+Genesis World は `gs.gpu` とデフォルトの `backend=None` を、各バックエンドを順に試し、最初に初期化できたものを採用することで解決します。
+
+<Diagram id="backend-choice" />
+
+移植性のあるスクリプトには `gs.gpu` を使います。どのマシンでも動き、CPU にフォールバックしたときは警告をログに出力します。フォールバックせずに失敗させたい場合は、特定のバックエンドを指定してください。速度より決定性が重要な継続的インテグレーションとデバッグには `gs.cpu` を使います（[再現性](#reproducibility)を参照）。
+
+初期化後、`gs` モジュールは解決したバックエンドと、テンソルを置く PyTorch デバイスを保持します。
+
+```python
+gs.init(backend=gs.gpu)
+print(gs.backend)  # the backend actually selected, such as gs.cuda
+print(gs.device)  # the torch.device that tensors are placed on
+```
+
+:::note
+
+`gs.init()` はプロセスごとに 1 回だけ実行でき、2 回目の呼び出しは `Genesis already initialized.` を送出します。先に `gs.destroy()` を呼んですべてのシーンとバックエンドを解放してから、再度初期化してください。
+
+:::
+
+## 精度 {/* #precision */}
+
+`precision` は、シミュレーション全体の浮動小数点の幅を設定します。`"32"`（単精度、デフォルト）または `"64"`（倍精度）です。
+
+```python
+gs.init(backend=gs.gpu, precision="64")
+```
+
+単精度は高速で、メモリ使用量は半分です。倍精度は低速ですが、硬いシーンや条件の悪いシーンに数値的な余裕を与えます。
+
+- **整数は 32 ビットのままです。** `precision` に従うのは浮動小数点の値だけです。
+- **Metal には倍精度がありません。** Metal バックエンドで `precision="64"` を指定するとエラーになります。
+- **PyTorch のデフォルトは変わりません。** `gs.init()` は PyTorch のデフォルトの dtype もデフォルトのデバイスも設定しないため、シミュレーションに合わせるには、自分で作るテンソルに `dtype=gs.tc_float` と `device=gs.device` を指定してください。
+
+API が返す dtype は[規約](../../concepts/conventions.mdx)に一覧があります。
+
+## 再現性 {/* #reproducibility */}
+
+実行を再現可能にするには `seed` を渡します。これは Python、NumPy、PyTorch、[Quadrants](https://github.com/Genesis-Embodied-AI/quadrants) コンパイラーにまとめてシードを与えます。
+
+```python
+gs.init(backend=gs.gpu, seed=0)
+```
+
+シードと、デフォルトで有効な[決定論的モード](#deterministic-mode)を組み合わせると、同じスクリプトの 2 回の実行が一致します。ビット単位で一致する実行でバグを追跡するには、CPU で `debug=True` を追加します。
+
+```python
+gs.init(backend=gs.cpu, seed=0, debug=True)
+```
+
+`debug=True` は、PyTorch の決定論的アルゴリズムを有効にし、cuDNN の自動チューニングを無効にし、fast math を無効にし、カーネルの範囲外アクセスチェックを有効にし、ログレベルを `DEBUG` に下げます。決定論的なカーネルとチェックはかなり遅いため、デバッグモードはバグの再現や結果の検証にとどめてください。GPU バックエンドでの対応は部分的で、その場合 Genesis World は警告を出力します。
+
+## 決定論的モード {/* #deterministic-mode */}
+
+`use_deterministic_algorithms=True` では、シーンはロールアウトを同一に再生します。シーンをリセットし、同じ入力で駆動すれば、同じマシン上ではすべてのステップが前回の実行をビット単位で再現します。
+
+```python
+gs.init(backend=gs.gpu, use_deterministic_algorithms=True)
+```
+
+これがない場合、Genesis World は丸め誤差の範囲でのみ一致する同じ計算の実装を実行時に選ぶことがあり、GPU スレッドの寄与を任意の順序で合計することもあるため、2 回の実行は次第に食い違います。このモードはスループットとメモリを消費し、特に環境同士が分岐するときにその影響が大きくなります。デフォルトの `None` は、カーネルが静的配列を使う場合（`performance_mode=True` のときや、環境変数 `GS_ENABLE_NDARRAY=0` のとき）を除いて、このモードを有効にします。この選択を上書きするには `True` または `False` を渡します。
+
+スループットが最も重要な方策の学習では、モードを有効のままにするか決める前に、`use_deterministic_algorithms=False` で自分のシーンを測定してください。2 回の実行を比較する場合や、どこで分岐するかを探す場合は有効のままにします。
+
+## ロギング {/* #logging */}
+
+`gs.init()` はロガーを作成し、`gs.logger` として公開します。`logging_level` はその詳細度を設定し、デフォルトは `"info"`、`debug=True` では `"debug"` です。
+
+```python
+gs.init(backend=gs.gpu, logging_level="warning")  # warnings and errors only
+```
+
+`theme` はログ行の表示方法を選択します。`"dark"`（デフォルト）と `"light"` は、その背景色の端末向けに色付けします。`"raw"` は色や装飾のない簡潔なプレーンテキストを出力し、ログファイル、継続的インテグレーション、コーディングエージェント向けです。`logger_verbose_time=True` は、各行に、時刻の代わりに日付とミリ秒単位の時刻を付けます。
+
+## パフォーマンスモード {/* #performance-mode */}
+
+`performance_mode=True` では、コンパイラーがシーンのテンソル形状を定数としてカーネルに埋め込みます。カーネルは高速になりますが、Genesis World は新しいシーンごとにカーネルを再コンパイルし、これには数分かかることがあります。また、[決定論的モード](#deterministic-mode)がデフォルトで無効になり、インタラクティブビューアーでのシーン編集が使えなくなります。固定シーンでの方策の学習とベンチマークでは有効にし、研究、デバッグ、インタラクティブな作業では無効のままにしてください。
+
+```python
+gs.init(backend=gs.gpu, performance_mode=True)
+```
+
+`examples/locomotion` と `examples/manipulation` の学習スクリプトは、この方法で初期化しています。
+
+## 関連項目 {/* #see-also */}
+
+- [インストール](../get-started/installation.mdx): Genesis World と各バックエンドのドライバーのインストールです。
+- [オプションシステム](./options-system.mdx): Genesis World の初期化後にシーンを設定する方法です。
+- [規約](../../concepts/conventions.mdx): API の座標、単位、テンソル形状、dtype の規約です。
+- [こんにちは、Genesis World](../get-started/hello-genesis-world.mdx): 最小のエンドツーエンドのシーンです。

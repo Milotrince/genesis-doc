@@ -1,0 +1,119 @@
+---
+sidebar_position: 1
+source_hash: b58606e06375
+---
+
+# Initialisation et backends
+
+Chaque programme Genesis World commence par un appel à [`gs.init()`](api:gs.init). Il choisit le backend de calcul, fixe la précision en virgule flottante, initialise les générateurs de nombres aléatoires et crée le logger. Chaque scène que vous créez ensuite s'appuie sur cet état global. Appelez-le une fois, avant de créer une [`gs.Scene`](api:genesis.engine.scene.Scene) ou tout objet d'options :
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+```
+
+Cette ligne s'exécute sur un GPU quand un GPU est utilisable, et sur le CPU sinon. Sans elle, le premier appel à l'API lève ``Genesis hasn't been initialized. Did you call `gs.init()`?``. `gs.init()` n'accepte que des arguments nommés.
+
+## Choisir un backend {/* #choosing-a-backend */}
+
+L'argument `backend` choisit l'appareil sur lequel tourne la physique :
+
+| Backend | S'exécute sur |
+|---|---|
+| `gs.gpu` | Le premier backend GPU qui s'initialise sur cette machine, ou le CPU (voir ci-dessous). |
+| `gs.cpu` | Le CPU. |
+| `gs.cuda` | Un GPU NVIDIA, via CUDA. |
+| `gs.amdgpu` | Un GPU AMD, via ROCm. |
+| `gs.metal` | Un GPU Apple Silicon, via Metal. |
+
+Genesis World résout `gs.gpu`, ainsi que la valeur par défaut `backend=None`, en essayant chaque backend tour à tour et en gardant le premier qui s'initialise :
+
+<Diagram id="backend-choice" />
+
+Utilisez `gs.gpu` pour un script portable : il s'exécute sur toute machine, et affiche un avertissement quand il se rabat sur le CPU. Nommez un backend précis quand vous voulez que l'exécution échoue plutôt que de se rabattre. Utilisez `gs.cpu` pour l'intégration continue et pour le débogage, où le déterminisme compte plus que la vitesse (voir [Reproductibilité](#reproducibility)).
+
+Après l'initialisation, le module `gs` contient le backend qu'il a résolu et l'appareil PyTorch sur lequel résident ses tenseurs :
+
+```python
+gs.init(backend=gs.gpu)
+print(gs.backend)  # the backend actually selected, such as gs.cuda
+print(gs.device)  # the torch.device that tensors are placed on
+```
+
+:::note
+
+`gs.init()` s'exécute une fois par processus, et un second appel lève `Genesis already initialized.`. Appelez d'abord `gs.destroy()` pour libérer chaque scène et le backend, puis initialisez à nouveau.
+
+:::
+
+## Précision {/* #precision */}
+
+`precision` fixe la largeur des nombres en virgule flottante de toute la simulation : `"32"` (simple précision, la valeur par défaut) ou `"64"` (double précision).
+
+```python
+gs.init(backend=gs.gpu, precision="64")
+```
+
+La simple précision est plus rapide et utilise moitié moins de mémoire. La double précision est plus lente et donne plus de marge numérique aux scènes raides ou mal conditionnées.
+
+- **Les entiers restent sur 32 bits.** Seules les valeurs en virgule flottante suivent `precision`.
+- **Metal n'a pas de double précision.** `precision="64"` avec le backend Metal lève une erreur.
+- **Les valeurs par défaut de PyTorch restent inchangées.** `gs.init()` ne fixe ni le dtype par défaut ni l'appareil par défaut de PyTorch : créez donc vos propres tenseurs avec `dtype=gs.tc_float` et `device=gs.device` pour correspondre à la simulation.
+
+[Conventions](../../concepts/conventions.mdx) liste les dtypes que renvoie l'API.
+
+## Reproductibilité {/* #reproducibility */}
+
+Passez `seed` pour rendre une exécution reproductible. Il initialise ensemble Python, NumPy, PyTorch et le compilateur [Quadrants](https://github.com/Genesis-Embodied-AI/quadrants) :
+
+```python
+gs.init(backend=gs.gpu, seed=0)
+```
+
+Avec le [mode déterministe](#deterministic-mode), actif par défaut, une graine fait concorder deux exécutions du même script. Pour traquer un bogue avec des exécutions identiques au bit près, ajoutez `debug=True` sur le CPU :
+
+```python
+gs.init(backend=gs.cpu, seed=0, debug=True)
+```
+
+`debug=True` active les algorithmes déterministes de PyTorch, désactive l'autotuning de cuDNN et les mathématiques rapides, active les vérifications de dépassement de bornes dans les kernels et abaisse le niveau de log à `DEBUG`. Les kernels déterministes et les vérifications sont bien plus lents : réservez le mode débogage à la reproduction d'un bogue ou à la validation d'un résultat. Les backends GPU ne le prennent en charge que partiellement, et Genesis World y affiche un avertissement.
+
+## Mode déterministe {/* #deterministic-mode */}
+
+Avec `use_deterministic_algorithms=True`, une scène rejoue un déroulé à l'identique : réinitialisez-la, pilotez-la avec les mêmes entrées, et chaque pas reproduit l'exécution précédente bit pour bit sur la même machine.
+
+```python
+gs.init(backend=gs.gpu, use_deterministic_algorithms=True)
+```
+
+Sans lui, Genesis World peut choisir à l'exécution entre des implémentations d'un même calcul qui ne concordent qu'à l'erreur d'arrondi près, et peut sommer les contributions des threads GPU dans n'importe quel ordre : deux exécutions divergent alors. Le mode coûte du débit et de la mémoire, surtout quand les environnements divergent les uns des autres. La valeur par défaut, `None`, l'active sauf si les kernels utilisent des tableaux statiques, ce qui est le cas avec `performance_mode=True` ou avec la variable d'environnement `GS_ENABLE_NDARRAY=0`. Passez `True` ou `False` pour remplacer ce choix.
+
+Pour l'entraînement de politiques, où le débit compte le plus, mesurez votre scène avec `use_deterministic_algorithms=False` avant de décider de garder le mode. Gardez-le actif pour comparer deux exécutions ou pour trouver où elles divergent.
+
+## Journalisation {/* #logging */}
+
+`gs.init()` crée le logger et l'expose sous `gs.logger`. `logging_level` règle sa verbosité, et vaut par défaut `"info"`, ou `"debug"` avec `debug=True` :
+
+```python
+gs.init(backend=gs.gpu, logging_level="warning")  # warnings and errors only
+```
+
+`theme` choisit l'affichage des lignes de log. `"dark"` (la valeur par défaut) et `"light"` les colorent pour un terminal à fond sombre ou clair, et `"raw"` affiche des lignes simples et compactes, sans couleurs ni décoration, pour les fichiers de log, l'intégration continue et les agents de code. `logger_verbose_time=True` horodate chaque ligne avec la date et l'heure à la milliseconde au lieu de l'heure seule.
+
+## Mode performance {/* #performance-mode */}
+
+Avec `performance_mode=True`, le compilateur intègre les formes des tenseurs de la scène dans ses kernels sous forme de constantes. Les kernels s'exécutent plus vite, et Genesis World les recompile pour chaque nouvelle scène, ce qui peut prendre plusieurs minutes. Ce mode désactive aussi le [mode déterministe](#deterministic-mode) par défaut et désactive l'édition de la scène dans la visionneuse interactive. Activez-le pour l'entraînement de politiques et les benchmarks sur une scène fixe, et laissez-le désactivé pour la recherche, le débogage et le travail interactif :
+
+```python
+gs.init(backend=gs.gpu, performance_mode=True)
+```
+
+Les scripts d'entraînement de `examples/locomotion` et `examples/manipulation` s'initialisent ainsi.
+
+## Voir aussi {/* #see-also */}
+
+- [Installation](../get-started/installation.mdx) : installer Genesis World et les pilotes de chaque backend.
+- [Système d'options](./options-system.mdx) : configurer la scène une fois Genesis World initialisé.
+- [Conventions](../../concepts/conventions.mdx) : les conventions de l'API pour les coordonnées, les unités, les formes de tenseurs et les dtypes.
+- [Bonjour, Genesis World](../get-started/hello-genesis-world.mdx) : la plus petite scène de bout en bout.

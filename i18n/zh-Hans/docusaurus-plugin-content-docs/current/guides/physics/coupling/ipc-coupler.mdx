@@ -1,0 +1,186 @@
+---
+sidebar_position: 2
+source_hash: 42a99d0b6237
+---
+
+# IPC 耦合器
+
+IPC 耦合器（coupler）用增量势接触（incremental potential contact，IPC）处理接触。这是一种基于障碍势（barrier）的模型，构建在 [libuipc](https://github.com/spiriMirror/libuipc) 库之上。它通过一个光滑的势能推进每个参与耦合的物体，其障碍势项在两个表面相互接近时趋于无穷，因此无论两个物体被压得多紧，IPC 下的接触都不会发生穿插。IPC 每步的耗时比旧版耦合器更长。
+
+它适用于带自碰撞的布料、相互紧压的有限元法（finite element method，FEM）固体，以及夹爪闭合抓取可变形物体。对于含有物质点法（material point method，MPM）、光滑粒子流体动力学（smoothed particle hydrodynamics，SPH）或基于位置的动力学（position-based dynamics，PBD）实体（entity）的场景，或粗略的刚体接触，请继续使用旧版耦合器。[耦合](./index.mdx)对三者做了比较。
+
+## 安装 {/* #installation */}
+
+IPC 依赖 `libuipc`，它以可选的 `pyuipc` 包发布：
+
+```bash
+pip install pyuipc
+```
+
+:::warning
+
+`pyuipc` 支持 x86 Linux 和 Windows，可运行在 CPU 或 NVIDIA GPU 上。未安装时，用 [`IPCCouplerOptions`](api:genesis.options.solvers.IPCCouplerOptions) 创建场景会抛出 `ImportError`。
+
+:::
+
+## 最小示例 {/* #minimal-example */}
+
+完整脚本是 [`examples/ipc/ipc_objects_falling.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_objects_falling.py)：一块布落到一个刚性盒子和一个 FEM 软球上，全部由 IPC 处理。把 `IPCCouplerOptions` 作为 `coupler_options` 传入以选择该耦合器：
+
+```python title="examples/ipc/ipc_objects_falling.py"
+import genesis as gs
+
+# ...
+gs.init(backend=gs.cpu, logging_level="info")
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.02,
+    ),
+    coupler_options=gs.options.IPCCouplerOptions(
+        contact_d_hat=0.01,  # Contact barrier distance (10mm) - must be appropriate for mesh resolution
+        two_way_coupling=True,  # Enable two-way coupling (forces from IPC to Genesis rigid bodies)
+    ),
+    # ...
+)
+```
+
+IPC 从 [`SimOptions`](api:genesis.options.solvers.SimOptions) 获取时间步长、重力和可微分模式。它所耦合的每个物体都受 `SimOptions` 的重力作用，因此如果某个求解器选项对象设置了不同的 `gravity`，构建时会报错。IPC 不传递梯度，因此设置了 `requires_grad=True` 的场景在构建时也会报错。
+
+实体通过其材料加入 IPC 世界。布料是一种 FEM 壳，即 [`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth)：
+
+```python title="examples/ipc/ipc_objects_falling.py"
+asset_path = snapshot_download(
+    repo_type="dataset",
+    repo_id="Genesis-Intelligence/assets",
+    revision="8aa8fcd60500b9f3a36c356080224bdb1be9ee59",
+    allow_patterns="IPC/grid20x20.obj",
+    max_workers=1,
+)
+cloth = scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file=f"{asset_path}/IPC/grid20x20.obj",
+        scale=1.5,
+        pos=(0.0, 0.0, 1.0),
+        euler=(120, -30, 0),
+    ),
+    material=gs.materials.FEM.Cloth(
+        E=1e5,  # Young's modulus (Pa) - soft cloth (100 kPa)
+        nu=0.499,  # Poisson's ratio - nearly incompressible
+        rho=200,  # Density (kg/m^3)
+        thickness=0.001,  # Shell thickness (m) - 1mm
+        bending_stiffness=50.0,  # Bending resistance
+    ),
+    # ...
+)
+```
+
+该示例下载粗糙的 `grid20x20.obj` 网格，因为障碍势要求三角形大于 `contact_d_hat`：比障碍距离更精细的网格会违反其厚度。请按网格分辨率设置 `contact_d_hat`。
+
+完全由 IPC 驱动的被动刚性道具使用 `coup_type="ipc_only"`：
+
+```python title="examples/ipc/ipc_objects_falling.py"
+cube_size = 0.2
+cube_height = 0.3  # Height below cloth
+box = scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(-0.25, 0, cube_height),
+        size=(cube_size, cube_size, cube_size),
+    ),
+    material=gs.materials.Rigid(
+        rho=500,
+        coup_type="ipc_only",
+    ),
+    # ...
+)
+```
+
+## 刚体实体如何耦合 {/* #how-rigid-entities-couple */}
+
+FEM 实体通过其顶点位置耦合。刚体实体以每个连杆一个仿射体（affine body）的形式进入 IPC 世界，采用仿射体动力学（affine body dynamics，ABD），其 [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) 材料通过 `coup_type` 声明它如何与 Genesis World 交换状态：
+
+<Diagram id="ipc-coup-type" />
+
+- **`two_way_soft_constraint`：** Genesis World 驱动每个连杆，一个柔性的位置和朝向约束把它与其仿射体绑定，使接触力能够回传。适用于浮动基座机器人，或只需部分连杆参与耦合的机械臂。
+- **`external_articulation`：** IPC 在自由度（dof）层面耦合机器人。它要求固定基座和带自由度的关节，否则会报错。
+- **`ipc_only`：** IPC 负责物体的动力学（包括重力和碰撞），并把得到的位姿拷回 Genesis World。它只适用于非铰接的刚性物体，并要求材料上的 `gravity_compensation=0`。
+
+要只耦合 `two_way_soft_constraint` 机器人的部分连杆，例如夹爪的手指而非手臂，请在 `coup_links` 中列出它们：
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda_non_overlap.xml"),
+    material=gs.materials.Rigid(
+        coup_type="two_way_soft_constraint",
+        coup_links=("left_finger", "right_finger"),
+        coup_friction=0.8,
+    ),
+)
+```
+
+摩擦是每种材料的属性：刚体材料上是 `coup_friction`，FEM 材料上是 `friction_mu`。接触刚度来自 [`IPCCouplerOptions.contact_resistance`](api:genesis.options.solvers.IPCCouplerOptions.contact_resistance)，材料可以用自己的 `contact_resistance` 覆盖它。传入 `needs_coup=False` 可让刚体实体不进入 IPC 世界，传入 `enable_coup_collision=False` 则保留其耦合力并去掉其接触。
+
+IPC 构建一个由所有环境共享的 IPC 场景，因此 `RigidOptions` 中的 `batch_links_info`、`batch_dofs_info` 或 `batch_joints_info`，以及在实体规格中对选定连杆或 geom 设置的密度或摩擦，都会导致报错。请改为在材料上设置这些值。
+
+## 耦合器选项 {/* #coupler-options */}
+
+`IPCCouplerOptions` 保存 Genesis World 的耦合行为，其余选项则透传给 libuipc，未设置的选项沿用 libuipc 自己的值。耦合选项如下：
+
+- [`contact_d_hat`](api:genesis.options.solvers.IPCCouplerOptions.contact_d_hat) 是接触障碍距离，[`contact_friction_enable`](api:genesis.options.solvers.IPCCouplerOptions.contact_friction_enable) 为所有接触开启或关闭摩擦。[`contact_resistance`](api:genesis.options.solvers.IPCCouplerOptions.contact_resistance) 设定地面接触，以及材料未设置该值的所有实体的接触刚度。
+- [`constraint_strength_translation`](api:genesis.options.solvers.IPCCouplerOptions.constraint_strength_translation) 和 [`constraint_strength_rotation`](api:genesis.options.solvers.IPCCouplerOptions.constraint_strength_rotation) 设定仿射体跟随其 Genesis World 连杆的刚度。需要更紧密的跟随时请增大它们，耦合失稳时请减小它们。
+- 禁用 [`two_way_coupling`](api:genesis.options.solvers.IPCCouplerOptions.two_way_coupling)，IPC 的力和力矩就不会回作用于 Genesis World 刚体。
+- 若 Genesis World 已处理与地平面的接触，请禁用 [`enable_rigid_ground_contact`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_ground_contact)；禁用 [`enable_rigid_rigid_contact`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_rigid_contact) 则只保留软体（soft body）之间以及软体与刚体之间的接触。
+- 对于 `external_articulation`，启用 [`enable_rigid_dofs_sync`](api:genesis.options.solvers.IPCCouplerOptions.enable_rigid_dofs_sync) 会在每一步把 IPC 的参考自由度状态与 Genesis World 同步，使耦合更紧密，但可能放大微小的偏差。
+
+[IPC 耦合器 API](../../../api/engine/couplers/ipc-coupler.mdx) 列出了牛顿迭代、线搜索、线性系统和碰撞检测的选项。
+
+## 机器人抓取 {/* #robot-grasping */}
+
+[`examples/ipc/ipc_robot_grasp_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_robot_grasp_cube.py) 让 Franka 机械臂抓取并抬起一个可变形立方体。IPC 只耦合手指，场景也去掉了 IPC 的刚体-刚体接触和地面接触，因为只有手指与立方体之间的接触才重要：
+
+```python title="examples/ipc/ipc_robot_grasp_cube.py"
+coupler_options = None
+if not args.no_ipc:
+    coupler_options = gs.options.IPCCouplerOptions(
+        newton_translation_tolerance=10.0,
+        constraint_strength_translation=10.0,
+        constraint_strength_rotation=10.0,
+        enable_rigid_ground_contact=False,
+        enable_rigid_rigid_contact=False,
+    )
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,
+    ),
+    coupler_options=coupler_options,
+    # ...
+)
+# ...
+if not args.no_ipc:
+    cube_material = gs.materials.FEM.Elastic(
+        E=5.0e4,
+        nu=0.45,
+        rho=1000.0,
+        friction_mu=0.5,
+        model="stable_neohookean",
+    )
+else:
+    cube_material = gs.materials.Rigid()
+scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(0.65, 0.0, 0.03),
+        size=(0.05, 0.05, 0.05),
+    ),
+    material=cube_material,
+    # ...
+)
+```
+
+加上 `--coup-type external_articulation` 运行，即改为在自由度层面耦合整条手臂。[`examples/ipc/ipc_robot_cloth_teleop.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/ipc/ipc_robot_cloth_teleop.py) 通过键盘驱动机械臂操作两块布料。
+
+## 另请参阅 {/* #see-also */}
+
+- [耦合](./index.mdx)：如何在旧版耦合器、SAP 耦合器和 IPC 耦合器之间选择。
+- [SAP 耦合器](./sap-coupler.mdx)：用于刚体-FEM 接触的凸接触求解器。
+- [非刚体求解器](../../../concepts/physics/soft-solvers/index.mdx)：FEM、布料以及其他可变形模型。

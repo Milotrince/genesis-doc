@@ -1,0 +1,1265 @@
+{
+  "home.description": {
+    "message": "Genesis World 文档。Genesis World 是一个面向物理 AI 的仿真平台。",
+    "description": "source_hash: 3e8b1db07186"
+  },
+  "home.lead": {
+    "message": "面向物理 AI 的多物理场仿真。",
+    "description": "source_hash: 7c675c290ef4"
+  },
+  "api.section.properties": {
+    "message": "属性与特性",
+    "description": "source_hash: dfe464cc41ba"
+  },
+  "api.kind.property": {
+    "message": "属性",
+    "description": "source_hash: fc9184134ae5"
+  },
+  "api.kind.class": {
+    "message": "类",
+    "description": "source_hash: 0889113e04d3"
+  },
+  "api.kind.options": {
+    "message": "选项",
+    "description": "source_hash: a793ab8fcc2a"
+  },
+  "api.kind.function": {
+    "message": "函数",
+    "description": "source_hash: 78f9ac018e55"
+  },
+  "api.kind.module": {
+    "message": "模块",
+    "description": "source_hash: 120970d81283"
+  },
+  "api.section.parameters": {
+    "message": "参数",
+    "description": "source_hash: e68b36b17cbd"
+  },
+  "api.section.otherParameters": {
+    "message": "其他参数",
+    "description": "source_hash: b2ca5fe4fd32"
+  },
+  "api.section.attributes": {
+    "message": "属性",
+    "description": "source_hash: 4b0ed88f7d99"
+  },
+  "api.section.returns": {
+    "message": "返回值",
+    "description": "source_hash: 16dcaa923f16"
+  },
+  "api.section.yields": {
+    "message": "生成值",
+    "description": "source_hash: 63cd0b083ee3"
+  },
+  "api.section.raises": {
+    "message": "异常",
+    "description": "source_hash: e97e76330ffc"
+  },
+  "api.section.warns": {
+    "message": "警告",
+    "description": "source_hash: 6bf2bed8c921"
+  },
+  "api.source": {
+    "message": "源码",
+    "description": "source_hash: 41cf6794ba42"
+  },
+  "api.default": {
+    "message": "默认值",
+    "description": "source_hash: 37a8eec1ce19"
+  },
+  "coupling.legacy.pair": {
+    "message": "legacy coupler 处理 {pair}，由 {flag} 标志开关。",
+    "description": "source_hash: e0c3a0ea8b09"
+  },
+  "coupling.pair": {
+    "message": "由该 coupler 处理：{pair}。",
+    "description": "source_hash: 80c42a85bfa1"
+  },
+  "coupling.self": {
+    "message": "该 coupler 将 {solver}-{solver} 接触交给 {solver} 求解器处理：其建模方式见该求解器的页面。",
+    "description": "source_hash: 4ce0b4dd3fe9"
+  },
+  "coupling.none": {
+    "message": "使用该 coupler 时，{pair} 之间没有接触。",
+    "description": "source_hash: f1c5817d7074"
+  },
+  "coupling.title": {
+    "message": "各求解器对由哪个 coupler 处理",
+    "description": "source_hash: ae2cfc789038"
+  },
+  "coupling.caption": {
+    "message": "整个场景只使用一个 coupler，由 coupler_options 的类型决定。",
+    "description": "source_hash: 0d9aea5ff805"
+  },
+  "coupling.open": {
+    "message": "打开该 coupler 的页面",
+    "description": "source_hash: 20ea086dcc07"
+  },
+  "coupling.coupler": {
+    "message": "Coupler",
+    "description": "source_hash: 424f9fa4a70c"
+  },
+  "coupling.legacy": {
+    "message": "Legacy（默认）",
+    "description": "source_hash: 4f681a5a1e7b"
+  },
+  "coupling.legend.on": {
+    "message": "已耦合",
+    "description": "source_hash: ba0f8ec0e600"
+  },
+  "coupling.legend.self": {
+    "message": "同一求解器内部",
+    "description": "source_hash: 0d6d585270c1"
+  },
+  "cone.stick": {
+    "message": "保持静摩擦",
+    "description": "source_hash: 90c7cc4cf709"
+  },
+  "cone.slip": {
+    "message": "滑动，摩擦力在极限处饱和",
+    "description": "source_hash: 34f656cc81a1"
+  },
+  "cone.title": {
+    "message": "棱锥摩擦锥与椭圆摩擦锥",
+    "description": "source_hash: a5e90005e7b4"
+  },
+  "cone.caption": {
+    "message": "单个接触的切平面，法向力为 1。拖动该点，设置接触需要抵抗的切向力。",
+    "description": "source_hash: a167f954a503"
+  },
+  "cone.elliptic": {
+    "message": "椭圆：sqrt(ft1² + ft2²) ≤ μ fn",
+    "description": "source_hash: 0e707255fe6e"
+  },
+  "cone.pyramidal": {
+    "message": "棱锥（默认）：|ft1| + |ft2| ≤ μ fn",
+    "description": "source_hash: b3cd33b0d1ce"
+  },
+  "batch.title": {
+    "message": "批量张量的形状",
+    "description": "source_hash: c2560c17f3e6"
+  },
+  "batch.caption": {
+    "message": "点击列标题选择 dof，点击行标题选择环境。n_envs=0 时没有批量维度，也无需传入 envs_idx。",
+    "description": "source_hash: cfebada82f71"
+  },
+  "indexing.title": {
+    "message": "dof 的局部索引与全局索引",
+    "description": "source_hash: 7704c7865819"
+  },
+  "indexing.caption": {
+    "message": "刚体求解器把所有刚体 entity 的 dof 存放在同一个数组中。entity 的方法接收局部索引，并自动加上它的 dof_start。",
+    "description": "source_hash: 03e4cb76180f"
+  },
+  "indexing.noDofs": {
+    "message": "固定，没有 dof",
+    "description": "source_hash: d7e30e01c12d"
+  },
+  "indexing.local": {
+    "message": "局部索引",
+    "description": "source_hash: 6c3deca43e3e"
+  },
+  "indexing.global": {
+    "message": "全局索引，共",
+    "description": "source_hash: f6b1cd687ae9"
+  },
+  "pd.under": {
+    "message": "欠阻尼：会超调并振荡",
+    "description": "source_hash: ec7c76e4ee60"
+  },
+  "pd.over": {
+    "message": "过阻尼：没有超调，但响应慢",
+    "description": "source_hash: 02834ed1d4ea"
+  },
+  "pd.critical": {
+    "message": "临界阻尼：无超调前提下的最快响应",
+    "description": "source_hash: 22d604a63cab"
+  },
+  "pd.title": {
+    "message": "单个关节的 PD 位置控制",
+    "description": "source_hash: 84de5a16a0bd"
+  },
+  "pd.caption": {
+    "message": "力为 kp (target - q) - kv q'，裁剪到力的范围内，作用在关节的惯量上，并按刚体求解器的方式以 dt 步进。阻尼比 kv / (2 sqrt(kp I)) 决定响应曲线的形状，时间步长则决定积分能否跟上它。",
+    "description": "source_hash: d351f844b89f"
+  },
+  "pd.inertia": {
+    "message": "惯量",
+    "description": "source_hash: 4a49c3b2035a"
+  },
+  "pd.limit": {
+    "message": "力的范围",
+    "description": "source_hash: 09688b3aa96b"
+  },
+  "pd.overshoot": {
+    "message": "超调量",
+    "description": "source_hash: 7d8c09f415cb"
+  },
+  "pd.notSettled": {
+    "message": "2 秒内未稳定",
+    "description": "source_hash: f7b8e8d4e2d4"
+  },
+  "pd.settled": {
+    "message": "稳定到 2% 用时",
+    "description": "source_hash: b3b20f1ca515"
+  },
+  "rotation.title": {
+    "message": "欧拉角、四元数与旋转矩阵",
+    "description": "source_hash: bc55b274dc2a"
+  },
+  "rotation.caption": {
+    "message": "虚线轴为世界坐标系，实线轴为旋转后的坐标系。欧拉角为外旋 x-y-z 顺序，单位为度；四元数顺序为 (w, x, y, z)。",
+    "description": "source_hash: 39fe2e6de489"
+  },
+  "rotation.matrix": {
+    "message": "旋转矩阵（各列为旋转后的坐标轴）",
+    "description": "source_hash: 97fe51ec48da"
+  },
+  "sensors.measure": {
+    "message": "我需要测量",
+    "description": "source_hash: 7edf9c672fd0"
+  },
+  "pipeline.rigid.fk": {
+    "message": "正运动学",
+    "description": "source_hash: 506ed0ab744d"
+  },
+  "pipeline.rigid.fk.about": {
+    "message": "从根节点遍历每棵运动学树，根据关节位置放置每个连杆和 geom。",
+    "description": "source_hash: 08ccbb9a6ca2"
+  },
+  "pipeline.rigid.mass": {
+    "message": "质量矩阵",
+    "description": "source_hash: 0acc34eeb75d"
+  },
+  "pipeline.rigid.mass.about": {
+    "message": "由复合刚体惯量组装 M(q)，每个 substep 只分解一次。",
+    "description": "source_hash: b42c9c725420"
+  },
+  "pipeline.rigid.forces": {
+    "message": "接触前的力",
+    "description": "source_hash: 93dc60f50ee4"
+  },
+  "pipeline.rigid.forces.about": {
+    "message": "驱动力、关节阻尼与刚度、重力、科里奥利项和外力共同给出无约束加速度。",
+    "description": "source_hash: 555121e4adde"
+  },
+  "pipeline.rigid.broad": {
+    "message": "粗检测（broadphase）",
+    "description": "source_hash: ccabdb05931c"
+  },
+  "pipeline.rigid.broad.about": {
+    "message": "剔除包围盒互不重叠的 geom 对。",
+    "description": "source_hash: 6bd2eb0eb357"
+  },
+  "pipeline.rigid.narrow": {
+    "message": "精检测（narrowphase）",
+    "description": "source_hash: bfd2c7eb8a41"
+  },
+  "pipeline.rigid.narrow.about": {
+    "message": "为剩余的 geom 对计算接触点、法线和穿透深度。",
+    "description": "source_hash: 69143b21c4cc"
+  },
+  "pipeline.rigid.constraints": {
+    "message": "约束求解",
+    "description": "source_hash: 35bd5f6e75fa"
+  },
+  "pipeline.rigid.constraints.about": {
+    "message": "把接触、关节限位和等式约束转化为力，并修正加速度。",
+    "description": "source_hash: 0c85e305663f"
+  },
+  "pipeline.rigid.integrate": {
+    "message": "积分",
+    "description": "source_hash: 9a42d40a3f31"
+  },
+  "pipeline.rigid.integrate.about": {
+    "message": "先由加速度更新速度，再由新速度更新位置。",
+    "description": "source_hash: f35b339fb648"
+  },
+  "pipeline.step.pre": {
+    "message": "求解器",
+    "description": "source_hash: ca748e145d5a"
+  },
+  "pipeline.step.pre.about": {
+    "message": "每个激活的求解器把各自的 entity 推进一个 substep，直到它们相互作用之前。",
+    "description": "source_hash: f797bb6bd3ae"
+  },
+  "pipeline.step.couple": {
+    "message": "Coupler",
+    "description": "source_hash: 424f9fa4a70c"
+  },
+  "pipeline.step.couple.about": {
+    "message": "coupler 在不同求解器的 entity 之间交换接触力。",
+    "description": "source_hash: e2550e8487f1"
+  },
+  "pipeline.step.post": {
+    "message": "耦合后的求解器",
+    "description": "source_hash: c061996b54e7"
+  },
+  "pipeline.step.post.about": {
+    "message": "每个求解器施加耦合力，完成本 substep。",
+    "description": "source_hash: a17608b73a3f"
+  },
+  "pipeline.step.callbacks": {
+    "message": "步前回调",
+    "description": "source_hash: 321ec4ea4361"
+  },
+  "pipeline.step.callbacks.about": {
+    "message": "通过 scene.register_pre_step_callback() 注册的回调最先运行，其中任何一个都可以跳过本步。",
+    "description": "source_hash: 5b3a62e72c98"
+  },
+  "pipeline.step.recorders": {
+    "message": "记录器",
+    "description": "source_hash: 4b313d1c0223"
+  },
+  "pipeline.step.recorders.about": {
+    "message": "记录器读取本步开始时的状态，以及本步即将执行的指令。",
+    "description": "source_hash: cfecc3f179e6"
+  },
+  "pipeline.step.errors": {
+    "message": "错误检查",
+    "description": "source_hash: f5f37457e107"
+  },
+  "pipeline.step.errors.about": {
+    "message": "求解器在上一步中标记的错误在此时抛出，即在两步之间，绝不会在某一步中途抛出。",
+    "description": "source_hash: c42cfc7cc285"
+  },
+  "pipeline.step.sensors": {
+    "message": "传感器",
+    "description": "source_hash: 76140e34f635"
+  },
+  "pipeline.step.sensors.about": {
+    "message": "传感器只计算一次读数，因此本步内每次调用 read() 都返回相同的值。",
+    "description": "source_hash: d2f58c68faa1"
+  },
+  "pipeline.step.visualizer": {
+    "message": "可视化器",
+    "description": "source_hash: dba9b4fe5497"
+  },
+  "pipeline.step.visualizer.about": {
+    "message": "查看器和跟随 entity 的相机更新到新状态。",
+    "description": "source_hash: 1d07b7684dc3"
+  },
+  "pipeline.title.step": {
+    "message": "scene.step() 执行了什么",
+    "description": "source_hash: 2f2ec614daef"
+  },
+  "pipeline.title.rigid": {
+    "message": "刚体求解器的一个 substep",
+    "description": "source_hash: f93731aa761e"
+  },
+  "pipeline.caption.step": {
+    "message": "一步推进 dt。物理过程以 dt / substeps 为步长运行 substeps 次，状态只在两步之间对外可见。",
+    "description": "source_hash: 5104e9b03260"
+  },
+  "pipeline.caption.rigid": {
+    "message": "每个阶段都链接到讲解它的页面。",
+    "description": "source_hash: 6afdcf3d7000"
+  },
+  "pipeline.view": {
+    "message": "视图",
+    "description": "source_hash: dcc839a4015c"
+  },
+  "pipeline.view.rigid": {
+    "message": "刚体 substep",
+    "description": "source_hash: d2a666a8c595"
+  },
+  "pipeline.pause": {
+    "message": "暂停",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "pipeline.play": {
+    "message": "播放",
+    "description": "source_hash: 436e61016e26"
+  },
+  "pipeline.readMore": {
+    "message": "了解更多",
+    "description": "source_hash: 83b794145c0c"
+  },
+  "search.filter.all": {
+    "message": "全部",
+    "description": "source_hash: a52ace420f21"
+  },
+  "search.placeholder": {
+    "message": "搜索文档",
+    "description": "source_hash: 3c1004b71f0f"
+  },
+  "search.unavailable": {
+    "message": "搜索仅在生产构建中可用（npm run build && npm run serve）。",
+    "description": "source_hash: fb8d7b8be98f"
+  },
+  "search.noResults": {
+    "message": "没有结果。",
+    "description": "source_hash: c9a4ff4843db"
+  },
+  "theme.ErrorPageContent.title": {
+    "message": "页面已崩溃。",
+    "description": "The title of the fallback page when the page crashed"
+  },
+  "theme.BackToTopButton.buttonAriaLabel": {
+    "message": "回到顶部",
+    "description": "The ARIA label for the back to top button"
+  },
+  "theme.blog.archive.title": {
+    "message": "历史博文",
+    "description": "The page & hero title of the blog archive page"
+  },
+  "theme.blog.archive.description": {
+    "message": "历史博文",
+    "description": "The page & hero description of the blog archive page"
+  },
+  "theme.blog.paginator.navAriaLabel": {
+    "message": "博文列表分页导航",
+    "description": "The ARIA label for the blog pagination"
+  },
+  "theme.blog.paginator.newerEntries": {
+    "message": "较新的博文",
+    "description": "The label used to navigate to the newer blog posts page (previous page)"
+  },
+  "theme.blog.paginator.olderEntries": {
+    "message": "较旧的博文",
+    "description": "The label used to navigate to the older blog posts page (next page)"
+  },
+  "theme.blog.post.paginator.navAriaLabel": {
+    "message": "博文分页导航",
+    "description": "The ARIA label for the blog posts pagination"
+  },
+  "theme.blog.post.paginator.newerPost": {
+    "message": "较新一篇",
+    "description": "The blog post button label to navigate to the newer/previous post"
+  },
+  "theme.blog.post.paginator.olderPost": {
+    "message": "较旧一篇",
+    "description": "The blog post button label to navigate to the older/next post"
+  },
+  "theme.tags.tagsPageLink": {
+    "message": "查看所有标签",
+    "description": "The label of the link targeting the tag list page"
+  },
+  "theme.colorToggle.ariaLabel.mode.system": {
+    "message": "system mode",
+    "description": "The name for the system color mode"
+  },
+  "theme.colorToggle.ariaLabel.mode.light": {
+    "message": "浅色模式",
+    "description": "The name for the light color mode"
+  },
+  "theme.colorToggle.ariaLabel.mode.dark": {
+    "message": "暗黑模式",
+    "description": "The name for the dark color mode"
+  },
+  "theme.colorToggle.ariaLabel": {
+    "message": "切换浅色/暗黑模式（当前为{mode}）",
+    "description": "The ARIA label for the color mode toggle"
+  },
+  "theme.docs.breadcrumbs.navAriaLabel": {
+    "message": "页面路径",
+    "description": "The ARIA label for the breadcrumbs"
+  },
+  "theme.docs.paginator.navAriaLabel": {
+    "message": "文件选项卡",
+    "description": "The ARIA label for the docs pagination"
+  },
+  "theme.docs.paginator.previous": {
+    "message": "上一页",
+    "description": "The label used to navigate to the previous doc"
+  },
+  "theme.docs.paginator.next": {
+    "message": "下一页",
+    "description": "The label used to navigate to the next doc"
+  },
+  "theme.docs.tagDocListPageTitle.nDocsTagged": {
+    "message": "{count} 篇文档带有标签",
+    "description": "Pluralized label for \"{count} docs tagged\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.docs.tagDocListPageTitle": {
+    "message": "{nDocsTagged}「{tagName}」",
+    "description": "The title of the page for a docs tag"
+  },
+  "theme.docs.versionBadge.label": {
+    "message": "版本：{versionLabel}"
+  },
+  "theme.docs.versions.unreleasedVersionLabel": {
+    "message": "此为 {siteTitle} {versionLabel} 版尚未发行的文档。",
+    "description": "The label used to tell the user that he's browsing an unreleased doc version"
+  },
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "此为 {siteTitle} {versionLabel} 版的文档，现已不再积极维护。",
+    "description": "The label used to tell the user that he's browsing an unmaintained doc version"
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": {
+    "message": "最新的文档请参阅 {latestVersionLink} ({versionLabel})。",
+    "description": "The label used to tell the user to check the latest version"
+  },
+  "theme.docs.versions.latestVersionLinkLabel": {
+    "message": "最新版本",
+    "description": "The label used for the latest version suggestion link label"
+  },
+  "theme.common.editThisPage": {
+    "message": "编辑此页",
+    "description": "The link label to edit the current page"
+  },
+  "theme.common.headingLinkTitle": {
+    "message": "{heading}的直接链接",
+    "description": "Title for link to heading"
+  },
+  "theme.lastUpdated.atDate": {
+    "message": "于 {date} ",
+    "description": "The words used to describe on which date a page has been last updated"
+  },
+  "theme.lastUpdated.byUser": {
+    "message": "由 {user} ",
+    "description": "The words used to describe by who the page has been last updated"
+  },
+  "theme.lastUpdated.lastUpdatedAtBy": {
+    "message": "最后{byUser}{atDate}更新",
+    "description": "The sentence used to display when a page has been last updated, and by who"
+  },
+  "theme.NotFound.title": {
+    "message": "找不到页面",
+    "description": "The title of the 404 page"
+  },
+  "theme.navbar.mobileVersionsDropdown.label": {
+    "message": "选择版本",
+    "description": "The label for the navbar versions dropdown on mobile view"
+  },
+  "theme.tags.tagsListLabel": {
+    "message": "标签：",
+    "description": "The label alongside a tag list"
+  },
+  "theme.AnnouncementBar.closeButtonAriaLabel": {
+    "message": "关闭",
+    "description": "The ARIA label for close button of announcement bar"
+  },
+  "theme.admonition.caution": {
+    "message": "警告",
+    "description": "The default label used for the Caution admonition (:::caution)"
+  },
+  "theme.admonition.danger": {
+    "message": "危险",
+    "description": "The default label used for the Danger admonition (:::danger)"
+  },
+  "theme.admonition.info": {
+    "message": "信息",
+    "description": "The default label used for the Info admonition (:::info)"
+  },
+  "theme.admonition.note": {
+    "message": "备注",
+    "description": "The default label used for the Note admonition (:::note)"
+  },
+  "theme.admonition.tip": {
+    "message": "提示",
+    "description": "The default label used for the Tip admonition (:::tip)"
+  },
+  "theme.admonition.warning": {
+    "message": "注意",
+    "description": "The default label used for the Warning admonition (:::warning)"
+  },
+  "theme.blog.sidebar.navAriaLabel": {
+    "message": "最近博文导航",
+    "description": "The ARIA label for recent posts in the blog sidebar"
+  },
+  "theme.DocSidebarItem.expandCategoryAriaLabel": {
+    "message": "展开侧边栏分类 '{label}'",
+    "description": "The ARIA label to expand the sidebar category"
+  },
+  "theme.DocSidebarItem.collapseCategoryAriaLabel": {
+    "message": "折叠侧边栏分类 '{label}'",
+    "description": "The ARIA label to collapse the sidebar category"
+  },
+  "theme.IconExternalLink.ariaLabel": {
+    "message": "(opens in new tab)",
+    "description": "The ARIA label for the external link icon"
+  },
+  "theme.NavBar.navAriaLabel": {
+    "message": "主导航",
+    "description": "The ARIA label for the main navigation"
+  },
+  "theme.NotFound.p1": {
+    "message": "我们找不到您要找的页面。",
+    "description": "The first paragraph of the 404 page"
+  },
+  "theme.NotFound.p2": {
+    "message": "请联系原始链接来源网站的所有者，并告知他们链接已损坏。",
+    "description": "The 2nd paragraph of the 404 page"
+  },
+  "theme.TOCCollapsible.toggleButtonLabel": {
+    "message": "本页总览",
+    "description": "The label used by the button on the collapsible TOC component"
+  },
+  "theme.navbar.mobileLanguageDropdown.label": {
+    "message": "选择语言",
+    "description": "The label for the mobile language switcher dropdown"
+  },
+  "theme.blog.post.readMore": {
+    "message": "阅读更多",
+    "description": "The label used in blog post item excerpts to link to full blog posts"
+  },
+  "theme.blog.post.readMoreLabel": {
+    "message": "阅读 {title} 的全文",
+    "description": "The ARIA label for the link to full blog posts from excerpts"
+  },
+  "theme.blog.post.readingTime.plurals": {
+    "message": "阅读需 {readingTime} 分钟",
+    "description": "Pluralized label for \"{readingTime} min read\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.CodeBlock.copy": {
+    "message": "复制",
+    "description": "The copy button label on code blocks"
+  },
+  "theme.CodeBlock.copied": {
+    "message": "复制成功",
+    "description": "The copied button label on code blocks"
+  },
+  "theme.CodeBlock.copyButtonAriaLabel": {
+    "message": "复制代码到剪贴板",
+    "description": "The ARIA label for copy code blocks button"
+  },
+  "theme.CodeBlock.wordWrapToggle": {
+    "message": "切换自动换行",
+    "description": "The title attribute for toggle word wrapping button of code block lines"
+  },
+  "theme.docs.breadcrumbs.home": {
+    "message": "主页面",
+    "description": "The ARIA label for the home page in the breadcrumbs"
+  },
+  "theme.docs.sidebar.collapseButtonTitle": {
+    "message": "收起侧边栏",
+    "description": "The title attribute for collapse button of doc sidebar"
+  },
+  "theme.docs.sidebar.collapseButtonAriaLabel": {
+    "message": "收起侧边栏",
+    "description": "The title attribute for collapse button of doc sidebar"
+  },
+  "theme.docs.sidebar.navAriaLabel": {
+    "message": "文档侧边栏",
+    "description": "The ARIA label for the sidebar navigation"
+  },
+  "theme.docs.sidebar.closeSidebarButtonAriaLabel": {
+    "message": "关闭导航栏",
+    "description": "The ARIA label for close button of mobile sidebar"
+  },
+  "theme.navbar.mobileSidebarSecondaryMenu.backButtonLabel": {
+    "message": "← 回到主菜单",
+    "description": "The label of the back button to return to main menu, inside the mobile navbar sidebar secondary menu (notably used to display the docs sidebar)"
+  },
+  "theme.docs.sidebar.toggleSidebarButtonAriaLabel": {
+    "message": "切换导航栏",
+    "description": "The ARIA label for hamburger menu button of mobile navigation"
+  },
+  "theme.navbar.mobileDropdown.collapseButton.expandAriaLabel": {
+    "message": "Expand the dropdown",
+    "description": "The ARIA label of the button to expand the mobile dropdown navbar item"
+  },
+  "theme.navbar.mobileDropdown.collapseButton.collapseAriaLabel": {
+    "message": "Collapse the dropdown",
+    "description": "The ARIA label of the button to collapse the mobile dropdown navbar item"
+  },
+  "theme.docs.sidebar.expandButtonTitle": {
+    "message": "展开侧边栏",
+    "description": "The ARIA label and title attribute for expand button of doc sidebar"
+  },
+  "theme.docs.sidebar.expandButtonAriaLabel": {
+    "message": "展开侧边栏",
+    "description": "The ARIA label and title attribute for expand button of doc sidebar"
+  },
+  "theme.blog.post.plurals": {
+    "message": "{count} 篇博文",
+    "description": "Pluralized label for \"{count} posts\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.blog.tagTitle": {
+    "message": "{nPosts} 含有标签「{tagName}」",
+    "description": "The title of the page for a blog tag"
+  },
+  "theme.blog.author.pageTitle": {
+    "message": "{authorName} - {nPosts}",
+    "description": "The title of the page for a blog author"
+  },
+  "theme.blog.authorsList.pageTitle": {
+    "message": "作者",
+    "description": "The title of the authors page"
+  },
+  "theme.blog.authorsList.viewAll": {
+    "message": "查看所有作者",
+    "description": "The label of the link targeting the blog authors page"
+  },
+  "theme.blog.author.noPosts": {
+    "message": "该作者尚未撰写任何文章。",
+    "description": "The text for authors with 0 blog post"
+  },
+  "theme.contentVisibility.unlistedBanner.title": {
+    "message": "未列出页",
+    "description": "The unlisted content banner title"
+  },
+  "theme.contentVisibility.unlistedBanner.message": {
+    "message": "此页面未列出。搜索引擎不会对其索引，只有拥有直接链接的用户才能访问。",
+    "description": "The unlisted content banner message"
+  },
+  "theme.contentVisibility.draftBanner.title": {
+    "message": "草稿页",
+    "description": "The draft content banner title"
+  },
+  "theme.contentVisibility.draftBanner.message": {
+    "message": "此页面是草稿，仅在开发环境中可见，不会包含在正式版本中。",
+    "description": "The draft content banner message"
+  },
+  "theme.docs.DocCard.categoryDescription.plurals": {
+    "message": "{count} 个项目",
+    "description": "The default description for a category card in the generated index about how many items this category includes"
+  },
+  "theme.ErrorPageContent.tryAgain": {
+    "message": "重试",
+    "description": "The label of the button to try again rendering when the React error boundary captures an error"
+  },
+  "theme.common.skipToMainContent": {
+    "message": "跳到主要内容",
+    "description": "The skip to content label used for accessibility, allowing to rapidly navigate to main content with keyboard tab/enter navigation"
+  },
+  "theme.tags.tagsPageTitle": {
+    "message": "标签",
+    "description": "The title of the tag list page"
+  },
+  "damping.stable": {
+    "message": "两种更新都会衰减：显式更新比精确曲线衰减得稍快，隐式更新稍慢",
+    "description": "source_hash: 7d115a7c2046"
+  },
+  "damping.flips": {
+    "message": "显式更新出现超调：速度每个 substep 都会变号",
+    "description": "source_hash: 0a5faef08943"
+  },
+  "damping.diverges": {
+    "message": "显式更新发散：速度每个 substep 都在增大",
+    "description": "source_hash: fe97519c9dcb"
+  },
+  "damping.title": {
+    "message": "单个 dof 的显式阻尼与隐式阻尼",
+    "description": "source_hash: 4ecae3b9668f"
+  },
+  "damping.caption": {
+    "message": "一个惯量为 m、阻尼为 b 的 dof，以 1 m/s 的速度释放，不受其他力。显式更新 v - h (b / m) v 只在 h b / m < 2 时稳定。刚体求解器改为求解 (m + h b) v' = m v，对任意 substep h 都会衰减。",
+    "description": "source_hash: 337e3daacd6d"
+  },
+  "damping.damping": {
+    "message": "阻尼 b",
+    "description": "source_hash: 051cb324d334"
+  },
+  "damping.mass": {
+    "message": "惯量 m",
+    "description": "source_hash: b76dc9195fe0"
+  },
+  "damping.substep": {
+    "message": "substep h",
+    "description": "source_hash: 8648b01f175d"
+  },
+  "damping.legend.implicit": {
+    "message": "隐式阻尼（Genesis World）",
+    "description": "source_hash: a1318fa42d01"
+  },
+  "damping.legend.explicit": {
+    "message": "显式更新",
+    "description": "source_hash: 2cf35a4de6d9"
+  },
+  "damping.legend.exact": {
+    "message": "精确解",
+    "description": "source_hash: 930dfe2a0199"
+  },
+  "droneMixer.hover": {
+    "message": "悬停",
+    "description": "source_hash: a4335d5fac00"
+  },
+  "droneMixer.climb": {
+    "message": "上升",
+    "description": "source_hash: bcff8c912269"
+  },
+  "droneMixer.sink": {
+    "message": "下降",
+    "description": "source_hash: 16f45146bdd7"
+  },
+  "droneMixer.title": {
+    "message": "Crazyflie 2.X 的螺旋桨混控",
+    "description": "source_hash: 4880590c6f68"
+  },
+  "droneMixer.caption": {
+    "message": "俯视图，+x 向右，+y 向上。每个螺旋桨沿其轴线产生 KF rpm² 的推力，并以 KM rpm² 乘以旋向的力矩绕该轴扭转无人机，KF、KM、质量和螺旋桨位置取自随附的 cf2x.urdf。水平姿态下的竖直加速度计入 {gravity} m/s² 的重力。",
+    "description": "source_hash: 89f7ece3c818"
+  },
+  "droneMixer.base": {
+    "message": "公共转速",
+    "description": "source_hash: 061e25d8a94a"
+  },
+  "droneMixer.roll": {
+    "message": "+y 侧",
+    "description": "source_hash: 9fac5af671a1"
+  },
+  "droneMixer.pitch": {
+    "message": "-x 侧",
+    "description": "source_hash: 6f78b535e581"
+  },
+  "droneMixer.yaw": {
+    "message": "逆时针一对",
+    "description": "source_hash: bcc225b85972"
+  },
+  "droneMixer.thrust": {
+    "message": "总推力",
+    "description": "source_hash: 92f3d23fa196"
+  },
+  "droneMixer.torques": {
+    "message": "绕 x、y、z 的力矩",
+    "description": "source_hash: 77f5860a66ec"
+  },
+  "droneMixer.arrow": {
+    "message": "箭头指向推力倾斜的方向。",
+    "description": "source_hash: 95464f8f7f55"
+  },
+  "droneMixer.summary": {
+    "message": "悬停转速 {hover}。保持水平时，无人机{vertical}，加速度 {acc} m/s²。",
+    "description": "source_hash: 786c40ac69c8"
+  },
+  "recording.title": {
+    "message": "录制相机渲染哪些步",
+    "description": "source_hash: 753c4927239b"
+  },
+  "recording.caption": {
+    "message": "相邻帧相隔整数个步：round(realtime_factor / (fps * dt))，至少为一。视频以 realtime_factor / (每帧步数 * dt) 的帧率编码，因此一秒视频对应 realtime_factor 秒的仿真时间。",
+    "description": "source_hash: 5741d0ff225e"
+  },
+  "recording.start": {
+    "message": "start_recording()",
+    "description": "source_hash: 61a58371abad"
+  },
+  "recording.steps": {
+    "message": "第 {n} 步",
+    "description": "source_hash: 2814dd6a06fe"
+  },
+  "recording.legend": {
+    "message": "每 {n} 步一帧",
+    "description": "source_hash: fd32b6a689d4"
+  },
+  "recording.exact": {
+    "message": "请求的 {fps} fps 落在步长网格上：以 {rec} fps 编码。",
+    "description": "source_hash: 2ab0048e742d"
+  },
+  "recording.rounded": {
+    "message": "请求的 {fps} fps 不在步长网格上：Genesis World 会记录一条警告，并以 {rec} fps 编码。",
+    "description": "source_hash: cce015400cfb"
+  },
+  "recording.playback": {
+    "message": "一秒视频对应 {rf} 秒仿真时间。",
+    "description": "source_hash: 14c17cab040f"
+  },
+  "sensorReadout.title": {
+    "message": "单个传感器的测量读数与真值读数",
+    "description": "source_hash: 9ad073467dfe"
+  },
+  "sensorReadout.caption": {
+    "message": "每一步存储一个快照：真值加上高斯噪声，再按分辨率取整。read() 返回 delay / dt 步之前的快照，read_ground_truth() 返回当前步的真值。dt = 0.01 s。",
+    "description": "source_hash: aae823bd66d8"
+  },
+  "sensorReadout.delay": {
+    "message": "延迟",
+    "description": "source_hash: 6e16db102267"
+  },
+  "sensorReadout.noise": {
+    "message": "噪声",
+    "description": "source_hash: efe2a5c09e6d"
+  },
+  "sensorReadout.resolution": {
+    "message": "分辨率",
+    "description": "source_hash: f7fbd5853d11"
+  },
+  "sensorReadout.steps": {
+    "message": "步",
+    "description": "source_hash: 3e64cc41cf8e"
+  },
+  "sensorReadout.legend": {
+    "message": "灰色：read_ground_truth()   珊瑚色：read()",
+    "description": "source_hash: 88e4c8dd8cf7"
+  },
+  "sensorReadout.atStep": {
+    "message": "当步数为",
+    "description": "source_hash: cb7b37280010"
+  },
+  "sensorReadout.returns": {
+    "message": "返回",
+    "description": "source_hash: 153b2a38cb4a"
+  },
+  "sensorReadout.and": {
+    "message": "而",
+    "description": "source_hash: 6201111b83a0"
+  },
+  "api.kind.method": {
+    "message": "方法",
+    "description": "source_hash: 5b7e6bf2dc4a"
+  },
+  "pd.diverged": {
+    "message": "在这个时间步长下积分会发散：减小 dt，或让默认积分器处理 kv。",
+    "description": "source_hash: a94be098f82a"
+  },
+  "sensors.quantity.motion": {
+    "message": "运动",
+    "description": "source_hash: 305238273bb0"
+  },
+  "sensors.quantity.contact": {
+    "message": "接触与力",
+    "description": "source_hash: 39322040a063"
+  },
+  "sensors.quantity.geometry": {
+    "message": "距离与形状",
+    "description": "source_hash: 687d6be12ee2"
+  },
+  "sensors.quantity.image": {
+    "message": "图像",
+    "description": "source_hash: 21b2eed1e328"
+  },
+  "sensors.quantity.temperature": {
+    "message": "温度",
+    "description": "source_hash: b314ae60cb74"
+  },
+  "home.install.copied": {
+    "message": "已复制",
+    "description": "source_hash: 8d525e5f158b"
+  },
+  "home.install.copy": {
+    "message": "复制",
+    "description": "source_hash: e21f935f11d7"
+  },
+  "home.hero.guide": {
+    "message": "阅读指南",
+    "description": "source_hash: 83b3b277abbf"
+  },
+  "mpm.title": {
+    "message": "落到地面上的一块 MPM 材料",
+    "description": "source_hash: 2c778bd2b455"
+  },
+  "mpm.caption": {
+    "message": "Genesis World 的 MPM 求解器的 2D 简化版本，传递、网格更新和本构模型均相同：一块 0.3 m × 0.3 m 的方块在重力作用下落到刚体地面上，地面以默认的 coup_friction 0.1 耦合，网格为每米 64 个单元。颜色标出方块初始所在的方格，因此能显示它如何剪切。每种材料都从其类的默认值开始。substep 相对于刚度过长时，速度会发散，与 3D 求解器相同。",
+    "description": "source_hash: 0aedb67b31b3"
+  },
+  "mpm.material": {
+    "message": "材料",
+    "description": "source_hash: 40b30b4e8f0d"
+  },
+  "mpm.substep": {
+    "message": "substep",
+    "description": "source_hash: 32d9d2160b48"
+  },
+  "mpm.play": {
+    "message": "播放",
+    "description": "source_hash: 436e61016e26"
+  },
+  "mpm.pause": {
+    "message": "暂停",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "mpm.reset": {
+    "message": "重置",
+    "description": "source_hash: daee7606b339"
+  },
+  "mpm.diverged": {
+    "message": "速度已发散：对于该刚度，substep 过长。请缩短 substep 或降低 E，然后重置。",
+    "description": "source_hash: 24ae8a288ce9"
+  },
+  "mpm.speed": {
+    "message": "每帧 {substeps} 个 substep，以实际时间的 {speed} 倍播放。在此网格密度下，Genesis World 建议 substep 不超过 {suggested} ms。",
+    "description": "source_hash: 402557a47e8c"
+  },
+  "fem.title": {
+    "message": "三种弹性模型下的悬臂梁",
+    "description": "source_hash: efd0bdcf6e2e"
+  },
+  "fem.caption": {
+    "message": "FEM 求解器的二维简化：一根长 1 m、厚 0.12 m、密度 1000 kg/m³ 的梁，用三角形代替四面体划分网格，左端固定，在重力和施加于梁端的向下载荷（以梁重量的倍数设置）作用下下垂。每种模型都使用 FEM.Elastic 的应力公式。三角形面积增大处变为珊瑚色，减小处变为蓝色。线性弹性把三角形的旋转当作应变，所以梁在弯曲时被拉长。稳定 Neo-Hookean 和线性共旋模型保持面积不变。拖动梁可以拉动它。",
+    "description": "source_hash: dcb08e97c7fb"
+  },
+  "fem.model": {
+    "message": "模型",
+    "description": "source_hash: 9372c470eead"
+  },
+  "fem.load": {
+    "message": "梁端载荷",
+    "description": "source_hash: 072aeee67c6b"
+  },
+  "fem.pause": {
+    "message": "暂停",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "fem.play": {
+    "message": "播放",
+    "description": "source_hash: 436e61016e26"
+  },
+  "fem.release": {
+    "message": "从伸直状态释放",
+    "description": "source_hash: 63909a92af3f"
+  },
+  "fem.label": {
+    "message": "一根由三角形组成、左端固定在墙上的梁，在自重下弯曲。它的形状和三角形的颜色取决于所选的弹性模型、杨氏模量、泊松比和梁端载荷。",
+    "description": "source_hash: 2749f1b9f032"
+  },
+  "fem.legend.grow": {
+    "message": "面积增大 (J > 1)",
+    "description": "source_hash: e06fa7ac924b"
+  },
+  "fem.legend.shrink": {
+    "message": "面积减小 (J < 1)",
+    "description": "source_hash: e06fa0edd410"
+  },
+  "fem.legend.rest": {
+    "message": "静止形状",
+    "description": "source_hash: 10c1bc6a8aad"
+  },
+  "fem.readout": {
+    "message": "梁端下垂 {drop} m，总面积 {area}。",
+    "description": "source_hash: 185b570cdedb"
+  },
+  "fem.note.linear": {
+    "message": "显式求解器和隐式求解器都支持该模型。",
+    "description": "source_hash: fc2e3f0285db"
+  },
+  "fem.note.snh": {
+    "message": "只有显式求解器支持该模型。",
+    "description": "source_hash: dd2a7534675e"
+  },
+  "fem.note.corotated": {
+    "message": "只有隐式求解器支持该模型。",
+    "description": "source_hash: fc6cc7757b84"
+  },
+  "pbd.title": {
+    "message": "二维中的基于位置的布料",
+    "description": "source_hash: a1ff2f452926"
+  },
+  "pbd.aria": {
+    "message": "用基于位置的动力学仿真的布料。用指针拖动一个粒子即可拉动布料。",
+    "description": "source_hash: 6dcfc573042f"
+  },
+  "pbd.caption": {
+    "message": "Genesis World 的 PBD 模型在二维中的简化：预测、拉伸与弯曲投影以及速度更新都相同，采用 PBD.Cloth 的默认值，不含碰撞。伸长超过静止长度 1% 的边显示为珊瑚色。迭代次数滑块同时设置拉伸和弯曲的迭代次数，侧面视图从边缘观察布片，弯曲约束在此视图中起作用。",
+    "description": "source_hash: bb603ba8de27"
+  },
+  "pbd.view": {
+    "message": "视图",
+    "description": "source_hash: 2bcb43cbc8f6"
+  },
+  "pbd.view.sheet": {
+    "message": "布片，正面",
+    "description": "source_hash: 18288aa3e487"
+  },
+  "pbd.view.strand": {
+    "message": "布片，侧面",
+    "description": "source_hash: 27f223ca6ccc"
+  },
+  "pbd.iterations": {
+    "message": "迭代次数",
+    "description": "source_hash: 2a09eb92d4d3"
+  },
+  "pbd.pause": {
+    "message": "暂停",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "pbd.play": {
+    "message": "播放",
+    "description": "source_hash: 436e61016e26"
+  },
+  "pbd.reset": {
+    "message": "重置",
+    "description": "source_hash: daee7606b339"
+  },
+  "pbd.hint": {
+    "message": "拖动一个粒子即可拉动布料。",
+    "description": "source_hash: 65186ca33135"
+  },
+  "pbd.strain": {
+    "message": "最长边超出其静止长度的伸长量",
+    "description": "source_hash: 4dc6f47247e6"
+  },
+  "sph.title": {
+    "message": "SPH 二维溃坝",
+    "description": "source_hash: ce9ce04fa8e0"
+  },
+  "sph.caption": {
+    "message": "一个宽 0.48 m、高 0.64 m 的液柱在封闭的盒子中坍塌，共 768 个 0.02 m 的粒子。这是 Genesis World SPH 模型的二维简化：相同的三次核函数、密度求和、壁面、黏性、表面张力和 DFSPH 求解，substep 为 2 ms，以约一半的速度播放。密度求解会迭代到平均密度误差低于容差为止，至少迭代一次。",
+    "description": "source_hash: a3763ae42679"
+  },
+  "sph.mu": {
+    "message": "黏性 mu",
+    "description": "source_hash: e7dfc3a7854e"
+  },
+  "sph.surfaceTension": {
+    "message": "表面张力",
+    "description": "source_hash: 9ffb08584317"
+  },
+  "sph.tolerance": {
+    "message": "最大密度误差",
+    "description": "source_hash: 7156354f3395"
+  },
+  "sph.colorBy": {
+    "message": "颜色",
+    "description": "source_hash: 74284d9dcbcc"
+  },
+  "sph.colorBy.speed": {
+    "message": "速度",
+    "description": "source_hash: bbccb9c002d5"
+  },
+  "sph.colorBy.error": {
+    "message": "密度误差",
+    "description": "source_hash: fa1f776d5a6f"
+  },
+  "sph.label": {
+    "message": "在盒子中释放的一柱 SPH 液体坍塌、流过底面，并在对面的壁上溅起。",
+    "description": "source_hash: a868478f7cec"
+  },
+  "sph.play": {
+    "message": "播放",
+    "description": "source_hash: 436e61016e26"
+  },
+  "sph.pause": {
+    "message": "暂停",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "sph.reset": {
+    "message": "重置",
+    "description": "source_hash: daee7606b339"
+  },
+  "sph.legend.speed": {
+    "message": "强调色：速度，3 m/s 时最深。",
+    "description": "source_hash: caf68103b362"
+  },
+  "sph.legend.error": {
+    "message": "强调色：压缩，密度误差为 1% 时最深。",
+    "description": "source_hash: 03efa365b4b3"
+  },
+  "sph.stats": {
+    "message": "t = {t} s。密度求解：{iters} 次迭代，平均密度误差 {err}%。",
+    "description": "source_hash: cbda2690614d"
+  },
+  "sph.viscosityWarning": {
+    "message": "在此黏性下，dt × mu 超过 0.01 h²，即 Genesis World 警告 substep 过长的界限：黏性可能增加能量而不是耗散能量。",
+    "description": "source_hash: 1d70f1042277"
+  },
+  "home.cta.start": {
+    "message": "开始使用",
+    "description": "source_hash: 61e8d44ad423"
+  },
+  "home.hero.code": {
+    "message": "显示此场景的代码",
+    "description": "source_hash: 9ef4b69c4eb7"
+  },
+  "home.examples.run": {
+    "message": "运行示例",
+    "description": "source_hash: 5b169d84c59b"
+  },
+  "home.gallery.title": {
+    "message": "示例库",
+    "description": "source_hash: 352cfc749e55"
+  },
+  "home.gallery.group.control": {
+    "message": "机器人控制",
+    "description": "source_hash: f47273ade4f1"
+  },
+  "home.gallery.group.soft": {
+    "message": "软体与流体",
+    "description": "source_hash: 21915b9d4935"
+  },
+  "home.gallery.group.sensing": {
+    "message": "传感器",
+    "description": "source_hash: 76140e34f635"
+  },
+  "home.gallery.group.learning": {
+    "message": "策略学习",
+    "description": "source_hash: f6d5b59430f5"
+  },
+  "home.gallery.group.visual": {
+    "message": "渲染与查看器",
+    "description": "source_hash: 968474e37e32"
+  },
+  "home.principles.title": {
+    "message": "设计原则",
+    "description": "source_hash: 748e464b2b49"
+  },
+  "home.principles.readable.title": {
+    "message": "易读、Pythonic",
+    "description": "source_hash: 0ead2d0cdbcd"
+  },
+  "home.principles.state.title": {
+    "message": "同一个场景，同一份状态",
+    "description": "source_hash: 7161b93be992"
+  },
+  "home.principles.fast.title": {
+    "message": "全精度下的高速",
+    "description": "source_hash: 2f1f0cfdb6ed"
+  },
+  "home.principles.perception.title": {
+    "message": "内置感知",
+    "description": "source_hash: e8fef9e2b954"
+  },
+  "home.principles.scale.title": {
+    "message": "各种规模共用一条代码路径",
+    "description": "source_hash: cada72e19c5e"
+  },
+  "footer.tagline": {
+    "message": "面向物理 AI 的多物理场仿真器。",
+    "description": "source_hash: 66f20b9fb63e"
+  },
+  "footer.humans": {
+    "message": "由人类打造，为人类服务。",
+    "description": "source_hash: 0b7ea92c0bec"
+  },
+  "home.hero.scenes": {
+    "message": "场景",
+    "description": "source_hash: 160c0535e5c3"
+  },
+  "search.trigger": {
+    "message": "搜索",
+    "description": "source_hash: 49c266baaaa7"
+  },
+  "home.install.title": {
+    "message": "安装",
+    "description": "source_hash: 569ca49f4aaf"
+  },
+  "home.install.body": {
+    "message": "Genesis World 需要 Python 3.12 至 3.14 和 PyTorch。用 pip 安装，或将它添加到 uv 项目中。",
+    "description": "source_hash: e014b02d367a"
+  },
+  "home.install.guide": {
+    "message": "安装指南",
+    "description": "source_hash: d334745b85ac"
+  },
+  "notFound.title": {
+    "message": "找不到页面",
+    "description": "source_hash: a469ab4ca4e5"
+  },
+  "notFound.moved": {
+    "message": "此页面现在位于 {link}。",
+    "description": "source_hash: 342925f6bb3d"
+  },
+  "notFound.lead": {
+    "message": "此地址没有页面。请搜索文档，或从以下部分开始：",
+    "description": "source_hash: 63fa14321875"
+  },
+  "home.principles.readable.body": {
+    "message": "代码以可读性和灵活性为先，让你快速迭代。",
+    "description": "source_hash: b80999ab40b4"
+  },
+  "home.principles.fast.body": {
+    "message": "在 GPU 和 CPU 上大规模并行加速。",
+    "description": "source_hash: 63d2f0cf8cae"
+  },
+  "home.principles.state.body": {
+    "message": "求解器共享数据，耦合器求解相互作用，从而稳定收敛。",
+    "description": "source_hash: 4779aa27c5f7"
+  },
+  "home.principles.differentiable.title": {
+    "message": "天生可微分",
+    "description": "source_hash: a6bdf285484c"
+  },
+  "home.principles.differentiable.body": {
+    "message": "梯度贯穿每个求解器，你可以直接透过仿真进行优化。",
+    "description": "source_hash: b92c89607e7a"
+  },
+  "home.principles.perception.body": {
+    "message": "相机、触觉传感器和接触传感器在每个环境中与物理同步运行。",
+    "description": "source_hash: 9b4011f897c9"
+  },
+  "home.principles.scale.body": {
+    "message": "同一个程序在笔记本上运行一个环境，在 GPU 上运行数千个。",
+    "description": "source_hash: 5c63268bff66"
+  }
+}

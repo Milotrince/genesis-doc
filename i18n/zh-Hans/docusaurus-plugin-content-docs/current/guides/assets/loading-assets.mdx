@@ -1,0 +1,69 @@
+---
+sidebar_position: 1
+source_hash: 95c57cf40a84
+---
+
+# 加载资产
+
+机器人、刚性物体、静态布景：你放进场景的几乎所有东西都来自资产文件，并通过 **morph** 加载。morph 保存实体（entity）的几何形状和初始位姿，你把它作为第一个参数传给 `scene.add_entity()`。
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.1),
+)
+```
+
+| Morph | 格式 | 用途 |
+|---|---|---|
+| [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) | `.xml` | MuJoCo 机器人和场景模型 |
+| [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) | `.urdf`、`.xacro` | 机器人描述，`.xacro` 在加载时展开 |
+| [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) | `.obj`、`.stl`、`.dae`、`.glb`、`.gltf` | 没有关节的物体 |
+| [`gs.morphs.USD`](api:genesis.options.morphs.USD) | `.usd`、`.usda`、`.usdc`、`.usdz` | Universal Scene Description stage，见[导入 USD 资产](./usd-import.mdx) |
+
+形状基元 [`gs.morphs.Plane`](api:genesis.options.morphs.Plane)、[`Box`](api:genesis.options.morphs.Box)、[`Cylinder`](api:genesis.options.morphs.Cylinder) 和 [`Sphere`](api:genesis.options.morphs.Sphere)，以及程序化生成的 [`Terrain`](api:genesis.options.morphs.Terrain)，都不需要文件。[`gs.morphs.Drone`](api:genesis.options.morphs.Drone) 把无人机 URDF 加载为[无人机实体](../physics/drones.mdx)。[你好，Genesis World](../get-started/hello-genesis-world.mdx) 演示了第一次加载的完整过程。
+
+## 位姿与缩放 {/* #pose-and-scale */}
+
+每个 morph 都接受初始位姿，每个文件 morph 都接受缩放：
+
+```python
+scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0, 0, 0.4),  # meters, world frame
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+- **`pos`：** 位置，单位为米，位于右手系、Z 轴朝上的世界坐标系中。
+- **`euler`：** 朝向，以度为单位的外旋 x-y-z 角，遵循 SciPy 的约定。也可以改传 **`quat`**，即标量在前的 `(w, x, y, z)` 四元数，它优先于 `euler`。
+- **`scale`：** 均匀缩放系数。`gs.morphs.Mesh` 还接受按轴缩放的 `(sx, sy, sz)` 元组。
+
+[约定](../../concepts/conventions.mdx)完整定义了坐标系、旋转和单位，包括 Genesis World 如何转换 Y 轴朝上的网格。
+
+## 固定基座与自由基座 {/* #fixed-or-free-base */}
+
+MJCF 文件声明了机器人基座与世界之间的关节，因此基座是固定还是浮动取决于文件的编写。URDF 没有这样的关节：除非你设置 `fixed=True`，其基座是自由的，即与世界之间有一个 6 **自由度（dof）**关节。`gs.morphs.Mesh` 同样如此。
+
+```python
+arm = scene.add_entity(gs.morphs.URDF(file="urdf/panda_bullet/panda.urdf", fixed=True))
+```
+
+URDF 还把通过固定关节连接的每个连杆合并到其父连杆中，因为连杆越少仿真越快，动力学却不变。被合并的连杆失去自己的坐标系，因此把你仍需按名称访问的连杆列在 `links_to_keep` 中，例如用于[逆运动学（inverse kinematics）](../robot-control/ik-and-motion-planning.mdx)的末端执行器坐标系。设置 `merge_fixed_links=False` 可保留所有连杆。
+
+## 文件路径的解析方式 {/* #how-file-paths-are-resolved */}
+
+相对的 `file` 路径先相对于你的工作目录解析，再相对于 Genesis World 自带的资产目录（`genesis/assets`）解析。因此 `file="xml/franka_emika_panda/panda.xml"` 能加载包内自带的 Franka 模型。两处都找不到的路径会抛出错误。
+
+MJCF 和 URDF morph 也接受在内存中构建的描述：用 XML 字符串或 `xml.etree.ElementTree` 元素代替路径。能解析为 XML 的字符串会被当作模型本身读取，不进行路径解析。
+
+## 另请参阅 {/* #see-also */}
+
+- [Morph](../../api/engine/entity/morph/index.mdx)：所有 morph 及其选项。
+- [导入 USD 资产](./usd-import.mdx)：从 USD stage 读取关节系统、材料和碰撞几何体。
+- [网格处理](./mesh-processing.mdx)：Genesis World 如何从网格构建碰撞几何体，以及当网格碰撞不正确、仿真缓慢或加载缓慢时应该修改什么。

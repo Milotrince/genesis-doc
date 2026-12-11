@@ -1,0 +1,144 @@
+---
+sidebar_position: 3
+source_hash: 80f4de933a15
+---
+
+# 경로 계획
+
+[`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path)는 로봇의 현재 구성에서 목표 구성까지, 조인트 공간을 지나는 충돌 없는 경로를 찾습니다. 이는 기구학적 플래너입니다. 어떤 조인트 구성이 씬과 충돌하는지 검사하며, 힘과 동역학은 무시합니다.
+
+<Diagram id="path-plan" />
+
+## 최소 예제 {/* #minimal-example */}
+
+목표 자세에 대해 역기구학(inverse kinematics)을 풀고, 그 구성까지의 경로를 계획한 다음, 로봇이 그 경로를 따라가도록 구동합니다.
+
+```python
+end_effector = franka.get_link("hand")
+
+qpos_goal = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),  # m, world frame
+    quat=np.array([0, 1, 0, 0]),  # (w, x, y, z), the gripper points down
+)
+
+path = franka.plan_path(
+    qpos_goal=qpos_goal,
+    num_waypoints=200,  # 200 steps at dt = 0.01 s: 2 s of motion
+)
+
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+
+# Let the PD controller reach the last waypoint
+for i in range(100):
+    scene.step()
+```
+
+경유점을 스텝마다 하나씩 보내면 `num_waypoints * dt`초의 움직임이 됩니다. 각 경유점은 완전한 구성이므로, 병렬 환경이 없는 씬에서 `path`의 형태는 `(num_waypoints, n_qs)`입니다. 위치 컨트롤러는 목표보다 뒤처지므로, 루프는 마지막 경유점 이후 다음 단계가 시작되기 전에 스텝을 조금 더 진행합니다.
+
+경로를 실행하기 전에 확인하려면 뷰어에 그립니다.
+
+```python
+path_debug = scene.draw_debug_path(path, franka)
+# ... execute the path ...
+scene.clear_debug_object(path_debug)
+```
+
+## 형상 공간에서의 계획 {/* #planning-in-configuration-space */}
+
+플래너는 **형상 공간**(configuration space)에서 동작합니다. 형상 공간의 한 점은 월드의 자세가 아니라 완전한 조인트 구성 `qpos`입니다. 플래너는 시작에서 목표까지, 어떤 구성도 로봇을 충돌 상태에 두지 않는 구성의 열을 탐색합니다. 이로부터 두 가지 결과가 따릅니다.
+
+- **역기구학이 먼저입니다.** 작업은 보통 월드에서 엔드 이펙터의 자세를 주고 플래너는 조인트 구성을 받으므로, [역기구학](./ik-and-motion-planning.mdx#solving-inverse-kinematics)의 출력을 `qpos_goal`로 전달합니다.
+- **계획은 아무것도 움직이지 않습니다.** `plan_path()`는 경유점을 반환하며, 로봇은 경유점을 컨트롤러에 보내고 씬의 스텝을 진행할 때만 움직입니다.
+
+`plan_path()`의 두 플래너는 샘플링 기반이며 무작위적입니다. 노드와 시간이 충분하면 경로가 존재할 때 항상 경로를 찾지만, 같은 문제에 대해 두 번 실행하면 다른 경로를 반환할 수 있으며, 어려운 문제는 노드, 시간, 재시도의 예산 안에서 실패할 수 있습니다.
+
+## 플래너와 옵션 {/* #planners-and-options */}
+
+[`planner`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path)는 두 플래너 중 하나를 선택합니다.
+
+| 플래너 | 탐색 |
+|---|---|
+| `"RRTConnect"` | 시작에서 트리 하나, 목표에서 트리 하나를 키워 서로 연결합니다. 보통 경로를 더 빨리 찾습니다. |
+| `"RRT"` | 시작에서 목표를 향해 트리 하나를 키웁니다. |
+
+나머지 옵션은 탐색과 출력을 제어합니다.
+
+| 옵션 | 의미 |
+|---|---|
+| `qpos_start` | 시작 구성입니다. `None`이면 로봇의 현재 구성에서 시작합니다. |
+| `resolution` | 검사하는 구성 사이의 조인트 공간 간격이며, 회전 조인트는 라디안 단위입니다. 간격이 작을수록 더 얇은 장애물을 찾지만 검사가 늘어납니다. |
+| `max_nodes` | 한 번의 시도에서 트리의 최대 크기입니다. |
+| `timeout` | 한 번의 시도에 대한 실제 시간 예산(초)이며, 반복 사이에 확인합니다. |
+| `max_retry` | 실패한 시도 이후 실패한 환경에 대한 추가 시도 횟수입니다. |
+| `smooth_path` | 찾은 경로를 재샘플링하기 전에 단축합니다. |
+| `num_waypoints` | 반환되는 경로의 경유점 수입니다. |
+| `ignore_collision` | 트리를 키우는 동안과 재샘플링한 경로 모두에서 충돌 검사를 건너뜁니다. |
+
+기본값은 [`plan_path()` 참조](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path)에 있습니다.
+
+:::warning
+
+경로가 유효해 보이는데 장애물을 통과하면 `resolution`을 줄입니다. 플래너는 각 구간을 따라 `resolution` 간격으로 구성을 검사하므로, 조인트 공간에서 그 간격보다 얇은 장애물은 두 검사 사이에 빠질 수 있습니다.
+
+:::
+
+## 물체를 든 상태에서의 계획 {/* #planning-while-carrying-an-object */}
+
+로봇이 물체를 쥐면 물체가 손과 함께 공간을 쓸고 지나가므로, 플래너는 물체의 충돌도 검사해야 합니다. 물체를 쥔 링크의 이름을 지정하고 물체를 전달합니다.
+
+```python
+path = franka.plan_path(
+    qpos_goal=place_qpos,
+    ee_link_name="hand",
+    with_entity=cube,
+)
+```
+
+플래너는 탐색하는 동안 물체를 그 링크와 함께 강체로 움직이며, 시뮬레이션에는 구속 조건을 추가하지 않습니다. 물체는 링크가 하나인 엔티티(entity)여야 합니다. 시뮬레이션 자체에서 링크를 서로 weld하는 방법은 [동적 등식 구속 조건](../physics/equality-constraints.mdx)에서 설명합니다.
+
+## 계획 성공 여부 확인 {/* #checking-whether-planning-succeeded */}
+
+`return_valid_mask=True`를 전달하면 계획의 성공 여부도 받습니다. 병렬 환경이 없는 씬에서 이 플래그는 단일 불리언입니다.
+
+```python
+path, is_valid = franka.plan_path(qpos_goal=qpos_goal, return_valid_mask=True)
+if not is_valid:
+    print("no collision-free path found within the budget")
+```
+
+경유점을 보내기 전에 플래그를 확인합니다. 실패한 계획도 경로 형태의 텐서를 반환하지만, 그 텐서는 사용할 수 있는 경로가 아닙니다. 모든 환경이 실패하면 텐서는 전부 0입니다.
+
+## 병렬 환경에 걸친 계획 {/* #planning-across-parallel-environments */}
+
+[배치 씬](../get-started/parallel-simulation.mdx)에서 `plan_path()`는 모든 환경에 대해 한 번에 계획합니다. 경로는 경유점 축과 조인트 축 사이에 환경 축을 갖습니다.
+
+```python
+scene.build(n_envs=16)
+
+path = franka.plan_path(qpos_goal=qpos_goal)
+path.shape  # (num_waypoints, 16, n_qs)
+```
+
+일부 환경에 대해 계획하려면 `envs_idx`를 전달합니다. 그러면 환경 축은 인덱스마다 항목 하나를 갖습니다. 무작위 플래너는 일부 환경은 풀고 다른 환경은 실패할 수 있으므로, `envs_idx`를 `return_valid_mask`와 함께 사용하여 어느 환경이 성공했는지 확인합니다.
+
+```python
+path, valid = franka.plan_path(
+    qpos_goal=qpos_goal,
+    envs_idx=[0, 5, 10],
+    return_valid_mask=True,
+)  # path: (num_waypoints, 3, n_qs), valid: (3,)
+```
+
+## 제한 사항 {/* #limitations */}
+
+- **자유 조인트와 구면 조인트:** 플래너는 자유 조인트나 구면 조인트를 가진 엔티티에 대해 예외를 발생시키므로, 자유 조인트로 모델링한 이동 베이스에 대해서는 계획할 수 없습니다.
+- **충돌 없이 계획하기:** `ignore_collision=True`도 여전히 무작위 트리를 키우므로, 경로는 조인트 공간에서 직선이 아닙니다. 공간이 비어 있다는 것을 알 때만 사용합니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [역기구학과 모션 플래닝(motion planning)](./ik-and-motion-planning.mdx): 하나의 픽 앤 플레이스 작업에서 역기구학, 계획, 그리퍼 제어를 다룹니다. 스크립트는 [`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py)입니다.
+- [고급 IK와 병렬 IK](./advanced-ik.mdx): 여러 링크에 대한 목표 구성, 또는 모든 환경에 대한 동시 목표 구성입니다.
+- [로봇 제어하기](../get-started/control-your-robot.mdx): 경유점을 실행하는 컨트롤러입니다.

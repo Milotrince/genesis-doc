@@ -1,0 +1,139 @@
+---
+sidebar_position: 1
+source_hash: bfefa0a4b042
+---
+
+# 可視化
+
+**ビューアー**は、実行中の Genesis World のシーンを表示するインタラクティブなウィンドウです。`gs` コマンドを使うと、スクリプトなしでアセットをビューアーで開けます。どちらもディスプレイのあるマシンでの開発用です。画像をオフスクリーンでレンダリングする場合や動画を録画する場合は[カメラ](../rendering/cameras.mdx)を使ってください。
+
+すべてのシーンはビジュアライザー `scene.visualizer` を持ち、これがビューアーと、`scene.add_camera()` で追加したすべてのカメラを駆動します。`scene.step()` のたびに新しい状態がビジュアライザーに渡されます。
+
+<Diagram id="visualizer-step" />
+
+## ビューアーを開く {/* #opening-the-viewer */}
+
+シーンに `show_viewer=True` を渡します。`viewer_options` はウィンドウを設定し、`vis_options` は座標系マーカー、ライティング、反射など、ビューアーとすべてのカメラが描画するものを設定します。
+
+```python title="examples/tutorials/visualization.py"
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(
+        show_world_frame=True,
+        world_frame_size=1.0,
+        show_cameras=False,
+        plane_reflection=True,
+        ambient_light=(0.1, 0.1, 0.1),
+    ),
+    viewer_options=gs.options.ViewerOptions(
+        res=(1280, 960) if "PYTEST_VERSION" not in os.environ else (64, 64),
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    renderer=gs.renderers.Rasterizer(),
+    show_viewer=True,
+)
+```
+
+この抜粋は [`examples/tutorials/visualization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/visualization.py)からのものです。[`res`](api:genesis.options.vis.ViewerOptions.res)はウィンドウのピクセル単位のサイズ、`camera_pos` と `camera_lookat` はワールド座標系でメートル単位、`camera_fov` は垂直画角で度単位です。`show_world_frame` は原点にワールド座標軸を描き、その長さは `world_frame_size` メートルです。シーンのカメラがどの[レンダラー](../rendering/cameras.mdx#rendering-backends)を使っていても、ビューアーは常にラスタライザーでレンダリングします。ビューアーはバックグラウンドスレッドで動作します。ただし macOS では、ステップを回すループがメインスレッドからビューアーを駆動します。
+
+シーンをビルドした後は、`scene.viewer` で視点を読み取り、設定できます。
+
+```python
+pose = scene.viewer.camera_pose  # 4x4 transform
+scene.viewer.set_camera_pose(pos=(3.5, 0.0, 2.5), lookat=(0, 0, 0.5))
+```
+
+## 進行速度と再描画 {/* #pacing-and-refresh */}
+
+[`ViewerOptions.realtime_factor`](api:genesis.options.vis.ViewerOptions.realtime_factor)はシミュレーションの進行速度、つまり実時間 1 秒あたりに何秒のシミュレーション時間が経過するかを設定します。1.0 で実時間、2.0 で 2 倍速です。ビューアーの表示中、Genesis World は各ステップをこの速度に抑え、追いつけない場合はシミュレーションが遅れるのに任せます。可能な限り速く実行するには `None` に設定します。`scene.viewer.realtime_factor` を使うと、シーンの実行中に変更できます。ビューアーの有無にかかわらず、[カメラ](../rendering/cameras.mdx#recording-a-video)が録画する動画の再生速度も同じ値で決まります。
+
+[`refresh_rate`](api:genesis.options.vis.ViewerOptions.refresh_rate)は、ウィンドウを再描画する頻度の上限をフレーム毎秒で設定します。これはタイムステップとは独立です。
+
+進行速度が調整されるのはステップだけです。[`update_on_setters`](api:genesis.options.vis.ViewerOptions.update_on_setters)は、`entity.set_qpos()` などのセッターによる変化を、ビューアーがステップなしですぐに表示するかどうかを決めます。これを `False` に設定すると、こうした変化の表示は次の再描画まで遅延され、毎ステップでセッターを呼ぶループが速くなります。`scene.reset()` はビューアーを即座に再描画します。ビューアーからシミュレーションを一時停止している間、ステップを回すループは代わりにビューアーの再描画を待ちます。
+
+`scene.step(update_visualizer=False)` はビューアーに触れず、進行速度の調整も省きます。そのようなステップの後で他のステップと同じように表示と速度調整をするには `scene.visualizer.update(force=False)` を、すべてを一度に再描画するには `scene.visualizer.update()` を呼びます。
+
+## デバッグビュー {/* #debug-view */}
+
+デバッグビューは、シーンを見た目どおりではなくシミュレーションから見えるとおりに表示します。剛体エンティティ（entity）の衝突ジオメトリ、物質点法（material point method、MPM）、平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）、位置ベース動力学（position-based dynamics、PBD）のエンティティの粒子、そして有限要素法（finite element method、FEM）のエンティティの四面体です。衝突メッシュが視覚メッシュと一致しているかの確認（[メッシュ処理](../assets/mesh-processing.mdx)を参照）や、変形体エンティティがどう離散化されているかの確認に使います。`VisOptions(debug=True)` で有効にするか、[GUI パネル](./interactive-debugging.mdx#interactive-gui-panel)の「Debug View」チェックボックスで切り替えます。
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(debug=True),
+)
+```
+
+`scene.add_camera(debug=True)` で追加したカメラはビューアーと同じもの（デバッグビューを含む）を映すため、デバッグビューをヘッドレスで録画できます。
+
+一部のエンティティだけを調べ、残りは見た目を保つには、各エンティティの spec の `vis` に [`gs.options.EntityVisOptions`](api:genesis.options.vis.EntityVisOptions)を設定します。`debug=True` にすると、`VisOptions.debug` の値にかかわらず、そのエンティティはデバッグ用の表現で表示されます。
+
+```python
+duck = scene.add_entity(
+    spec=gs.entities.Rigid(
+        morph=gs.morphs.Mesh(file="meshes/duck/duck.obj", scale=0.05),
+        vis=gs.options.EntityVisOptions(debug=True),
+    ),
+)
+```
+
+### ソルバーのマーカー {/* #solver-markers */}
+
+ビューアーとデバッグ用カメラがシーンに重ねて描くマーカーは、それを描くソルバーのオプションに属します。[`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions)はリンクの座標系と接触力の矢印を描き、各粒子ソルバーはその領域を囲む箱を描きます。MPM なら [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions)です。これらはソルバーのオプションの `vis` として渡します。
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        vis=gs.options.RigidVisOptions(link_frames=True),
+    ),
+    mpm_options=gs.options.MPMOptions(
+        vis=gs.options.MPMVisOptions(boundary=True),
+    ),
+)
+```
+
+`RigidVisOptions` はデバッグビューでリンクに色も付けるため、[接触アイランド（contact island）](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands)ができて休止状態に入る様子を観察できます。`islands=True` にすると、ソルバーがまとめて解くリンクが同じ色相になります。`hibernation=True` にすると、休止中のリンクが灰色に近づきます。これには `use_hibernation=True` が必要です。GUI パネルの「Islands」と「Hibernation」チェックボックスは、実行時に同じ色付けを切り替えます。
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        use_hibernation=True,
+        vis=gs.options.RigidVisOptions(
+            islands=True,
+            hibernation=True,
+        ),
+    ),
+    vis_options=gs.options.VisOptions(debug=True),
+)
+```
+
+## コマンドラインツール {/* #command-line-tools */}
+
+Genesis World をインストールすると、スクリプトなしでビューアーを開ける `gs` コマンドが追加されます。`gs` だけを実行するとサブコマンドの一覧が表示されます。どのサブコマンドもデフォルトでは CPU で動作し、コンパイルが速く、少数の環境に向いています。GPU で多数の環境を高速にシミュレーションするには `-b gpu`、`cuda`、`amdgpu`、`metal` のいずれかを渡します。`gpu` は利用可能な最初の GPU バックエンドを選び、なければ CPU にフォールバックします。
+
+| コマンド | 動作 | フラグ |
+|---|---|---|
+| `gs launch [file]` | アセットを一時停止状態でビューアーに開き、ジョイントごとのスライダーと再生、一時停止、ステップ、リセットのための [GUI パネル](./interactive-debugging.mdx#interactive-gui-panel)を表示する | `-c` 衝突ジオメトリ、`-r` 回転、`-s SCALE`、`-l` リンクの座標系 |
+| `gs play [file]` | アセットを開いてシミュレーションし、重力と接触の下で動かす | `-c`、`-s SCALE` |
+| `gs replay file.gstraj` | 記録した軌道をビューアーで繰り返し再生する | `-e` 描画する環境のインデックス |
+| `gs animate 'pattern'` | glob に一致するすべての画像を `video.mp4` にまとめる | `--fps` |
+
+`gs launch` は Mesh、URDF、MJCF、USD のファイルを受け取り、USD ステージのすべての剛体エンティティを読み込みます。`scene.export` で書き出した `.gscene` ファイルも、書き出したシーンのすべてのエンティティと物理オプションごと開けます（[チェックポイントとシミュレーション状態](../using-the-api/checkpoints.mdx)を参照）。ファイルを指定しないと空のシーンを開き、そこに GUI パネルからエンティティを追加できます。ファイルを指定しない `gs play` は、地面の上の Franka アームを読み込みます。
+
+```bash
+gs launch xml/franka_emika_panda/panda.xml
+```
+
+`gs replay` は軌道を記録した元のシーンを開き、`realtime_factor` に従って、シミュレーションが実行される速度で記録を再生します。`-e` で描画する環境を数個に絞ると、多数の環境の記録をより速く再生できます。
+
+```bash
+gs replay run.gstraj -b gpu -e 0 3
+```
+
+`gs view` は `gs launch` の非推奨の別名です。
+
+## 関連項目 {/* #see-also */}
+
+- [インタラクティブ GUI とデバッグ](./interactive-debugging.mdx): オブジェクトの調査、デバッグ用ジオメトリの描画、GUI パネル。
+- [ビューアーの操作とプラグイン](./viewer-plugins.mdx): キー割り当てとビューアープラグイン。
+- [カメラ](../rendering/cameras.mdx): オフスクリーンの画像、動画、ライティング、レンダラー。

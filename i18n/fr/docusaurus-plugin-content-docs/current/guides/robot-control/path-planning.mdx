@@ -1,0 +1,144 @@
+---
+sidebar_position: 3
+source_hash: 80f4de933a15
+---
+
+# Planification de chemin
+
+[`plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) trouve un chemin sans collision dans l'espace articulaire d'un robot, de sa configuration actuelle à une configuration but. C'est un planificateur cinématique : il vérifie quelles configurations articulaires entrent en collision avec la scène, et ignore les forces et la dynamique.
+
+<Diagram id="path-plan" />
+
+## Exemple minimal {/* #minimal-example */}
+
+Résolvez la cinématique inverse (inverse kinematics) pour une pose but, planifiez un chemin jusqu'à cette configuration, puis faites suivre ce chemin au robot :
+
+```python
+end_effector = franka.get_link("hand")
+
+qpos_goal = franka.inverse_kinematics(
+    link=end_effector,
+    pos=np.array([0.65, 0.0, 0.25]),  # m, world frame
+    quat=np.array([0, 1, 0, 0]),  # (w, x, y, z), the gripper points down
+)
+
+path = franka.plan_path(
+    qpos_goal=qpos_goal,
+    num_waypoints=200,  # 200 steps at dt = 0.01 s: 2 s of motion
+)
+
+for waypoint in path:
+    franka.control_dofs_position(waypoint)
+    scene.step()
+
+# Let the PD controller reach the last waypoint
+for i in range(100):
+    scene.step()
+```
+
+Envoyés un par pas, les points de passage forment un mouvement de `num_waypoints * dt` secondes. Chaque point de passage est une configuration complète : `path` a donc la forme `(num_waypoints, n_qs)` dans une scène sans environnements parallèles. Un contrôleur en position est en retard sur sa consigne. C'est pourquoi la boucle avance encore un peu après le dernier point de passage, avant que la phase suivante ne commence.
+
+Pour vérifier un chemin avant de l'exécuter, dessinez-le dans la visionneuse :
+
+```python
+path_debug = scene.draw_debug_path(path, franka)
+# ... execute the path ...
+scene.clear_debug_object(path_debug)
+```
+
+## Planifier dans l'espace des configurations {/* #planning-in-configuration-space */}
+
+Le planificateur travaille dans l'**espace des configurations** (configuration space), où un point est une configuration articulaire complète `qpos` et non une pose dans le monde. Il cherche une suite de configurations du départ au but dans laquelle aucune configuration ne met le robot en collision. Il en découle deux conséquences :
+
+- **La cinématique inverse vient d'abord.** Une tâche donne généralement une pose de l'effecteur terminal dans le monde, alors que le planificateur prend une configuration articulaire : passez donc la sortie de la [cinématique inverse](./ik-and-motion-planning.mdx#solving-inverse-kinematics) comme `qpos_goal`.
+- **Planifier ne déplace rien.** `plan_path()` renvoie des points de passage, et le robot ne bouge que lorsque vous les envoyez à un contrôleur et avancez la scène.
+
+Les deux planificateurs de `plan_path()` sont fondés sur l'échantillonnage et sont aléatoires. Avec assez de nœuds et de temps, ils trouvent un chemin dès qu'il en existe un, mais deux exécutions sur le même problème peuvent renvoyer des chemins différents, et un problème difficile peut échouer dans le budget de nœuds, de temps et de nouvelles tentatives.
+
+## Planificateurs et options {/* #planners-and-options */}
+
+[`planner`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) choisit l'un des deux planificateurs :
+
+| Planificateur | Recherche |
+|---|---|
+| `"RRTConnect"` | Fait croître un arbre depuis le départ et un autre depuis le but, puis les relie. Il trouve généralement un chemin plus vite. |
+| `"RRT"` | Fait croître un arbre depuis le départ vers le but. |
+
+Les autres options contrôlent la recherche et la sortie :
+
+| Option | Signification |
+|---|---|
+| `qpos_start` | Configuration de départ. `None` part de la configuration actuelle du robot. |
+| `resolution` | Pas dans l'espace articulaire entre deux configurations vérifiées, en radians pour une articulation rotoïde. Un pas plus petit détecte des obstacles plus fins, au prix de davantage de vérifications. |
+| `max_nodes` | Taille maximale de l'arbre lors d'une tentative. |
+| `timeout` | Budget en temps réel d'une tentative, en secondes, vérifié entre les itérations. |
+| `max_retry` | Nombre de tentatives supplémentaires après un échec, pour les environnements qui ont échoué. |
+| `smooth_path` | Raccourcit le chemin trouvé avant de le rééchantillonner. |
+| `num_waypoints` | Nombre de points de passage du chemin renvoyé. |
+| `ignore_collision` | Saute les vérifications de collision, pendant la croissance de l'arbre comme sur le chemin rééchantillonné. |
+
+La [référence de `plan_path()`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.plan_path) donne les valeurs par défaut.
+
+:::warning
+
+Réduisez `resolution` quand un chemin semble valide mais traverse un obstacle. Le planificateur vérifie des configurations espacées de `resolution` le long de chaque tronçon du chemin : un obstacle plus fin que ce pas dans l'espace articulaire peut donc tomber entre deux vérifications.
+
+:::
+
+## Planifier en transportant un objet {/* #planning-while-carrying-an-object */}
+
+Une fois que le robot tient un objet, celui-ci balaie l'espace avec la main : le planificateur doit donc aussi vérifier ses collisions. Nommez le segment qui tient l'objet et passez l'objet :
+
+```python
+path = franka.plan_path(
+    qpos_goal=place_qpos,
+    ee_link_name="hand",
+    with_entity=cube,
+)
+```
+
+Le planificateur déplace l'objet rigidement avec ce segment pendant la recherche, et n'ajoute aucune contrainte à la simulation. L'objet doit être une entité (entity) à un seul segment. Pour souder des segments entre eux dans la simulation elle-même, consultez [Contraintes d'égalité dynamiques](../physics/equality-constraints.mdx).
+
+## Vérifier que la planification a réussi {/* #checking-whether-planning-succeeded */}
+
+Passez `return_valid_mask=True` pour savoir aussi si la planification a réussi. Dans une scène sans environnements parallèles, l'indicateur est un simple booléen :
+
+```python
+path, is_valid = franka.plan_path(qpos_goal=qpos_goal, return_valid_mask=True)
+if not is_valid:
+    print("no collision-free path found within the budget")
+```
+
+Vérifiez l'indicateur avant d'envoyer les points de passage. Une planification échouée renvoie quand même un tenseur ayant la forme d'un chemin, et ce tenseur n'est pas un chemin utilisable. Quand tous les environnements échouent, le tenseur ne contient que des zéros.
+
+## Planifier sur des environnements parallèles {/* #planning-across-parallel-environments */}
+
+Dans une [scène par lot](../get-started/parallel-simulation.mdx), `plan_path()` planifie pour tous les environnements à la fois. Le chemin gagne un axe d'environnement entre l'axe des points de passage et l'axe des articulations :
+
+```python
+scene.build(n_envs=16)
+
+path = franka.plan_path(qpos_goal=qpos_goal)
+path.shape  # (num_waypoints, 16, n_qs)
+```
+
+Passez `envs_idx` pour planifier pour une partie des environnements : l'axe d'environnement a alors une entrée par indice. Un planificateur aléatoire peut résoudre certains environnements et échouer sur d'autres : combinez donc `envs_idx` avec `return_valid_mask` pour voir lesquels ont réussi :
+
+```python
+path, valid = franka.plan_path(
+    qpos_goal=qpos_goal,
+    envs_idx=[0, 5, 10],
+    return_valid_mask=True,
+)  # path: (num_waypoints, 3, n_qs), valid: (3,)
+```
+
+## Limitations {/* #limitations */}
+
+- **Articulations libres et sphériques :** le planificateur lève une erreur pour une entité qui a une articulation libre ou sphérique, si bien qu'il ne peut pas planifier pour une base mobile modélisée par une articulation libre.
+- **Planifier sans collisions :** `ignore_collision=True` fait toujours croître un arbre aléatoire, si bien que le chemin n'est pas une ligne droite dans l'espace articulaire. Ne l'utilisez que si vous savez que l'espace est dégagé.
+
+## Voir aussi {/* #see-also */}
+
+- [Cinématique inverse et planification de mouvement](./ik-and-motion-planning.mdx) : cinématique inverse, planification et contrôle de la pince dans une seule tâche de prise et dépose, [`examples/tutorials/IK_motion_planning_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/IK_motion_planning_grasp.py).
+- [IK avancée et parallèle](./advanced-ik.mdx) : des configurations but pour plusieurs segments, ou pour tous les environnements à la fois.
+- [Contrôler votre robot](../get-started/control-your-robot.mdx) : les contrôleurs qui exécutent les points de passage.

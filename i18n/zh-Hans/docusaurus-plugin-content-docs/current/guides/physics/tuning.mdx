@@ -1,0 +1,95 @@
+---
+sidebar_position: 1.5
+source_hash: a3031ff62bee
+---
+
+# 调整仿真参数
+
+刚体场景中物体爆飞、抖动、打滑或穿透，原因可以追溯到模型、指令或某个 Genesis World 设置。请先检查模型和指令，再按下面的顺序一次只改一个设置，因为后面的设置无法弥补前面的设置所犯的错误。关于错误信息和如何捕获一次失败的运行，请参阅[故障排查](../get-started/troubleshooting.mdx)。
+
+## 按症状查找 {/* #find-your-symptom */}
+
+| 症状 | 从哪里入手 |
+|---|---|
+| 出现 NaN，或物体飞散 | [初始状态和碰撞几何体](#before-changing-solver-settings)，然后减小[积分间隔](#time-step-and-substeps)。 |
+| 细小或快速的物体相互穿过 | 在[时间步长与子步](#time-step-and-substeps) 中，比较碰撞厚度与每个子步的运动距离。 |
+| 静止物体抖动或缓慢蠕动 | [接触几何和摩擦模型](#contact-behavior)，然后是[求解器收敛](#solver-convergence-and-precision)。 |
+| 被抓取的物体打滑或扭转 | [摩擦和接触几何](#contact-behavior)，以及夹爪的[力范围](#joint-and-controller-behavior)。 |
+| 机器人跟踪缓慢或振荡 | [关节属性、增益和指令](#joint-and-controller-behavior)。 |
+| 报错提示接触缓冲区容量不足 | [故障排查](../get-started/troubleshooting.mdx)中针对各缓冲区的说明。 |
+| 每步耗时过长 | 在削减子步或迭代次数之前，先用[性能分析](../performance/profiling.mdx)进行测量。 |
+
+## 修改求解器设置之前 {/* #before-changing-solver-settings */}
+
+1. 把场景缩减为仍能复现问题的最小脚本。
+2. 对照预期模型检查单位、质量、惯量、关节轴和关节限位。
+3. 用 `vis_options=gs.options.VisOptions(debug=True)` 显示碰撞几何体，查找初始重叠和不应有的自碰撞。
+4. 检查控制器目标和力限制，包括目标的突变和超出关节限位的目标。
+
+修改任何设置之前，先选定一个成功的衡量标准，例如穿透深度、漂移、跟踪误差、任务完成情况或每步耗时。每次修改后，从相同的初始状态、用相同的指令序列重新运行脚本。`.gstraj` [录制文件](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files)可以展示最初的失败，但重放它无法评估新设置，因为跳转到某一帧时也会恢复录制时的模型参数。
+
+场景、求解器和材料选项在 `scene.build()` 时生效，因此请在重新构建的场景之间比较它们。关节参数在构建后也可以修改，方法是使用[关节与执行器](./joints-and-actuators.mdx)中的 `set_dofs_*` 方法。
+
+## 时间步长与子步 {/* #time-step-and-substeps */}
+
+`SimOptions.dt` 设置一次 `scene.step()` 推进的仿真时间（单位为秒），`SimOptions.substeps` 把这一步再划分为更小的积分间隔，长度为 `dt / substeps`。提高 `substeps` 可以给求解器更小的间隔，同时控制循环仍然每次 `scene.step()` 发出一条指令。减小 `dt` 同样会缩小间隔，但除非循环做出补偿，否则会改变指令的发送频率。
+
+更小的间隔能提高稳定性和精度，但每秒仿真时间需要更多求解器计算。对于细小或快速的物体，请比较它在一个子步内移动的距离与其碰撞几何体 的厚度。如果它在两次碰撞检测之间可能越过这一厚度，请缩小间隔或加厚碰撞形状。
+
+[`examples/rigid/bolt_nut_self_screw.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/bolt_nut_self_screw.py) 仅靠接触让螺纹啮合，它使用 0.02 s 的步长，划分为 20 个子步，并加硬了接触响应：
+
+```python title="examples/rigid/bolt_nut_self_screw.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.02,
+        substeps=20,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        # ...
+        constraint_timeconst=4e-3,
+    ),
+    # ...
+)
+```
+
+该示例的接触刚度和积分间隔是一起选定的，因此请把它们视为细螺纹接触的设置，而不是通用的预设。
+
+软体（soft body）和粒子求解器通常需要比刚体更小的间隔，而场景中每个基于时间的求解器都以相同的子步间隔推进。在求解器选项中显式设置的 `dt` 会固定这一间隔。它必须把场景步长划分为整数个子步，并与你设置的其他频率（包括 `SimOptions.substeps`）一致。否则场景会报错。规则见[选项系统](../using-the-api/options-system.mdx)。对于耦合场景，请从一个使用目标材料和耦合器（coupler）的示例开始，例如 [`examples/coupling/grasp_soft_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/grasp_soft_cube.py)，然后在你的刚度和分辨率下检查稳定性。
+
+## 接触行为 {/* #contact-behavior */}
+
+先检查碰撞几何体，因为你看到的表面可能与产生接触的表面不同。morph 的 `convexify` 和 `decimate` 选项控制 Genesis World 如何简化碰撞网格。如果粗糙的碰撞形状漏掉了某个接触，就需要修改几何，任何摩擦或求解器设置都无法弥补。
+
+材料和求解器选项作用于接触的不同方面：
+
+- **滑动摩擦。** 由 [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) 的 `friction` 系数设置。抓取打滑时，还要检查接触点落在哪里以及夹爪的力范围。
+- **摩擦锥（friction cone）。** [`RigidOptions.friction_cone`](api:gs.options.RigidOptions.friction_cone) 选择金字塔近似或椭圆锥。椭圆锥是精确的各向同性摩擦锥。配合 [`impratio`](api:gs.options.RigidOptions.impratio) 为它解析出的较高值，能让静止的堆叠和抓取不发生缓慢蠕动，求解耗时也更长。请在你的场景中同时测量漂移和每步耗时。椭圆锥不能与 `noslip_iterations` 一起使用，也不能用于可微分场景。
+- **扭转摩擦和滚动摩擦。** 它们抵抗接触处的扭转和滚动。在 `RigidOptions` 上用 `enable_torsional_friction` 和 `enable_rolling_friction` 启用它们（后者要求先启用前者），并在材料上用 `friction_torsional` 和 `friction_rolling` 设置其强度。[`examples/rigid/torsional_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/torsional_grasp.py) 把它们与椭圆锥结合使用。
+
+`RigidOptions.constraint_timeconst` 是约束修正误差的时间常数，单位为秒。值越小，响应越硬，但下限为积分间隔的两倍，低于该值求解会变得不稳定。修改它时，请同时检查穿透和振荡。
+
+`use_gjk_collision=True` 用 GJK 替换 MPR 碰撞检测器，GJK 更稳定，但慢得多。当你的几何产生错误的接触时，请比较两者并测量运行时间。它改变的是检测器报告哪些接触，约束求解器对这些接触的响应方式保持不变。
+
+如果主求解之后仍有打滑，`noslip_iterations` 会增加一轮修正。这一轮修正是实验性的，并会给每一步增加计算，因此只在接触模型和指令都确认无误后再尝试。[刚体](./rigid-bodies.mdx)介绍了摩擦设置，[`RigidOptions`](api:genesis.options.solvers.RigidOptions) 记录了每个选项。
+
+## 关节与控制器行为 {/* #joint-and-controller-behavior */}
+
+遇到跟踪缓慢或振荡时，先检查指令和关节属性，再考虑任何接触参数。让目标保持在关节限位之内，并避免指令位置或速度的突然跳变。
+
+被动阻尼和速度增益 `kv` 都能减少振荡，但它们建模的是不同的东西。阻尼是关节对运动的阻力，与控制器是否工作无关；`kv` 是控制器对速度误差的响应，因此请按各自代表的含义分别调整。armature 是关节坐标下的惯量，例如电机经减速器折算后的惯量：缺少这部分惯量时请添加 armature，而不要修改连杆的质量。轻质连杆在位置控制下振荡时，请同时检查 `kp` 和积分间隔，并用 `set_dofs_force_range` 设置执行器的力限制。
+
+[关节与执行器](./joints-and-actuators.mdx)把这些选择对应到模型文件字段和 setter。[`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) 在一个由策略驱动的环境中设置增益和指令。
+
+## 求解器收敛与精度 {/* #solver-convergence-and-precision */}
+
+[`RigidOptions.iterations`](api:gs.options.RigidOptions.iterations) 限制约束求解器的迭代次数，求解器一旦满足 [`tolerance`](api:gs.options.RigidOptions.tolerance) 就提前退出。求解未收敛时提高这一上限，并在继续提高不再改变结果时停止。一批环境在每一步都要等待其中最慢的一个，因此更多的迭代会拖慢整个批次，而且无法纠正错误的模型。[约束模型](../../concepts/physics/rigid-solver/constraints.mdx)解释了求解过程。
+
+[`constraint_solver`](api:gs.options.RigidOptions.constraint_solver) 选择牛顿法或共轭梯度法，[`integrator`](api:gs.options.RigidOptions.integrator) 选择刚体求解器的积分格式。诊断不稳定时先检查积分间隔，再在相同的场景和指令下比较这些选项。
+
+要检验问题是否由舍入误差引起，请用 `gs.init(precision="64")` 重新运行。精度在[初始化](../using-the-api/initialization.mdx#precision)时确定，因此比较需要一个新的进程。在测量你要改善的行为的同时，也测量运行时间和内存。
+
+## 另请参阅 {/* #see-also */}
+
+- [关节与执行器](./joints-and-actuators.mdx)：关节和控制器参数及其 setter。
+- [故障排查](../get-started/troubleshooting.mdx)：错误信息、缓冲区容量，以及捕获失败的运行。
+- [性能分析](../performance/profiling.mdx)：找出一步的时间花在哪里。

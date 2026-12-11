@@ -1,0 +1,157 @@
+---
+sidebar_position: 6
+source_hash: 5ebe584d4601
+---
+
+# 変形体と流体
+
+1 つのシーンに、水、砂、布、柔らかい組織を剛体ロボットと並べて置けます。エンティティ（entity）に与えるマテリアルが、そのエンティティをシミュレートする**ソルバー**を選びます。ソルバーは、1 つの系統のマテリアルを時間発展させるアルゴリズムの集まりです。Genesis World には、変形したり流れたりするマテリアル向けに、MPM、FEM、PBD、SPH の 4 つのソルバーがあります。
+
+## ソルバーの選び方 {/* #choosing-a-solver */}
+
+マテリアルの振る舞いから考えます。
+
+<Diagram id="liquid-cloth-solver" />
+
+固体の場合:
+
+<Diagram id="solid-solver" />
+
+次の表は同じ選択をソルバーごとに示し、それぞれが受け付けるマテリアルを挙げます。
+
+| ソルバー | エンティティの表現 | マテリアル（`gs.materials.<Solver>.*`） | 選ぶ場面 | 勾配 |
+|---|---|---|---|---|
+| **MPM**（物質点法、material point method） | 状態を運ぶ粒子と、力を解く背景グリッド | `Elastic`, `ElastoPlastic`, `Sand`, `Snow`, `Liquid`, `Muscle` | 1 つのソルバーで複数の連続体マテリアルを扱う場合と、降伏したり流れたりした後に新しい形を保つマテリアル | あり（CPIC なしの場合） |
+| **FEM**（有限要素法、finite element method） | 四面体メッシュ | `Elastic`, `Muscle`, `Cloth`（IPC カプラーのみ） | 正確な弾性、体積をもつ筋肉、剛体のグリッパーが把持する柔らかい物体 | あり |
+| **PBD**（位置ベース動力学、position-based dynamics） | 拘束で結ばれた粒子 | `Cloth`, `Elastic`, `Liquid`, `Particle` | 高速な布、トポロジーを保つ変形体、粒子による液体 | なし |
+| **SPH**（平滑化粒子流体力学、smoothed particle hydrodynamics） | 粒子のみ | `Liquid` | 静止密度、粘性、表面張力で決まる自由表面をもつ液体 | なし |
+
+どのソルバーも剛体ソルバーとカップリングするので、ロボットはそれらがシミュレートするものを押したり、把持したり、かき混ぜたりできます。どのカプラーがどのソルバーの組を結ぶかは[カップリング](./coupling/index.mdx)に載っており、各マテリアルの背後にある構成則は[軟体ソルバー](../../concepts/physics/soft-solvers/index.mdx)で説明しています。
+
+## すべてのソルバーに共通の設定 {/* #setup-common-to-every-solver */}
+
+剛体だけのシーンから変わる点が 3 つあります。
+
+**サブステップ。** 変形体と流体のソルバーは数値的に硬いので、Genesis World は各 `scene.step()` を複数のサブステップに分割します。各サブステップは `dt / substeps` 秒です。両方を [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions) で設定します。剛体だけのシーンでは、通常 [`substeps`](api:genesis.options.solvers.SimOptions.substeps) を設定しません。
+
+```python
+sim_options=gs.options.SimOptions(
+    dt=4e-3,  # seconds per scene step
+    substeps=10,  # 4e-4 s per substep
+)
+```
+
+**ソルバーのオプション。** 各ソルバーは専用のオプションオブジェクトを読み取ります。[`MPMOptions`](api:genesis.options.solvers.MPMOptions)、[`FEMOptions`](api:genesis.options.solvers.FEMOptions)、[`PBDOptions`](api:genesis.options.solvers.PBDOptions)、[`SPHOptions`](api:genesis.options.solvers.SPHOptions) です。粒子のソルバーは、`lower_bound` と `upper_bound`（メートル）の間の箱の中でシミュレートします。箱の端に達した粒子はそこで止まります。MPM のグリッドはこの箱を覆うので、箱の大きさが各サブステップのコストを決めます。`MPMOptions` の [`lower_bound`](api:genesis.options.solvers.MPMOptions.lower_bound) と [`upper_bound`](api:genesis.options.solvers.MPMOptions.upper_bound) は、運動が許す限り狭く設定します。
+
+```python
+mpm_options=gs.options.MPMOptions(
+    lower_bound=(-0.5, -1.0, 0.0),  # meters
+    upper_bound=(0.5, 1.0, 1.0),
+)
+```
+
+**マテリアルとサーフェス。** マテリアルはソルバーを選び、`surface` は見た目を設定します。固体は元のメッシュを、シミュレートした状態に合わせて変形して描画します。液体や粒状体は、粒子から再構成した表面を描画します。粒子そのものを描画するには、`vis=gs.options.EntityVisOptions(debug=True)` を指定した entity spec からエンティティを作るか、シーン全体を[デバッグビュー](../viewer/visualization.mdx#debug-view)に切り替えます。
+
+```python
+obj = scene.add_entity(
+    material=gs.materials.MPM.Elastic(),
+    morph=gs.morphs.Box(pos=(0.0, -0.5, 0.25), size=(0.2, 0.2, 0.2)),
+    surface=gs.surfaces.Default(color=(1.0, 0.4, 0.4)),
+)
+```
+
+粒子のソルバーは、エンティティが追加されたときに morph を粒子で満たします。その方法はマテリアルの `sampler` が決めます。`"pbs"` は粒子を一様な密度に緩和します。各形状の最初のサンプリングには時間がかかり、以降のビルドではキャッシュを再利用します。`"regular"` は粒子をグリッド上に配置し、`"random"` は粒子を一様にランダムに配置します。各マテリアルクラスのデフォルトの `sampler` は、[`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid.sampler) のように、そのクラスのリファレンスに載っています。
+
+## MPM: 降伏する固体、粒状体、混合マテリアル {/* #mpm-solids-that-yield-granular-media-and-mixed-materials */}
+
+<Video src="/media/videos/mpm.mp4" label="MPM でシミュレートした弾性体の立方体、液体の立方体、弾塑性体の球が地面に落ちる" />
+
+物質点法（material point method）は質量を粒子に載せ、力を背景グリッド上で解きます。そのため、1 つのソルバーで弾性固体、塑性体、砂、雪、液体を扱え、それらはソルバーの中で互いに作用し合います。シーンにこれらが複数混在する場合や、マテリアルが流れた後に変形した形を保つ場合に使います。[`examples/tutorials/mpm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/mpm.py) の 3 つのエンティティは、それぞれ 1 つの MPM マテリアルを使います。
+
+```python title="examples/tutorials/mpm.py"
+obj_elastic = scene.add_entity(
+    material=gs.materials.MPM.Elastic(),
+    # ...
+)
+
+obj_sand = scene.add_entity(
+    spec=gs.entities.MPM(
+        # ...
+        material=gs.materials.MPM.Liquid(),
+        # ...
+    ),
+)
+
+obj_plastic = scene.add_entity(
+    spec=gs.entities.MPM(
+        # ...
+        material=gs.materials.MPM.ElastoPlastic(),
+        # ...
+    ),
+)
+```
+
+## FEM: 正確な弾性と筋肉 {/* #fem-accurate-elasticity-and-muscles */}
+
+有限要素法（finite element method）はエンティティを四面体にメッシュ分割し、その上で弾性の方程式を解きます。柔らかいパッド、体積をもつ筋肉、把持される変形体の物体など、硬い物体の内部の応力が重要な場合に使います。[`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic) は、ヤング率 `E`（Pa）とポアソン比 `nu` を受け取ります。
+
+1 つの面をクランプしたパッドのように、FEM エンティティの一部の頂点を固定するには、entity spec である [`gs.entities.FEM`](api:genesis.options.entities.FEM) からエンティティを作り、その上で頂点を選択します。[`gs.indices.Vertex.in_box`](api:genesis.options.indices.Vertex.in_box) と [`gs.indices.Vertex.closest_to`](api:genesis.options.indices.Vertex.closest_to) は、morph の座標系での位置、つまり morph の `pos` からの相対位置を受け取ります。
+
+```python
+pad_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.2, 0.2, 0.2)),
+    material=gs.materials.FEM.Elastic(E=1.0e5, nu=0.45),
+)
+# The box spans -0.1 to 0.1 m in the frame of its morph, so this selects its top face
+pad_spec.select(gs.indices.Vertex.in_box((-0.1, -0.1, 0.099), (0.1, 0.1, 0.1))).set_is_fixed(True)
+pad = scene.add_entity(spec=pad_spec)
+```
+
+[`examples/deformable/fem_hard_and_soft_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/fem_hard_and_soft_constraint.py) は両方の方法で頂点を固定します。[`examples/coupling/fem_cube_linked_with_arm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/fem_cube_linked_with_arm.py) は FEM の立方体を剛体のアームに取り付けます。[SAP カプラー](./coupling/sap-coupler.mdx)は、把持のための剛体と FEM の接触を解決します。
+
+## PBD: 布とトポロジーを保つ変形体 {/* #pbd-cloth-and-topology-preserving-deformables */}
+
+<Video src="/media/videos/pbd_cloth.mp4" label="4 隅を固定した PBD の布と、1 隅を固定した PBD の布が、重力で垂れ下がる" />
+
+位置ベース動力学（position-based dynamics）は粒子を拘束で結び、粒子の位置を直接解きます。そのため、布やトポロジーを保つ変形体を高速かつ安定にシミュレートできます。[`gs.materials.PBD.Cloth`](api:genesis.engine.materials.PBD.cloth.Cloth) は表面メッシュをシートに変え、その密度は kg/m³ の代わりに kg/m² で表します。ビルドの後、`find_closest_particle` はワールドの位置（メートル）に最も近い粒子を返し、`fix_particles` はその粒子を固定します。[`examples/tutorials/pbd_cloth.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/pbd_cloth.py) は 1 枚のシートの 4 隅を固定します。
+
+```python title="examples/tutorials/pbd_cloth.py"
+scene.build()
+
+cloth_1.fix_particles(cloth_1.find_closest_particle((-1, -1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((1, 1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((-1, 1, 1.0)))
+cloth_1.fix_particles(cloth_1.find_closest_particle((1, -1, 1.0)))
+```
+
+:::note
+
+平らなシートのメッシュを粒子に追従させて変形すると、重みが退化して描画が歪むことがあり、`euler` が 0 でない場合はさらに歪みます。そのようなシートは、その entity spec に `vis=gs.options.EntityVisOptions(debug=True)` を指定して、粒子として描画してください。例では 2 枚目のシートをそのように描画しています。
+
+:::
+
+## SPH: 自由表面をもつ液体 {/* #sph-free-surface-liquids */}
+
+<Video src="/media/videos/sph_liquid.mp4" label="SPH の液体のブロックが崩れて、地面に飛び散る" />
+
+平滑化粒子流体力学（smoothed particle hydrodynamics）は粒子だけで液体をシミュレートし、その振る舞いを物理パラメーターで決めます。パラメーターは、静止密度 `rho`（kg/m³）、粘性 `mu`、[`surface_tension`](api:genesis.engine.materials.SPH.liquid.Liquid.surface_tension)（N/m）です。液体の自由表面、つまり飛沫や液滴が必要な場合に使います。箱に SPH の液体マテリアルを与えると、箱は水になります。
+
+```python title="examples/tutorials/sph_liquid.py"
+liquid = scene.add_entity(
+    # viscous liquid
+    material=gs.materials.SPH.Liquid(),
+    morph=gs.morphs.Box(
+        pos=(0.0, 0.0, 0.65),
+        size=(0.4, 0.4, 0.4),
+    ),
+)
+```
+
+`liquid.get_particles_pos()` は粒子の位置を、形状 `([n_envs,] n_particles, 3)` のメートル単位のテンソルとして返します。スクリプト全体は [`examples/tutorials/sph_liquid.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/sph_liquid.py) にあります。
+
+## 関連項目 {/* #see-also */}
+
+- [筋肉駆動](./muscle-actuation.mdx): MPM と FEM のエンティティを筋線維で駆動する方法。
+- [ハイブリッドエンティティ](./hybrid-entities.mdx): 剛体の骨格で駆動する、MPM の柔らかい外皮。
+- [粒子エミッター](./emitters.mdx): 実行中のシーンに MPM、SPH、PBD の粒子を流し込む方法。
+- [カップリング](./coupling/index.mdx): エンティティが触れ合う場所でソルバーが力をやり取りする方法。実行可能な組は [`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling) と [`examples/ipc`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc) にあります。

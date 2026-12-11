@@ -1,0 +1,114 @@
+---
+sidebar_position: 1
+source_hash: c2969cd3603f
+---
+
+# 域随机化
+
+在一个固定仿真上训练的策略会学到该仿真的特有偏差。到了真实机器人上，它就会失效，因为真实的摩擦、连杆质量和电机增益都与模型不同，而且会随时间漂移。**域随机化**（domain randomization）为每个并行环境采样不同的物理参数和任务参数，让策略在一个动力学分布上训练，学到在整个分布上都成立的行为。在 Genesis World 中，逐环境的取值是一个首维为 `n_envs` 的张量，传给批量设置方法。
+
+随机化分为两类，区别在于施加的时机：
+
+- **物理随机化**描述机器人及其接触：摩擦、质量、质心和 PD 增益。在 `scene.build()` 之后设置一次，使每个环境在整次运行中仿真一个略有不同的机器人。每步重写既耗时，又可能使求解器失稳。
+- **任务随机化**描述回合：速度指令、生成位姿和初始状态。在你的环境的重置中，为刚刚终止的那些环境重新采样。
+
+## 逐环境随机化物理参数 {/* #randomizing-physics-per-environment */}
+
+对迁移到真实机器人影响最大的每个属性，刚性实体（entity）都有一个对应的批量设置方法，每个设置方法接受首维为 `n_envs` 的张量。下面的片段摘自 [`examples/rigid/domain_randomization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/domain_randomization.py)，它在八个环境中随机化一台 Go2 四足机器人。它把每个连杆的摩擦乘以 [0.5, 1.5) 内的系数、质量乘以 [0.75, 1.25) 内的系数，并把其质心沿每个轴平移至多 5 cm：
+
+```python title="examples/rigid/domain_randomization.py"
+scene = gs.Scene(
+    # ...
+    rigid_options=gs.options.RigidOptions(
+        # Giving each environment its own masses and centers of mass is what this exists for: without it the
+        # link info is shared, and a per-environment value has nowhere to live.
+        batch_links_info=True,
+        # ...
+    ),
+    # ...
+)
+# ... add the plane and the Go2 ...
+n_envs = 8
+scene.build(n_envs=n_envs)
+
+robot.set_friction_ratio(
+    friction_ratio=0.5 + torch.rand(scene.n_envs, robot.n_links),
+    links_idx_local=np.arange(0, robot.n_links),
+)
+# ...
+robot.set_links_mass(
+    robot.get_links_mass() * (0.75 + 0.5 * torch.rand(scene.n_envs, robot.n_links, device=gs.device))
+)
+# ...
+robot.set_links_COM(
+    com=robot.get_links_COM() + (-0.05 + 0.1 * torch.rand(scene.n_envs, robot.n_links, 3, device=gs.device))
+)
+```
+
+[`set_friction_ratio`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_friction_ratio) 把每个连杆的摩擦系数乘以一个比例，因此比例为 1.0 时保持模型的摩擦。[`set_links_mass`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_mass) 和 [`set_links_COM`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_COM) 接受的是数值本身，单位分别为千克和米（在连杆坐标系中），所以示例先读回模型值，再写入缩放或平移后的值。`set_links_mass` 保持模型中给定的惯量，`set_links_inertia` 设置惯量。
+
+摩擦比例是逐环境的状态，因此 `set_friction_ratio` 在任何场景中都可用。质量、质心和惯量属于模型，除非场景设置了 `batch_links_info=True`，否则 Genesis World 只为整个批量存储一份。下文的自由度（dof）属性与 `batch_dofs_info=True` 也是同样的关系。每个这样的选项都为每个环境存储一份模型数据。这些副本占用内存和读取带宽，并拖慢受内存带宽限制的 kernel，因此只启用你要随机化的选项。
+
+## 随机化执行器增益 {/* #randomizing-actuator-gains */}
+
+随机化的 PD 增益模拟真实电机：电机的调校并不完美，而且每个电机各不相同。增益设置方法为每个自由度接受一个值，加上首维 `n_envs` 后，每个环境就有了自己的控制器：
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        batch_dofs_info=True,  # one set of gains per environment
+    ),
+)
+# ... add the robot and build ...
+
+# Shape (n_envs, len(motors_dof_idx)) each.
+robot.set_dofs_kp(4000 + 1000 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_kv(400 + 100 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_armature(0.01 + 0.02 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+```
+
+`set_dofs_kp` 和 `set_dofs_kv` 设置 PD 控制器的位置增益和速度增益，`set_dofs_armature` 设置转子惯量，它能稳定刚度大的关节。第二个参数 `dofs_idx_local` 列出要更新的自由度，这里是根据关节名称找到的受驱动自由度。
+
+## 逐回合随机化指令和状态 {/* #randomizing-commands-and-states-per-episode */}
+
+任务随机化每个回合都会变化，因此在重置中重新采样。[足式运动示例](./examples/locomotion.mdx)在环境重置或重新采样间隔到期时抽取新的速度指令。下面的片段摘自 [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py)，它在一个批量上均匀采样，然后只写入选中环境的指令：
+
+```python title="examples/locomotion/go2_env.py"
+def gs_rand(lower, upper, batch_shape):
+    assert lower.shape == upper.shape
+    return (upper - lower) * torch.rand(size=(*batch_shape, *lower.shape), dtype=gs.tc_float, device=gs.device) + lower
+
+
+def _resample_commands(self, envs_idx):
+    commands = gs_rand(*self.commands_limits, (self.num_envs,))
+    if envs_idx is None:
+        self.commands.copy_(commands)
+    else:
+        torch.where(envs_idx[:, None], commands, self.commands, out=self.commands)
+```
+
+生成位姿和初始状态的处理方式相同：构建随机化的张量，再通过设置方法的 `envs_idx` 写入，让仍处于回合中途的环境保持原状态。例如，`entity.set_pos(random_pos, envs_idx=envs_idx)` 随机化一个物体的起始位置。
+
+## 设置方法参考 {/* #setter-reference */}
+
+| 方法 | 形状 | 随机化的量 | 前提 |
+|---|---|---|---|
+| `set_friction_ratio` | `(n_envs, n_links)` | 每个连杆的摩擦，以乘数表示 | |
+| `set_links_mass` | `(n_envs, n_links)` | 每个连杆的质量，kg | `batch_links_info=True` |
+| `set_links_COM` | `(n_envs, n_links, 3)` | 每个连杆的质心，m，连杆坐标系 | `batch_links_info=True` |
+| `set_links_inertia` | `(n_envs, n_links, 3, 3)` | 每个连杆的惯量，惯性坐标系 | `batch_links_info=True` |
+| `set_dofs_kp` | `(n_envs, n_dofs)` | PD 位置增益 | `batch_dofs_info=True` |
+| `set_dofs_kv` | `(n_envs, n_dofs)` | PD 速度增益 | `batch_dofs_info=True` |
+| `set_dofs_armature` | `(n_envs, n_dofs)` | 转子惯量 | `batch_dofs_info=True` |
+
+`n_dofs` 是 `dofs_idx_local` 中的自由度个数。每个设置方法都接受 `envs_idx` 以只更新部分环境。
+
+## 指导原则 {/* #guidelines */}
+
+- **根据场景确定张量尺寸。** 使用 `scene.n_envs` 以及实体的 `n_links` 或 `n_dofs`，使张量形状在环境数量变化时随场景一起变化。
+- **随机化你无法测量的量。** 把每个范围的中心放在你的最佳估计上，并放宽到足以覆盖你的不确定性。对你已经很了解的参数放宽范围，只会让任务更难学。
+
+## 另请参阅 {/* #see-also */}
+
+- [用强化学习（reinforcement learning）训练足式运动策略](./examples/locomotion.mdx)：一个逐回合重新采样指令的完整流程。
+- [编写高效的强化学习环境](../performance/efficient-environments.mdx)：让随机化后的环境保持无同步。

@@ -1,0 +1,126 @@
+---
+sidebar_position: 2
+source_hash: 9d647fca57c6
+---
+
+# Bonjour, Genesis World
+
+<Figure src="/media/images/hello_genesis.png" alt="Un bras Franka posé sur le plan du sol dans la visionneuse de Genesis World" />
+
+Ce programme Genesis World complet charge un bras Franka au-dessus d'un plan de sol et le laisse tomber sous l'effet de la gravité :
+
+```python title="examples/tutorials/hello_genesis.py"
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+
+plane = scene.add_entity(
+    gs.morphs.Plane(),
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+
+scene.build()
+for i in range(1000):
+    scene.step()
+```
+
+Le même script se trouve dans [`examples/tutorials/hello_genesis.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/hello_genesis.py). Toute simulation Genesis World exécute ces quatre étapes dans cet ordre : initialiser, décrire une scène, la construire et la faire avancer.
+
+## Initialiser {/* #initialize */}
+
+`gs.init()` s'exécute une fois, avant tout autre appel, car il choisit le périphérique sur lequel chaque appel suivant alloue sa mémoire. Son argument principal est le **backend** de calcul :
+
+```python
+gs.init(backend=gs.cpu)
+```
+
+`gs.cpu` fonctionne partout. `gs.gpu` choisit le GPU de votre machine (CUDA, ROCm ou Metal) et se replie sur le CPU s'il n'y en a aucun. La [simulation parallèle](./parallel-simulation.mdx) s'exécute sur le backend GPU. `gs.init()` règle aussi la précision des flottants, le niveau de journalisation et la graine aléatoire. [Initialisation et backends](../using-the-api/initialization.mdx) décrit chaque argument, y compris `performance_mode` pour les longs entraînements.
+
+## Décrire la scène {/* #describe-the-scene */}
+
+Une [`gs.Scene`](api:gs.Scene) contient tout ce qui est simulé ou dessiné. Elle possède un simulateur, qui exécute les solveurs physiques, et un visualiseur, qui dessine la visionneuse et les caméras.
+
+```python
+scene = gs.Scene()
+```
+
+Sans argument, la scène est sans affichage et utilise les options par défaut. Passez des objets d'options pour modifier la physique et la vue, et `show_viewer=True` pour ouvrir la fenêtre interactive :
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -10.0)),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+[`SimOptions`](api:gs.options.SimOptions) règle le pas de temps `dt` en secondes et `gravity` en m/s², qui pointe vers `-Z` car le repère du monde a l'axe Z vers le haut. [`ViewerOptions`](api:gs.options.ViewerOptions) règle la pose initiale de la caméra. [Système d'options](../using-the-api/options-system.mdx) explique comment les options se combinent.
+
+### Ajouter des entités (entities) {/* #add-entities */}
+
+Une **entité** est un objet de la scène : un robot, une boîte, un volume de fluide. [`scene.add_entity()`](api:gs.Scene.add_entity) renvoie l'entité, et vous la commandez et la lisez par ses propres méthodes.
+
+```python
+plane = scene.add_entity(gs.morphs.Plane())
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+```
+
+Le premier argument est un **morph** : la géométrie de l'entité et sa pose initiale. Construisez-en un à partir d'une forme primitive (`gs.morphs.Plane`, `Box`, `Sphere`, `Cylinder`), ou chargez-en un depuis un fichier :
+
+| Morph | Charge |
+|---|---|
+| [`gs.morphs.MJCF`](api:gs.morphs.MJCF) | modèles MuJoCo `.xml` |
+| [`gs.morphs.URDF`](api:gs.morphs.URDF) | descriptions de robots, `.urdf` et `.xacro` |
+| [`gs.morphs.USD`](api:gs.morphs.USD) | Universal Scene Description : `.usd`, `.usda`, `.usdc`, `.usdz` ([Import USD](../assets/usd-import.mdx)) |
+| [`gs.morphs.Mesh`](api:gs.morphs.Mesh) | maillages sans articulations : `.obj`, `.stl`, `.glb`, `.gltf` ([règles d'axe vertical](../../concepts/conventions.mdx#axis-conversion-at-import-time)) |
+
+Genesis World résout un chemin de fichier relatif par rapport à votre répertoire de travail et au répertoire `genesis/assets` fourni, si bien que `xml/franka_emika_panda/panda.xml` charge le modèle Franka livré avec Genesis World.
+
+Un morph prend aussi la pose et l'échelle. Donnez l'orientation sous forme de `euler` ou de `quat` :
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(
+        file="xml/franka_emika_panda/panda.xml",
+        pos=(0, 0, 0),  # m
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+Un quaternion s'écrit `(w, x, y, z)`, partie scalaire en premier. [Conventions](../../concepts/conventions.mdx) définit les deux.
+
+:::note
+
+Un fichier MJCF déclare l'articulation entre la base du robot et le monde, ce que ne fait pas un fichier URDF. La base d'un URDF est donc libre de bouger selon 6 degrés de liberté (dofs), sauf si vous passez `fixed=True` au morph. Il en va de même pour `gs.morphs.Mesh`.
+
+:::
+
+## Construire et faire avancer {/* #build-and-step */}
+
+```python
+scene.build()
+for i in range(1000):
+    scene.step()
+```
+
+Genesis World compile ses noyaux GPU à la volée pour le contenu exact de la scène, et [`scene.build()`](api:gs.Scene.build) est donc une étape explicite. Il organise les données de simulation, alloue la mémoire du périphérique et compile les noyaux. Après la construction, vous ne pouvez plus ajouter d'entités.
+
+Chaque [`scene.step()`](api:gs.Scene.step) fait avancer la simulation d'un `dt`. Quand la visionneuse est ouverte, Genesis World cadence les pas sur le temps réel. Passez `gs.options.ViewerOptions(realtime_factor=None)` pour avancer aussi vite que le matériel le permet.
+
+:::note
+
+La première construction d'une nouvelle scène prend plus de temps, car elle compile les noyaux. Genesis World les met en cache, si bien que les constructions suivantes de la même scène réutilisent le cache et sont plus rapides. Genesis World écrit le cache quand le programme se termine normalement ou sur `Ctrl-C`. Quitter avec `Ctrl-\` le perd.
+
+:::

@@ -1,0 +1,142 @@
+{
+  "width": 636,
+  "height": 420,
+  "alt": {
+    "en": "Each scene.step() advances the physics by one step, then hands the new state to scene.visualizer unless update_visualizer=False. The visualizer repaints the viewer window, at most at refresh_rate, and the viewer waits to match realtime_factor. The recording cameras then render a frame when one is due, and the next step starts.",
+    "ja": "各 scene.step() は物理を 1 ステップ進め、update_visualizer=False でない限り、新しい状態を scene.visualizer に渡します。ビジュアライザーはビューアーのウィンドウを最大 refresh_rate で再描画し、ビューアーは realtime_factor に合わせて待機します。その後、録画中のカメラはフレームの時刻になるとレンダリングし、次のステップが始まります。",
+    "ko": "각 scene.step()은 물리를 한 스텝 진행한 다음, update_visualizer=False가 아니면 새 상태를 scene.visualizer에 넘깁니다. 시각화 도구는 최대 refresh_rate로 뷰어 창을 다시 그리고, 뷰어는 realtime_factor에 맞춰 기다립니다. 그다음 녹화 카메라가 프레임 시점이 되면 렌더링하고, 다음 스텝이 시작됩니다.",
+    "fr": "Chaque scene.step() fait avancer la physique d'un pas, puis transmet le nouvel état à scene.visualizer, sauf si update_visualizer=False. Le visualiseur redessine la fenêtre de la visionneuse, au plus à refresh_rate, et la visionneuse attend de respecter realtime_factor. Les caméras d'enregistrement rendent ensuite une image quand elle est due, et le pas suivant commence.",
+    "zh-Hans": "每次 scene.step() 将物理推进一步，然后把新状态交给 scene.visualizer，除非 update_visualizer=False。可视化器以不超过 refresh_rate 的频率重绘查看器窗口，查看器等待以匹配 realtime_factor。随后正在录制的相机在需要新帧时渲染一帧，下一步开始。"
+  },
+  "nodes": [
+    {
+      "id": "step",
+      "x": 160,
+      "y": 52.5,
+      "w": 250,
+      "tone": "accent",
+      "label": {
+        "en": "Step",
+        "ja": "ステップ",
+        "ko": "스텝",
+        "fr": "Pas",
+        "zh-Hans": "步进"
+      },
+      "detail": {
+        "en": "physics advances one step",
+        "ja": "物理が 1 ステップ進む",
+        "ko": "물리가 한 스텝 진행",
+        "fr": "la physique avance d'un pas",
+        "zh-Hans": "物理推进一步"
+      },
+      "code": "scene.step()"
+    },
+    {
+      "id": "visualizer",
+      "x": 160,
+      "y": 161,
+      "w": 250,
+      "label": {
+        "en": "Visualizer",
+        "ja": "ビジュアライザー",
+        "ko": "시각화 도구",
+        "fr": "Visualiseur",
+        "zh-Hans": "可视化器"
+      },
+      "code": "scene.visualizer"
+    },
+    {
+      "id": "viewer",
+      "x": 160,
+      "y": 262,
+      "w": 250,
+      "label": {
+        "en": "Viewer window",
+        "ja": "ビューアーのウィンドウ",
+        "ko": "뷰어 창",
+        "fr": "Fenêtre de la visionneuse",
+        "zh-Hans": "查看器窗口"
+      },
+      "detail": {
+        "en": "repaints, at most at refresh_rate",
+        "ja": "最大 refresh_rate で再描画",
+        "ko": "최대 refresh_rate로 다시 그림",
+        "fr": "redessine, au plus à refresh_rate",
+        "zh-Hans": "以不超过 refresh_rate 的频率重绘"
+      }
+    },
+    {
+      "id": "pace",
+      "x": 160,
+      "y": 362,
+      "w": 250,
+      "label": {
+        "en": "Wait",
+        "ja": "待機",
+        "ko": "대기",
+        "fr": "Attente",
+        "zh-Hans": "等待"
+      },
+      "detail": {
+        "en": "to match realtime_factor",
+        "ja": "realtime_factor に合わせる",
+        "ko": "realtime_factor에 맞춤",
+        "fr": "pour suivre realtime_factor",
+        "zh-Hans": "以匹配 realtime_factor"
+      }
+    },
+    {
+      "id": "cameras",
+      "x": 470,
+      "y": 362,
+      "w": 296,
+      "tone": "quiet",
+      "label": {
+        "en": "Recording cameras",
+        "ja": "録画中のカメラ",
+        "ko": "녹화 카메라",
+        "fr": "Caméras d'enregistrement",
+        "zh-Hans": "正在录制的相机"
+      },
+      "detail": {
+        "en": "render a frame when one is due",
+        "ja": "フレームの時刻にレンダリング",
+        "ko": "프레임 시점에 렌더링",
+        "fr": "rendent une image quand elle est due",
+        "zh-Hans": "需要新帧时渲染一帧"
+      },
+      "href": "/guides/rendering/cameras/#recording-a-video"
+    }
+  ],
+  "edges": [
+    {
+      "from": "step",
+      "to": "visualizer",
+      "label": {
+        "en": "unless update_visualizer=False",
+        "ja": "update_visualizer=False でない限り",
+        "ko": "update_visualizer=False가 아니면",
+        "fr": "sauf si update_visualizer=False",
+        "zh-Hans": "除非 update_visualizer=False"
+      }
+    },
+    {
+      "from": "visualizer",
+      "to": "viewer"
+    },
+    {
+      "from": "viewer",
+      "to": "pace"
+    },
+    {
+      "from": "pace",
+      "to": "cameras"
+    },
+    {
+      "from": "cameras",
+      "to": "step",
+      "fromSide": "top",
+      "toSide": "right"
+    }
+  ]
+}

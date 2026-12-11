@@ -1,0 +1,52 @@
+---
+sidebar_position: 1
+source_hash: c490819bb7dc
+---
+
+# 安装
+
+0. 检查前置条件：Python 3.12 至 3.14；如果在 GPU 上仿真，还需要该 GPU 的驱动。在 NVIDIA GPU 上，驱动必须支持你的 CUDA 版本。
+1. 按照适用于你的平台和 CUDA 版本的[官方说明](https://pytorch.org/get-started/locally/)安装 PyTorch。
+2. 用 pip 安装 Genesis World：
+
+   ```bash
+   pip install genesis-world
+   ```
+
+   在 [uv](https://docs.astral.sh/uv/) 项目中，改为将它添加到项目：
+
+   ```bash
+   uv add genesis-world
+   ```
+
+<div className="step-done">
+
+运行[你好，Genesis World](./hello-genesis-world.mdx)，检查安装是否成功。
+
+</div>
+
+## 支持的平台 {/* #supported-platforms */}
+
+`gs.init()` 选择运行仿真的后端。`gs.gpu` 会解析为本机的 GPU 后端：NVIDIA 对应 `gs.cuda`，AMD 通过 ROCm 对应 `gs.amdgpu`，Apple Silicon 对应 `gs.metal`。没有 GPU 时，它会回退到 `gs.cpu` 并给出警告。`gs.cpu` 在所有平台上都可以运行。
+
+| 后端 | 硬件 | 操作系统 | PyTorch |
+|---|---|---|---|
+| `gs.cpu` | 任意 CPU | Linux、macOS、Windows | 2.8 或更高 |
+| `gs.cuda` | NVIDIA GPU | Linux、Windows | 2.8 或更高 |
+| `gs.amdgpu` | AMD GPU | Linux、Windows | 2.11 或更高 |
+| `gs.metal` | Apple Silicon GPU | macOS | 2.12 或更高 |
+
+查看器和离屏渲染在所有平台上都可以运行。
+
+## 可选组件 {/* #optional-components */}
+
+如需核心物理引擎之外的功能，请安装下列扩展。基础安装已经包含刚体求解器和软体（soft body）求解器、查看器以及光栅化器。
+
+| 功能 | 安装方式 | 参见 |
+|---|---|---|
+| Nyx 渲染器，用于生成照片级画面 | `pip install gs-nyx` | [Nyx 渲染器](../rendering/nyx-renderer.mdx) |
+| IPC 耦合器（IPC coupler，[`gs.options.IPCCouplerOptions`](api:gs.options.IPCCouplerOptions)），基于 [libuipc](https://github.com/spiriMirror/libuipc) | `pip install pyuipc`，适用于配备 NVIDIA GPU 的 Linux 和 Windows x86 | [IPC 耦合器](../physics/coupling/ipc-coupler.mdx) |
+| USD 资产 | `pip install "genesis-world[usd]"` | [USD 导入](../assets/usd-import.mdx#installation) |
+| 基于 [LuisaCompute](https://github.com/LuisaGroup/LuisaCompute) 的光线追踪器 | 从源码构建 | [相机](../rendering/cameras.mdx) |
+
+我们推荐使用 Nyx，而非已弃用的 LuisaCompute 光线追踪器。

@@ -1,0 +1,183 @@
+{
+  "width": 660,
+  "height": 412,
+  "alt": {
+    "en": "The rigid solver moves the links, which gives the target position of each skin particle on its link. The MPM solver moves the particles. The velocity closing the gap between them, scaled by exp(-dt * damping), is added to the particle velocity in the share soft_dv_coef, from rigid to soft, and its reaction force is applied to the link, from soft to rigid.",
+    "ja": "剛体ソルバーがリンクを動かし、それがリンク上での各粒子の目標位置を決めます。MPM ソルバーが粒子を動かします。両者の差を埋める速度に exp(-dt * damping) を掛け、その soft_dv_coef 倍を粒子の速度に加え (剛体から軟体へ)、反力をリンクに作用させます (軟体から剛体へ)。",
+    "ko": "강체 솔버가 링크를 움직이면 각 스킨 입자의 링크 위 목표 위치가 정해집니다. MPM 솔버는 입자를 움직입니다. 둘 사이의 간격을 메우는 속도에 exp(-dt * damping)를 곱한 값이 soft_dv_coef 비율만큼 입자 속도에 더해지고(강체에서 연체로), 그 반력은 링크에 가해집니다(연체에서 강체로).",
+    "fr": "Le solveur rigide déplace les segments, ce qui donne la position cible de chaque particule de peau sur son segment. Le solveur MPM déplace les particules. La vitesse qui comble l'écart entre elles, multipliée par exp(-dt * damping), est ajoutée à la vitesse de la particule dans la proportion soft_dv_coef, du rigide vers le mou, et sa force de réaction s'applique au segment, du mou vers le rigide.",
+    "zh-Hans": "刚体求解器移动连杆，由此得到每个粒子在其连杆上的目标位置。MPM 求解器移动粒子。弥合两者差距的速度乘以 exp(-dt * damping)，其中 soft_dv_coef 的份额加到粒子速度上（刚体到软体），反作用力施加到连杆上（软体到刚体）。"
+  },
+  "nodes": [
+    {
+      "id": "rigid",
+      "x": 150,
+      "y": 42,
+      "w": 260,
+      "label": {
+        "en": "Rigid solver",
+        "ja": "剛体ソルバー",
+        "ko": "강체 솔버",
+        "fr": "Solveur rigide",
+        "zh-Hans": "刚体求解器"
+      },
+      "detail": {
+        "en": "moves the links",
+        "ja": "リンクを動かす",
+        "ko": "link를 움직임",
+        "fr": "déplace les segments",
+        "zh-Hans": "移动连杆"
+      },
+      "href": "/concepts/physics/rigid-solver/"
+    },
+    {
+      "id": "mpm",
+      "x": 510,
+      "y": 42,
+      "w": 260,
+      "label": {
+        "en": "MPM solver",
+        "ja": "MPM ソルバー",
+        "ko": "MPM 솔버",
+        "fr": "Solveur MPM",
+        "zh-Hans": "MPM 求解器"
+      },
+      "detail": {
+        "en": "moves the particles",
+        "ja": "粒子を動かす",
+        "ko": "입자를 움직임",
+        "fr": "déplace les particules",
+        "zh-Hans": "移动粒子"
+      },
+      "href": "/concepts/physics/soft-solvers/mpm/"
+    },
+    {
+      "id": "target",
+      "x": 150,
+      "y": 141,
+      "w": 260,
+      "label": {
+        "en": "Target position",
+        "ja": "目標位置",
+        "ko": "목표 위치",
+        "fr": "Position cible",
+        "zh-Hans": "目标位置"
+      },
+      "detail": {
+        "en": "of each particle on its link",
+        "ja": "リンク上での各粒子の",
+        "ko": "링크 위 각 입자의",
+        "fr": "des particules sur leur segment",
+        "zh-Hans": "每个粒子在其连杆上的"
+      }
+    },
+    {
+      "id": "gap",
+      "x": 330,
+      "y": 240,
+      "w": 240,
+      "tone": "accent",
+      "label": {
+        "en": "Velocity closing the gap",
+        "ja": "差を埋める速度",
+        "ko": "간격을 메우는 속도",
+        "fr": "Vitesse comblant l'écart",
+        "zh-Hans": "弥合差距的速度"
+      },
+      "detail": {
+        "en": "× exp(-dt * damping)",
+        "ja": "× exp(-dt * damping)",
+        "ko": "× exp(-dt * damping)",
+        "fr": "× exp(-dt * damping)",
+        "zh-Hans": "× exp(-dt * damping)"
+      }
+    },
+    {
+      "id": "link",
+      "x": 150,
+      "y": 370,
+      "w": 260,
+      "tone": "quiet",
+      "label": {
+        "en": "Reaction force on the link",
+        "ja": "リンクへの反力",
+        "ko": "링크에 가하는 반력",
+        "fr": "Réaction sur le segment",
+        "zh-Hans": "作用于连杆的反作用力"
+      },
+      "detail": {
+        "en": "soft to rigid",
+        "ja": "軟体から剛体へ",
+        "ko": "연체에서 강체로",
+        "fr": "mou vers rigide",
+        "zh-Hans": "软体到刚体"
+      }
+    },
+    {
+      "id": "particle",
+      "x": 510,
+      "y": 370,
+      "w": 260,
+      "tone": "quiet",
+      "label": {
+        "en": "Added to the particle velocity",
+        "ja": "粒子の速度に加算",
+        "ko": "입자 속도에 더함",
+        "fr": "Ajoutée à la vitesse\nde la particule",
+        "zh-Hans": "加到粒子速度上"
+      },
+      "detail": {
+        "en": "rigid to soft",
+        "ja": "剛体から軟体へ",
+        "ko": "강체에서 연체로",
+        "fr": "rigide vers mou",
+        "zh-Hans": "刚体到软体"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "rigid",
+      "to": "target"
+    },
+    {
+      "from": "target",
+      "to": "gap",
+      "toSide": "left"
+    },
+    {
+      "from": "mpm",
+      "to": "gap",
+      "toSide": "right"
+    },
+    {
+      "from": "gap",
+      "to": "link",
+      "fromSide": "bottom",
+      "via": [
+        [
+          150,
+          302
+        ]
+      ]
+    },
+    {
+      "from": "gap",
+      "to": "particle",
+      "label": {
+        "en": "× soft_dv_coef",
+        "ja": "× soft_dv_coef",
+        "ko": "× soft_dv_coef",
+        "fr": "× soft_dv_coef",
+        "zh-Hans": "× soft_dv_coef"
+      },
+      "fromSide": "bottom",
+      "via": [
+        [
+          510,
+          302
+        ]
+      ]
+    }
+  ]
+}

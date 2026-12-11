@@ -1,0 +1,212 @@
+---
+sidebar_position: 3
+source_hash: 460bae6f1596
+---
+
+# Contrôler votre robot
+
+<Video src="/media/videos/control_your_robot.mp4" label="Un bras Franka qui saute d'une pose à l'autre sous des écritures directes de l'état, puis se déplace entre les mêmes poses sous commande PD" />
+
+Ce tutoriel fait bouger le bras Franka de [Bonjour, Genesis World](./hello-genesis-world.mdx) de trois façons : en écrivant directement les positions de ses articulations, en envoyant des cibles à son [contrôleur PD](https://en.wikipedia.org/wiki/Proportional%E2%80%93integral%E2%80%93derivative_controller) intégré, et en appliquant des forces. Le script complet est [`examples/tutorials/control_your_robot.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/control_your_robot.py), et il produit la vidéo ci-dessus.
+
+Chaque type de commande entre dans la simulation à un point différent :
+
+<Diagram id="control-entry-points" />
+
+## Préparation de la scène {/* #scene-setup */}
+
+La scène est celle de Bonjour, Genesis World, avec un pas de temps de 0,01 s et la visionneuse ouverte :
+
+```python
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,
+    ),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(0, -3.5, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=30,
+    ),
+    show_viewer=True,
+)
+
+plane = scene.add_entity(
+    gs.morphs.Plane(),
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(
+        file="xml/franka_emika_panda/panda.xml",
+    ),
+)
+scene.build()
+```
+
+Chaque commande ci-dessous s'exécute après la construction.
+
+## Articulations et degrés de liberté {/* #joints-and-dofs */}
+
+Une **articulation** relie un segment à son parent, et un **degré de liberté** (degree of freedom, **dof**) est une coordonnée indépendante d'une articulation. Une articulation rotoïde ou prismatique porte un degré de liberté, une rotule 3, et une articulation libre 6. Le bras Franka a 7 articulations rotoïdes pour le bras et 2 articulations prismatiques pour les doigts, soit 9 degrés de liberté.
+
+Chaque méthode de commande désigne les degrés de liberté par leur indice. Commencez donc par associer les noms d'articulations du fichier de modèle à leurs indices de degré de liberté :
+
+```python
+joints_name = (
+    "joint1",
+    "joint2",
+    "joint3",
+    "joint4",
+    "joint5",
+    "joint6",
+    "joint7",
+    "finger_joint1",
+    "finger_joint2",
+)
+motors_dof_idx = [franka.get_joint(name).dofs_idx_local[0] for name in joints_name]
+```
+
+[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) liste les degrés de liberté de l'articulation, comptés au sein de l'entité (entity). Chaque articulation a ici un seul degré de liberté, d'où le `[0]`. [Nommage et indexation](../using-the-api/naming-and-indexing.mdx) explique les indices locaux et globaux.
+
+## Gains de commande {/* #control-gains */}
+
+Le contrôleur PD calcule la force sur un degré de liberté à partir de deux gains. `kp` (raideur) tire le degré de liberté vers sa cible proportionnellement à l'erreur de position, et `kv` (amortissement) s'oppose à sa vitesse, ce qui l'empêche de dépasser la cible. Genesis World lit les deux dans le fichier de modèle quand celui-ci les fournit. Réglez-les explicitement, pour que le comportement ne dépende pas du fichier :
+
+```python
+franka.set_dofs_kp(
+    kp=np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 100, 100]),
+    dofs_idx_local=motors_dof_idx,
+)
+franka.set_dofs_kv(
+    kv=np.array([450, 450, 350, 350, 200, 200, 200, 10, 10]),
+    dofs_idx_local=motors_dof_idx,
+)
+franka.set_dofs_force_range(
+    lower=np.array([-87, -87, -87, -87, -12, -12, -12, -100, -100]),  # N*m for revolute dofs, N for prismatic
+    upper=np.array([87, 87, 87, 87, 12, 12, 12, 100, 100]),
+    dofs_idx_local=motors_dof_idx,
+)
+```
+
+[`set_dofs_force_range`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_force_range) borne la sortie du contrôleur. Chacune de ces méthodes associe un tableau de valeurs aux indices des degrés de liberté auxquels elles s'appliquent, élément par élément, et le reste de l'API de commande suit le même schéma. [Articulations et actionneurs](../physics/joints-and-actuators.mdx) propose une figure interactive pour régler les deux gains.
+
+## Écrire l'état ou le commander {/* #set-the-state-or-control-it */}
+
+`set_*` et `control_*` se ressemblent mais font des choses différentes :
+
+- **`set_*`** écrit l'état directement, sans la dynamique. Le degré de liberté prend la nouvelle valeur immédiatement.
+- **`control_*`** donne une cible au contrôleur PD. Le contrôleur produit des forces, dans la plage de forces, qui amènent le degré de liberté vers la cible en plusieurs pas.
+
+Utilisez [`set_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_position) pour réinitialiser un épisode ou placer un robot dans sa configuration de départ, et gardez-le hors d'une boucle de commande. Par défaut, il met aussi à zéro la vitesse de chaque degré de liberté de l'entité, si bien que le robot part du repos. Passez `zero_velocity=False` pour conserver les vitesses.
+
+```python
+for i in range(150):
+    if i < 50:
+        franka.set_dofs_position(np.array([1, 1, 0, 0, 0, 0, 0, 0.04, 0.04]), motors_dof_idx)
+    elif i < 100:
+        franka.set_dofs_position(np.array([-1, 0.8, 1, -2, 1, 0.5, -0.5, 0.04, 0.04]), motors_dof_idx)
+    else:
+        franka.set_dofs_position(np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]), motors_dof_idx)
+    scene.step()
+```
+
+Dans la visionneuse, le bras saute vers une nouvelle configuration tous les 50 pas.
+
+## Commande PD et commande en force {/* #pd-and-force-control */}
+
+[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) envoie la même cible par le contrôleur. Le contrôleur conserve une cible jusqu'à ce que vous la remplaciez, donc un seul appel suffit :
+
+```python
+franka.control_dofs_position(
+    np.array([1, 1, 0, 0, 0, 0, 0, 0.04, 0.04]),
+    motors_dof_idx,
+)
+```
+
+Une commande ne s'applique qu'aux degrés de liberté qu'elle désigne, et les autres gardent leur commande précédente. Des degrés de liberté différents peuvent donc fonctionner simultanément dans des modes de commande différents. Ici, le premier degré de liberté suit une cible de vitesse et les autres restent en commande de position :
+
+```python
+# control first dof with velocity, and the rest with position
+franka.control_dofs_position(
+    np.array([0, 0, 0, 0, 0, 0, 0, 0, 0])[1:],
+    motors_dof_idx[1:],
+)
+franka.control_dofs_velocity(
+    np.array([1.0, 0, 0, 0, 0, 0, 0, 0, 0])[:1],
+    motors_dof_idx[:1],
+)
+```
+
+[`control_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_force) contourne le contrôleur et applique directement un couple, ou une force pour un degré de liberté prismatique. Une force nulle abandonne le bras à la gravité, et il tombe :
+
+```python
+franka.control_dofs_force(
+    np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    motors_dof_idx,
+)
+```
+
+## Relire les forces {/* #read-the-forces-back */}
+
+Deux getters renvoient la force sur chaque degré de liberté au cours du dernier pas :
+
+```python
+print("control force:", franka.get_dofs_control_force(motors_dof_idx))
+print("internal force:", franka.get_dofs_force(motors_dof_idx))
+```
+
+[`get_dofs_control_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_control_force) est la force que le contrôleur a appliquée, bornée à la plage de forces. En commande en force, elle est égale à votre commande. [`get_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_force) y ajoute les forces passives d'amortissement et de raideur, et en soustrait les forces de biais de la gravité et des effets de Coriolis et centrifuges. Elle exclut les forces de contrainte, de contact et extérieures.
+
+Les deux renvoient le dernier pas, donc une cible fixée depuis n'apparaît qu'après le pas suivant. Les deux renvoient `None` après un appel `set_*`, jusqu'à ce que le pas suivant recalcule les forces.
+
+## Pousser un segment {/* #push-a-link */}
+
+Les méthodes `control_*` agissent sur les degrés de liberté. Pour pousser ou tordre un segment dans l'espace cartésien, appliquez plutôt un **torseur**, une force et un couple ensemble, avec [`apply_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.apply_external_wrench). Utilisez-le pour un propulseur, du vent, une traction sur une charge, ou une perturbation qui teste comment un contrôleur récupère.
+
+Un torseur agit pendant un pas puis s'efface. Appliquez-le donc à nouveau à chaque pas où il doit agir :
+
+```python
+hand = franka.get_link("hand")
+
+for i in range(150):
+    # push the hand straight up in the world frame, 50 N
+    hand.apply_external_wrench(force=(0.0, 0.0, 50.0))
+    scene.step()
+```
+
+Les forces sont en newtons et les couples en newtons-mètres, et vous pouvez omettre l'un ou l'autre. `apply_external_force` et `apply_external_torque` sont des raccourcis pour l'un des deux. Pour pousser plusieurs segments en un seul appel, [`RigidEntity.apply_links_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.apply_links_external_wrench) prend les mêmes arguments plus `links_idx_local`, avec une force et un couple de forme `([n_envs,] n_links, 3)`.
+
+Trois arguments nommés fixent où le torseur agit et dans quelles coordonnées vous le donnez :
+
+- **[`ref`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.apply_external_wrench) :** le repère de référence, soit l'origine du segment ([`gs.link_ref_frame.link_origin`](api:gs.link_ref_frame)), soit le centre de masse du segment (`gs.link_ref_frame.link_COM`). Sans `pos`, la force agit à l'origine de ce repère.
+- **`local` :** avec `local=True`, vous donnez la force, le couple et `pos` dans les axes du repère de référence, et Genesis World les convertit dans le repère du monde au moment où vous appelez la méthode. Réappliquée à chaque pas, une force locale suit l'orientation du segment.
+- **`pos` :** le point d'application de la force, qui fixe le bras de levier du couple qu'elle induit. Avec `local=True`, c'est un décalage par rapport à l'origine du repère de référence, sinon une position dans le monde.
+
+Une force appliquée hors du centre de masse pousse et fait tourner le segment à la fois. Le [plugin d'interaction à la souris](../viewer/viewer-plugins.mdx) de la visionneuse fonctionne ainsi : il tire au point que vous avez saisi, et le segment pivote pour suivre le curseur.
+
+## Saisir et déposer avec une ventouse {/* #pick-and-place-with-a-suction-cup */}
+
+Une ventouse industrielle maintient un objet de façon rigide tant qu'elle est active. Vous pouvez donc la modéliser en soudant l'objet à la pince pendant la durée de la saisie. [`add_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_weld_constraint) et [`delete_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_weld_constraint) du solveur de corps rigides prennent les indices des deux segments à attacher ou à détacher. La version exécutable est [`examples/rigid/suction_cup.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/suction_cup.py) : elle amène la main au-dessus d'un cube, les soude, transporte le cube et le relâche.
+
+Amenez la main au-dessus du cube par [cinématique inverse](../robot-control/ik-and-motion-planning.mdx) (inverse kinematics), puis soudez le segment du cube au segment `hand` :
+
+```python title="examples/rigid/suction_cup.py"
+# ... hand moved above the cube with inverse_kinematics and control_dofs_position ...
+rigid = scene.rigid_solver
+link_cube = cube.get_link("box_baselink").idx
+link_franka = franka.get_link("hand").idx
+rigid.add_weld_constraint(link_cube, link_franka)
+```
+
+Tant que la contrainte weld tient, le cube suit la main, et le transporter revient à envoyer d'autres cibles de cinématique inverse. Un seul appel le relâche :
+
+```python title="examples/rigid/suction_cup.py"
+rigid.delete_weld_constraint(link_cube, link_franka)
+```
+
+La contrainte weld fige la pose relative des deux segments, sans souplesse et sans limite sur la force de maintien. Pour une saisie physiquement fondée, refermez plutôt les doigts sur l'objet. [Contraintes d'égalité](../physics/equality-constraints.mdx) couvre les contraintes weld et les autres contraintes ajoutées à l'exécution.
+
+## Voir aussi {/* #see-also */}
+
+- [Articulations et actionneurs](../physics/joints-and-actuators.mdx) : les paramètres des degrés de liberté et les modèles d'actionneurs.
+- [Cinématique inverse et planification de mouvement](../robot-control/ik-and-motion-planning.mdx) : des cibles articulaires à partir d'une pose souhaitée de l'effecteur terminal.

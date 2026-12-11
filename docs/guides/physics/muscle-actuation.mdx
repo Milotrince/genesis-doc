@@ -1,0 +1,174 @@
+---
+sidebar_position: 7
+---
+
+# Muscle actuation
+
+<Video src="/media/videos/muscle.mp4" label="An MPM sphere and an FEM sphere contract and relax under the same sinusoidal actuation" />
+
+A muscle material is an elastic material with embedded **muscle fibers**. Each step you set an actuation value, and the fibers add a stress along their direction, proportional to that value and to the stiffness of the material, so the body contracts along the fibers. Two solvers simulate muscles, and both take the same calls:
+
+- [`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle) actuates the MPM solver per **particle**.
+- [`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle) actuates the FEM solver per tetrahedral **element**.
+
+## Minimal example
+
+[`examples/tutorials/advanced_muscle.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_muscle.py) places an MPM sphere and an FEM sphere in a scene without gravity and pulses both with a sine wave, as in the video above. A muscle needs two things beyond an ordinary deformable body. The first is a `Muscle` material:
+
+```python title="examples/tutorials/advanced_muscle.py"
+E, nu = 3.0e4, 0.45
+rho = 1000.0
+
+robot_mpm = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.5, 0.2, 0.3),
+        radius=0.1,
+    ),
+    material=gs.materials.MPM.Muscle(
+        E=E,
+        nu=nu,
+        rho=rho,
+        model="neohooken",
+    ),
+)
+
+robot_fem = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.5, -0.2, 0.3),
+        radius=0.1,
+    ),
+    material=gs.materials.FEM.Muscle(
+        E=E,
+        nu=nu,
+        rho=rho,
+        model="stable_neohookean",
+    ),
+)
+```
+
+The second is a call to `set_actuation` before each step, in place of a joint-control method:
+
+```python title="examples/tutorials/advanced_muscle.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+scene.reset()
+for i in range(horizon):
+    actu = [0.2 * (0.5 + np.sin(0.01 * np.pi * i))]
+    robot_mpm.set_actuation(actu)
+    robot_fem.set_actuation(actu)
+    scene.step()
+```
+
+The two solvers name their constitutive models differently: MPM takes `"corotation"` or `"neohooken"`, and FEM takes `"linear"`, `"stable_neohookean"`, or `"linear_corotated"`. The [MPM](../../concepts/physics/soft-solvers/mpm.mdx#muscle) and [FEM](../../concepts/physics/soft-solvers/fem.mdx#muscles) pages describe the stress each one computes.
+
+## Time step and gravity
+
+A stiff soft body needs a short integration interval. The example sets a scene step of 0.5 ms on [`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions) and an interval of 0.05 ms on each solver, so every solver runs `5e-4 / 5e-5 = 10` substeps per scene step. All active solvers run the same number of substeps, so give each the same `dt`:
+
+```python title="examples/tutorials/advanced_muscle.py"
+dt = 5e-4
+substep_dt = 5e-5
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=dt,
+        gravity=(0, 0, 0),
+    ),
+    rigid_options=gs.options.RigidOptions(
+        dt=substep_dt,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        dt=substep_dt,
+        lower_bound=(-1.0, -1.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    fem_options=gs.options.FEMOptions(
+        dt=substep_dt,
+        damping=45.0,
+    ),
+    # ...
+)
+```
+
+`gravity=(0, 0, 0)` lets the spheres float, so their motion comes from the muscles alone. The MPM solver simulates inside the box between `lower_bound` and `upper_bound`, and a particle that reaches its edge stops there, so size the box to contain the full motion of the body.
+
+## Muscle groups and fiber directions
+
+<Video src="/media/videos/worm.mp4" label="A worm-shaped MPM body crawls forward as its lower hind muscle group contracts and relaxes" />
+
+Until you split it, a muscle body is a single group ([`n_groups`](api:genesis.engine.materials.MPM.muscle.Muscle.n_groups) is 1), with every fiber along +Z. One actuation value then contracts the whole body along that axis, which makes a sphere pulse and moves nothing forward. To move a body forward, split it into groups and give each part a fiber direction. Declare the number of groups with `n_groups` on the material:
+
+```python title="examples/tutorials/advanced_worm.py"
+worm = scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file="meshes/worm/worm.obj",
+        pos=(0.3, 0.3, 0.001),
+        scale=0.1,
+        euler=(90, 0, 0),
+    ),
+    material=gs.materials.MPM.Muscle(
+        E=5e5,
+        nu=0.45,
+        rho=10000.0,
+        model="neohooken",
+        n_groups=4,
+    ),
+    # ...
+)
+
+scene.build(n_envs=3)
+```
+
+After the build, [`set_muscle`](api:genesis.engine.entities.mpm_entity.MPMEntity.set_muscle) assigns each unit, a particle for MPM and an element for FEM, to a group and a fiber direction:
+
+- `muscle_group`: one integer in `[0, n_groups)` per unit.
+- `muscle_direction`: one fiber direction per unit, or a single vector for all of them. Pass unit vectors: Genesis World uses them as given, and the FEM solver raises on any other length.
+
+[`examples/tutorials/advanced_worm.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_worm.py) splits the worm into upper and lower, fore and hind quarters by particle position, and points every fiber along +Y:
+
+```python title="examples/tutorials/advanced_worm.py"
+if isinstance(worm.material, gs.materials.MPM.Muscle):
+    pos = worm.get_particles_pos()[0]
+    n_units = worm.n_particles
+elif isinstance(worm.material, gs.materials.FEM.Muscle):
+    pos = worm.get_verts_pos()[0, worm.get_el2v()].mean(dim=1)
+    n_units = worm.n_elements
+else:
+    raise NotImplementedError
+pos_max, pos_min = pos.max(dim=0).values, pos.min(dim=0).values
+pos_range = pos_max - pos_min
+
+lu_thr, fh_thr = 0.3, 0.6
+muscle_group = torch.zeros((n_units,), dtype=gs.tc_int, device=gs.device)
+mask_upper = pos[:, 2] > (pos_min[2] + pos_range[2] * lu_thr)
+mask_fore = pos[:, 1] < (pos_min[1] + pos_range[1] * fh_thr)
+muscle_group[mask_upper & mask_fore] = 0  # upper fore body
+muscle_group[mask_upper & ~mask_fore] = 1  # upper hind body
+muscle_group[~mask_upper & mask_fore] = 2  # lower fore body
+muscle_group[~mask_upper & ~mask_fore] = 3  # lower hind body
+
+muscle_direction = (0.0, 1.0, 0.0)
+
+worm.set_muscle(
+    muscle_group=muscle_group,
+    muscle_direction=muscle_direction,
+)
+```
+
+`set_actuation` now takes one value per group, of shape `(n_groups,)`. Pulsing the lower hind group alone makes the worm crawl forward:
+
+```python title="examples/tutorials/advanced_worm.py"
+horizon = 1000 if "PYTEST_VERSION" not in os.environ else 5
+scene.reset()
+for i in range(horizon):
+    actu = (0.0, 0.0, 0.0, 1.0 * (0.5 + math.sin(0.005 * math.pi * i)))
+    worm.set_actuation(actu)
+    scene.step()
+```
+
+## Driving a soft body with a rigid skeleton
+
+A muscle material also forms the skin of a [hybrid entity](./hybrid-entities.mdx), where a rigid skeleton carries the joints you control and the MPM skin follows its links. Control it through the joints, with `control_dofs_position`, `control_dofs_velocity`, or `control_dofs_force`, rather than with `set_actuation`.
+
+## See also
+
+- [Hybrid entities](./hybrid-entities.mdx): a soft skin driven by a rigid skeleton.
+- [Deformables and fluids](./deformables-and-fluids.mdx): choosing between the MPM, FEM, PBD, and SPH solvers.

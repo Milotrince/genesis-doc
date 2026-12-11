@@ -1,0 +1,117 @@
+---
+sidebar_position: 1
+source_hash: 83465fd8df14
+---
+
+# 约定
+
+## 坐标系与旋转 {/* #coordinate-system-and-rotations */}
+
+<RotationExplorer />
+
+Genesis World 使用右手系、Z 轴朝上的世界坐标系。图中的虚线轴是世界坐标轴，视角与[默认查看器相机](api:gs.options.ViewerOptions.camera_pos)相同，即从 `+X` 方向回望原点：`+X` 指向观察者，`+Y` 指向观察者的右侧，`+Z` 朝上。重力指向 `-Z`。
+
+旋转可以用四元数表示，也可以用一组欧拉角表示，拖动滑块时，图中会在两者之间换算。实线轴是旋转后的坐标系。
+
+- **四元数**为 `(w, x, y, z)`：`w` 是标量部分，`x, y, z` 是向量部分，采用标量在前的 Hamilton 约定。所有接收或返回四元数的 API 都使用这个顺序。
+- **欧拉角**为外旋 x-y-z，单位为度，与 SciPy 一致：先绕世界 X 轴旋转，再绕世界 Y 轴，最后绕世界 Z 轴。morph 通过 `euler` 接收欧拉角，同时给出两者时，`quat` 优先于 `euler`。
+
+```python
+# 90 degrees about +Z, written both ways
+gs.morphs.Box(size=(0.1, 0.1, 0.1), euler=(0, 0, 90))
+gs.morphs.Box(size=(0.1, 0.1, 0.1), quat=(0.7071, 0.0, 0.0, 0.7071))  # (w, x, y, z)
+```
+
+[`gs.euler_to_quat`](api:gs.euler_to_quat) 把这种欧拉角转换为四元数。反过来转换时，向 [`gs.quat_to_xyz`](api:gs.quat_to_xyz) 传入同一约定，即 `gs.quat_to_xyz(quat, rpy=True, degrees=True)`：使用默认参数时，它返回以弧度表示的内旋角。
+
+## 重力 {/* #gravity */}
+
+[重力](api:gs.options.SimOptions.gravity)默认为 `(0, 0, -9.81)`，即沿 `-Z` 方向 9.81 m/s²。用 `gs.options.SimOptions(gravity=...)` 为整个场景设置重力，或用某个求解器选项中的 `gravity` 字段只为该求解器设置。运行时通过求解器修改重力，例如 `scene.rigid_solver.set_gravity(gravity, envs_idx)`。[选项系统](../guides/using-the-api/options-system.mdx#global-and-per-solver-settings)说明了这两个层级如何组合。
+
+## 单位 {/* #units */}
+
+Genesis World 不做任何单位换算，它自带的所有默认值都采用国际单位制，因此所有数值都用国际单位给出：
+
+- **长度**以米为单位，**质量**以千克为单位，**时间**以秒为单位。
+- **角度**以弧度为单位，只有 morph 的欧拉角例外，以度为单位。
+- **导出量**随之确定：密度为 kg/m³，力为牛顿，力矩为牛·米，加速度为 m/s²。
+
+[时间步长](api:gs.options.SimOptions.dt)是以秒为单位的时长：
+
+```python
+gs.options.SimOptions(dt=0.01)  # seconds
+```
+
+少数 API 使用更适合其领域的单位。无人机螺旋桨的转速以 RPM 为单位，温度网格传感器以摄氏度报告读数。它们的页面和 docstring 注明了单位。
+
+## 张量形状与批次 {/* #tensor-shapes-and-batching */}
+
+以 `n_envs > 0` 构建的场景会运行相应数量的[并行环境](../guides/get-started/parallel-simulation.mdx)，每个按环境区分的值都会多出一个位于最前面的批次维度。我们把批次维度写在方括号中：
+
+```text
+distances  # shape ([n_envs,] n_probes)
+points     # shape ([n_envs,] n_probes, 3)
+```
+
+`[n_envs,]` 表示：以 `n_envs > 0` 构建场景时存在该维度，否则不存在。用 `scene.build(n_envs=4096)` 构建的场景返回的张量，最前面一维的大小为 4096。不指定 `n_envs` 构建的场景没有批次维度，这与大小为 1 的批次维度不同。
+
+## 索引参数 {/* #index-arguments */}
+
+`envs_idx` 以及实体（entity）的各个索引参数（`dofs_idx_local`、`links_idx_local`、`qs_idx_local` 等）接受相同的形式：
+
+- 整数、`range` 或 `slice`
+- 由索引组成的 list、tuple、NumPy 数组或 PyTorch 张量
+- 用作掩码的布尔数组或布尔张量，它必须覆盖所选维度的全部范围
+- `None`，表示全选，也是默认值
+
+负索引与 Python 中一样从末尾计数，因此 `envs_idx=-1` 表示最后一个环境。[命名与索引](../guides/using-the-api/naming-and-indexing.mdx)解释了局部索引与全局索引的区别。
+
+## 数据类型与精度 {/* #data-types-and-precision */}
+
+API 返回位于 `gs.init()` 所选设备 `gs.device` 上的 **PyTorch 张量**。其数据类型取决于 `gs.init()` 设置的精度：
+
+- **浮点数**在 `precision="32"` 时为 `float32`，在 `precision="64"` 时为 `float64`。
+- **索引**（实体、连杆、自由度（dof）和环境的索引）在两种精度下都是 `int32`。
+
+`gs.init()` 不改变 PyTorch 的默认数据类型和默认设备。用 `dtype=gs.tc_float`（或 `gs.tc_int`）和 `device=gs.device` 创建你自己的张量，使它们与 API 返回的张量一致，无需复制。[初始化与后端](../guides/using-the-api/initialization.mdx)说明了如何选择精度。
+
+## 导入时的坐标轴转换 {/* #axis-conversion-at-import-time */}
+
+各种网格格式对哪个轴朝上的约定并不一致，OBJ 和 STL 甚至完全不记录这一点。文件 morph 的 `file_meshes_are_zup` 选项说明其网格遵循哪种约定：
+
+- **`True`：** 网格为 Z 轴朝上，Genesis World 按原样加载其坐标。
+- **`False`：** 网格为 Y 轴朝上，Genesis World 通过 `(X, Y, Z) → (X, -Z, Y)` 进行转换。
+
+在 [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) 上不设置该选项时，它取决于文件格式。glTF 文件（`.gltf`、`.glb`）[按规范为 Y 轴朝上](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units)，因此 Genesis World 会转换它，其他所有格式都按 Z 轴朝上加载。URDF 或 MJCF morph 把它引用的网格按 Z 轴朝上加载，除非你传入 `file_meshes_are_zup=False`。USD stage 记录了自己的朝上轴，因此 [`gs.morphs.USD`](api:genesis.options.morphs.USD) 不接受该选项。
+
+```python
+obj = scene.add_entity(
+    gs.morphs.Mesh(
+        file="my_obj_file.obj",
+        file_meshes_are_zup=False,  # Y-up mesh, converted to Z-up on import
+    ),
+)
+obj.vgeoms[0].vmesh.metadata["imported_as_zup"]  # False: the Y-up conversion ran
+```
+
+在 Blender 中取消导出选项 **+Y Up** 时，它会写出 Z 轴朝上的 glTF。请用默认的 **+Y Up** 重新导出，而不是传入 `file_meshes_are_zup=True`：对于 glTF 文件，Genesis World 处理该选项的方式是在 morph 的 `offset_quat` 中加入补偿旋转。
+
+### 唯一的 Y 轴朝上映射 {/* #one-y-up-mapping */}
+
+把 Y 轴朝上的网格映射为 Z 轴朝上的旋转不止一种，它们把不同的轴视为前方，因此两个都标注为 Y 轴朝上的网格，导入后的朝向仍可能不同。我们只使用一种映射 `(X, Y, Z) → (X, -Z, Y)`，即 **Y 轴朝上、-Z 朝前**。这是 Blender 各导出器的默认设置，而 Blender 是制作机器人资产的常用工具。因此，用 Blender 默认设置导出的网格，导入后的朝向与你在 Blender 中看到的一致。glTF 文件无需任何设置即可做到，OBJ、STL 文件以及 URDF 引用的网格则需要传入 `file_meshes_are_zup=False`。
+
+<Figure src="/media/images/blender_gltf_export.png" alt="启用了 +Y Up 变换选项的 Blender glTF 导出器面板">
+  Blender 的 glTF 导出器，**+Y Up** 处于启用状态，这是其默认设置。Genesis World 在导入时转换该文件，无需设置任何选项。
+</Figure>
+
+<Figure src="/media/images/blender_yup_export.png" alt="显示朝上轴和朝前轴设置的 Blender Wavefront OBJ 导出器面板">
+  Blender 的 OBJ 导出器可以设置朝上轴和朝前轴。如果是 Y 轴朝上、-Z 朝前，用 `file_meshes_are_zup=False` 加载该文件。如果是 Z 轴朝上，保持默认值。
+</Figure>
+
+Blender 手册介绍了 [glTF](https://docs.blender.org/manual/en/2.83/addons/import_export/scene_gltf2.html#transform)、[OBJ](https://docs.blender.org/manual/en/4.0/files/import_export/obj.html#object-properties) 和 [STL](https://docs.blender.org/manual/fr/3.6/addons/import_export/mesh_stl.html#transform) 导出器的变换设置。
+
+## 另请参阅 {/* #see-also */}
+
+- [物理](./physics/index.mdx)：各求解器的模型和算法。
+- [加载资产](../guides/assets/loading-assets.mdx)：morph 与模型文件的实际用法。
+- [初始化与后端](../guides/using-the-api/initialization.mdx)：后端、设备与精度。

@@ -1,0 +1,128 @@
+---
+sidebar_position: 3
+source_hash: 085927426b8d
+---
+
+# 约束模型
+
+约束求解是刚体子步的第三层。它接收来自[碰撞检测](./collision-detection.mdx)的接触、关节限位和等式约束，求出同时满足所有这些约束的加速度。每个约束都成为同一个优化问题中的一行或多行，求解器每个子步对该问题做一次最小化。这一表述是**软**的：约束的作用类似一根刚度很大、带阻尼的弹簧，允许少量违反。
+
+<Diagram id="constraint-solve" />
+
+## 约束系统 {/* #constraint-system */}
+
+记 $a = \ddot q$ 为所有自由度（dof）的加速度，$M(q)$ 为质量矩阵（mass matrix），$a^{\text{unc}} = M^{-1}\tau$ 为[正向动力学](./forward-dynamics.mdx)算出的无约束加速度。每个约束行在 $J$ 中有一行雅可比矩阵，它把加速度映射到该行所约束的坐标上，并为该坐标给出一个参考加速度 $a_{\text{ref}}$。
+
+求解器在质量矩阵度量下寻找最接近 $a^{\text{unc}}$、同时把 $Ja$ 推向 $a_{\text{ref}}$ 的加速度：
+
+$$
+\min_{a}\;
+\tfrac12\,(a - a^{\text{unc}})^\top M\,(a - a^{\text{unc}})
+\;+\;
+\tfrac12\,(Ja - a_{\text{ref}})^\top D\,(Ja - a_{\text{ref}}).
+$$
+
+对角矩阵 $D$ 是每一行的刚度：$D_{ii}$ 较大时 $Ja$ 紧贴 $a_{\text{ref}}$，较小时则允许其偏离。$D$ 是有限的，因此没有任何约束会被严格满足，这就是此处**软**的含义。
+
+在处于激活状态的行上，目标函数是二次的，其梯度和海森矩阵为
+
+$$
+g = M\,(a - a^{\text{unc}}) + J^\top D\,(Ja - a_{\text{ref}}),
+\qquad
+H = M + J^\top D\,J.
+$$
+
+等式约束双向作用，始终处于激活状态。接触和关节限位是**不等式**约束：接触只能推，限位只在关节到达它时才起作用。不等式行只在被违反时激活，接触的摩擦行受其摩擦锥（friction cone）约束。线搜索在求解过程中决定哪些不等式行处于激活状态。
+
+## 约束类型 {/* #constraint-types */}
+
+每种约束都归结为相同的三部分：雅可比矩阵的行、参考加速度和刚度。各类型的区别在于如何构建它们。
+
+### 接触与摩擦 {/* #contacts-and-friction */}
+
+每个接触点成为一个包含 3 到 10 行的块，具体行数取决于摩擦锥以及你启用的额外摩擦行。[`RigidOptions`](api:gs.options.RigidOptions) 的 `max_contacts` 限定接触点的数量。无论采用哪种摩擦锥，参考加速度都随穿透深度增大，因此接触越深，反推力越大。
+
+[`friction_cone`](api:genesis.options.solvers.RigidOptions.friction_cone) 选择这些行如何约束摩擦。在下图中拖动力，或改变 $\mu$，可以在法向力为单位值的接触的切平面内比较两种摩擦锥：
+
+<FrictionCone />
+
+**金字塔锥。** 当 `friction_cone=gs.friction_cone.pyramidal` 时，一个接触点成为四行。每一行是金字塔的一条棱，混合了法向和一个切向方向。设接触法向为 $\mathbf n$，切向方向为 $\mathbf d_1, \mathbf d_2$，摩擦系数为 $\mu$，四条棱为
+
+$$
+\pm\,\mu\,\mathbf d_1 - \mathbf n
+\qquad\text{and}\qquad
+\pm\,\mu\,\mathbf d_2 - \mathbf n .
+$$
+
+沿每条棱的力非负，就能使合力保持在金字塔内，即 $|f_{t_1}| + |f_{t_2}| \le \mu f_n$。在图中，这是旋转了 45 度的正方形。
+
+**椭圆锥。** 当 `friction_cone=gs.friction_cone.elliptic` 时，法向行和两个摩擦行保持分离，摩擦在各个方向上受到同等约束：$\sqrt{f_{t_1}^2 + f_{t_2}^2} \le \mu f_n$，即图中的圆盘。正方形内接于圆盘，因此两种锥沿切向坐标轴一致，而金字塔锥沿对角线允许的摩擦更小。在椭圆锥下，较高的 [`impratio`](api:genesis.options.solvers.RigidOptions.impratio)（摩擦刚度与法向刚度之比）可以防止静止的堆叠物缓慢滑移。可微分仿真（differentiable simulation）不支持椭圆锥。
+
+**接触解析。** [`contact_resolution`](api:genesis.options.solvers.RigidOptions.contact_resolution) 设定接触的法向力与摩擦力之间如何相互求解：
+
+- **`gs.contact_resolution.convex`：** 接触是一个单一的凸代价，与 MuJoCo 相同。上限 $\mu f_n$ 同时约束法向部分和摩擦部分，因此求解器可以通过增大 $f_n$ 来满足较大的摩擦需求，滑动足够快的刚体会从地面上抬起。
+- **`gs.contact_resolution.signorini`：** 摩擦受接触已经产生的法向力约束，因此滑动永远不会增大法向力，滑动的刚体以 $\mu g$ 减速。求解器通过逐次逼近达到这一结果，这需要额外的迭代。
+
+`signorini` 需要椭圆锥（其法向行与摩擦行分离）和牛顿求解器（唯一能达到逐次逼近不动点的求解器）。`contact_resolution` 未设置时，若两个条件都满足则解析为 `signorini`，否则为 `convex`，`enable_mujoco_compatibility=True` 时保持 `convex`。如果你在不可用的情况下请求 `signorini`，Genesis World 会在创建场景时抛出异常。
+
+**扭转摩擦与滚动摩擦。** 接触点不传递力矩，因此如果没有额外的行，就没有任何东西能阻止刚体原地旋转或球体一直滚动。[`enable_torsional_friction`](api:genesis.options.solvers.RigidOptions.enable_torsional_friction) 为每个接触点添加一行，抵抗绕法向的旋转。[`enable_rolling_friction`](api:genesis.options.solvers.RigidOptions.enable_rolling_friction)（需要扭转摩擦）添加两行，抵抗绕切向轴的滚动。[`gs.materials.Rigid`](api:gs.materials.Rigid) 的系数 `friction_torsional` 和 `friction_rolling` 按 geom 设定它们的强度，表示为接触区域的等效半径（单位为米），接触对取两者中较大的值。这些行会增加每个接触的求解开销。
+
+### 关节限位 {/* #joint-limits */}
+
+旋转关节或移动关节可以有位置下限和上限。在范围之内，关节没有限位行。当到限位的距离变为负值时，
+
+$$
+\phi = q - q_{\min} < 0
+\qquad\text{or}\qquad
+\phi = q_{\max} - q < 0,
+$$
+
+求解器添加一个不等式行，该行在这个自由度上的雅可比矩阵为 $J = \pm 1$，其参考加速度把关节推回范围内。`enable_joint_limit` 为整个场景开启或关闭限位。
+
+限位范围来自模型文件，`entity.set_dofs_limit(lower, upper, dofs_idx_local)` 在已构建的场景上修改它。若只想在部分环境中修改，传入 `envs_idx`，并在 `RigidOptions` 上设置 `batch_dofs_info=True`，与其他按环境设置的自由度参数相同。
+
+关节中的干摩擦以同样的方式处理：摩擦损耗系数非零的自由度会得到一行，在有界的力以内抵抗其运动，无论它是否靠近限位。
+
+### 等式约束 {/* #equality-constraints */}
+
+等式约束在其存在期间把两个刚体绑在一起。Genesis World 支持四种：
+
+- **Connect：** 把一个刚体上的点固定在另一个刚体上的点处，去除 3 个平移自由度，类似球窝关节。
+- **Weld：** 使两个坐标系保持固定的相对位姿，去除全部 6 个自由度。[吸盘示例](../../../guides/get-started/control-your-robot.mdx#pick-and-place-with-a-suction-cup)在运行时添加和移除一个 weld 约束。
+- **关节：** 通过一个四次多项式使一个标量关节跟随另一个关节，去除 1 个自由度，类似齿轮。
+- **Screw：** 把两个连杆的相对运动限制为绕第一个连杆某根轴的螺旋线，去除 5 个自由度，类似螺栓与螺母。[`add_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_screw_constraint) 在运行时添加一个 screw 约束。
+
+每种约束都向 $J$ 写入若干行，把受约束的相对速度驱动为零。`disable_constraint=True` 关闭所有约束，包括接触。
+
+## 参考加速度与软度 {/* #reference-acceleration-and-softness */}
+
+参考加速度把每个约束变成一根带阻尼的弹簧。对于违反量为 $\phi$、变化率为 $\dot\phi$ 的行，
+
+$$
+a_{\text{ref}} = -b\,\dot\phi - k\,\phi .
+$$
+
+增益 $b$ 和 $k$ 由一个时间常数和一个阻尼比确定：$\phi$ 在约 `constraint_timeconst` 秒内衰减到零，且没有超调。时间常数越短，约束越硬、修正越快，代价是求解的条件数变差。时间常数永远不会小于子步长度的两倍。刚度 $D_{ii}$ 按该行的逆惯量缩放，使轻的和重的刚体有相同的响应。模型文件可以通过 MJCF 的 `solref` 和 `solimp` 属性按 geom 或按关节设置这两者。
+
+## 求解系统 {/* #solving-the-system */}
+
+[`constraint_solver`](api:genesis.options.solvers.RigidOptions.constraint_solver) 选择算法。两种算法最小化同一个目标函数，并共用同一种线搜索：
+
+- **`gs.constraint_solver.Newton`：** 构造海森矩阵 $H = M + J^\top D J$，在每次迭代中用 Cholesky 分解求解 $H\,\Delta a = -g$。在 CPU 上，它可以利用 $H$ 的带状结构进行稀疏分解（`sparse_solve`）。在 GPU 上，它使用稠密的分块分解。它只需少数几次迭代即可收敛，每次迭代计算一次分解。
+- **`gs.constraint_solver.CG`：** 预条件共轭梯度法，以质量矩阵为预条件子，采用 Polak-Ribière 更新。它只需要矩阵-向量乘积，从不需要海森矩阵本身，因此在自由度或约束很多的场景中占用更少的内存。
+
+每次迭代先选取一个搜索方向，再由**线搜索**找出沿该方向使目标函数最小的步长 $\alpha$。沿一条直线，目标函数在不等式行于激活与非激活之间切换的各点之间是二次的，因此线搜索在考虑这些切换的同时计算出精确的极小点。`ls_iterations` 和 `ls_tolerance` 限定其工作量。
+
+求解在 [`iterations`](api:genesis.options.solvers.RigidOptions.iterations) 次迭代后停止，如果梯度范数和单次迭代中目标函数的改进量都降到以下阈值之下，则提前停止：
+
+$$
+\varepsilon = \texttt{tolerance} \cdot \overline{m} \cdot n_{\text{dof}},
+$$
+
+其中 $\overline{m}$ 是场景的平均惯量，[`tolerance`](api:genesis.options.solvers.RigidOptions.tolerance) 是 `RigidOptions` 的一个选项。如果有上一个子步的解，每个子步就从该解开始，否则从 $a^{\text{unc}}$ 开始。
+
+## 另请参阅 {/* #see-also */}
+
+- [等式约束](../../../guides/physics/equality-constraints.mdx)：声明等式约束，并在运行时切换 weld 约束。
+- [刚体](../../../guides/physics/rigid-bodies.mdx)：为场景选择摩擦和求解器选项。
+- [MuJoCo 约束模型](https://mujoco.readthedocs.io/en/latest/computation/index.html#constraint-model)：对软约束表述更深入的推导。

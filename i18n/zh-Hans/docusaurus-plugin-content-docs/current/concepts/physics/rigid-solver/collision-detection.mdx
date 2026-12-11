@@ -1,0 +1,128 @@
+---
+sidebar_position: 2
+source_hash: 9fdc5be32157
+---
+
+# 碰撞检测
+
+碰撞检测是刚体子步的第二层：它找出哪些 geom 相互接触，为每个接触对计算接触流形，再把接触交给[约束求解](./constraints.mdx)。它分两个阶段运行：先用包围盒做一次低开销的剔除，再对剩余的每一对做精确检测。
+
+## 粗检测（broad phase） {/* #broad-phase */}
+
+每个 geom 都有一个世界坐标系下的轴对齐包围盒（AABB），由于刚体在运动，它在每个子步都重新计算。粗检测只报告包围盒相互重叠的对，从而把对所有对的检测降为近似线性的开销。它使用扫描与剪枝（sweep and prune），或并行检测所有对，由 [`RigidOptions`](api:gs.options.RigidOptions) 的 [`broadphase_traversal`](api:genesis.options.solvers.RigidOptions.broadphase_traversal) 选择。它还丢弃不应发生碰撞的对：
+
+- **相邻连杆：** 同一个连杆的两个 geom，或者父连杆与其子连杆的 geom。
+- **碰撞掩码：** 被 `contype` 和 `conaffinity` 位掩码排除的对。
+- **静态对：** 两个都固定在世界上的 geom。
+- **睡眠对：** 两个处于[休眠（hibernation）](#contact-islands)状态的刚体，除非其中一个处于唤醒状态。
+
+[`max_collision_pairs`](api:genesis.options.solvers.RigidOptions.max_collision_pairs) 乘以 `multiplier_collision_broad_phase`，限定粗检测可以报告的候选对数量。超出该数量的场景会在下一步抛出异常，因此对于接触密集的场景，调大 `multiplier_collision_broad_phase`。
+
+## 精检测（narrow phase） {/* #narrow-phase */}
+
+精检测把剩余的每一对解析为精确的接触流形：一个接触法向、一个穿透深度，以及一个或多个接触点。这一对的形状决定所用的算法：
+
+| Geom 对 | 算法 |
+|---|---|
+| 凸体与凸体，包括平面 | Minkowski Portal Refinement（MPR），对于 MPR 未收敛的接触，或其门户（portal）不是最小门户的接触，由 GJK 和 EPA 细化。[`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) 选择全程使用 GJK 和 EPA。 |
+| 平面与盒体，以及 [`box_box_detection=True`](api:genesis.options.solvers.RigidOptions.box_box_detection) 时的盒体与盒体 | 解析例程，它让平放在平面上的盒体保持稳定。 |
+| 任意 geom 与高度场地形 | 地形例程，它可以在每个支撑单元上报告多个接触点。 |
+| 非凸网格 | 有符号距离场（SDF）采样：先检测顶点对面，再检测边对边，保留最深的穿透。 |
+
+MPR 和 GJK 只需要对形状进行一种查询，即下文介绍的支撑函数。GJK 还报告两个分离形状之间的距离，并且是梯度流经的路径。它比 MPR 更稳定，但每对的开销更高，因此除非场景需要梯度，我们都使用 MPR，[`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) 可以覆盖这一选择。
+
+单次检测只返回一个接触点，而平放在桌面上的盒体需要多个接触点。为了捕捉平坦的接触面片，Genesis World 把一个 geom 绕与第一个接触法向正交的轴倾斜一个小角度，再次运行检测，并保留新找到的额外接触。
+
+要在脚本中读取接触和接触力，请参阅[接触与力传感器](../../../guides/sensing/contact.mdx)。
+
+## 支撑函数 {/* #support-functions */}
+
+对于凸形状 $S$ 和方向 $d$，**支撑函数**返回 $S$ 中沿 $d$ 最远的点：
+
+$$
+s_S(d) = \arg\max_{x \in S} \; x \cdot d
+$$
+
+它是法向为 $d$ 的平面从无穷远处向形状滑动时最先触及的点。GJK（Gilbert-Johnson-Keerthi）检测两个形状是否相交并找出它们的最近点，MPR 则求出两个重叠形状的穿透方向和深度。两者都在两个形状的闵可夫斯基差 $A \ominus B$ 上搜索，其支撑函数可以拆分为对每个形状的一次查询：
+
+$$
+s_{A \ominus B}(d) = s_A(d) - s_B(-d)
+$$
+
+两种算法都不读取面或边，因此任何能回答支撑查询的形状都可以参与碰撞。每种 geom 类型以各自的方式回答：
+
+| Geom | 支撑点 |
+|---|---|
+| 球体 | 球心沿 $d$ 偏移半径。 |
+| 椭球体 | 由局部坐标系中的方向得到的闭式解。 |
+| 胶囊体 | 轴上位于 $d$ 一侧的端点，再偏移半径。 |
+| 圆柱体 | 位于 $d$ 一侧的端面的边缘点。 |
+| 盒体 | 由 $d$ 在各局部坐标轴上的符号确定的角点。 |
+| 地形 | 当前棱柱单元中最远的顶点。 |
+| 凸网格 | 在预计算的支撑场中查表。 |
+
+基本形状的支撑点有公式可用。凸网格没有，而直接的做法是把每个顶点投影到 $d$ 上，对于 $N$ 个顶点，每次查询的开销为 $O(N)$，而 GJK 和 MPR 对每一对、每个子步都要发出许多次查询。支撑场消除了这一开销。
+
+## 支撑场 {/* #support-field */}
+
+支撑场通过查表来回答凸网格上的支撑查询。Genesis World 在 `scene.build()` 时构建支撑场，每个不同的网格一张表，由使用该网格的所有 geom 共享，高度场地形没有支撑场。
+
+### 预计算 {/* #precomputation */}
+
+两张球面图覆盖方向的单位球面，第二张图的极点与第一张图的极点相差四分之一圈。每张图只存储与其自身极点成 45 到 135 度之间的方向带。一张图把一整圈经度分为 $n$ 步，其单元 $(i, j)$ 对应的角度为
+
+$$
+\theta = \frac{i}{n}\,2\pi - \pi \in [-\pi, \pi), \qquad
+\phi = \frac{j}{n}\,\pi \in [\pi/4, 3\pi/4),
+$$
+
+对应该图坐标系中的方向 $d = (\sin\phi\cos\theta,\; \sin\phi\sin\theta,\; \cos\phi)$，单位为弧度。
+
+对每个单元，Genesis World 列出能支撑该单元内某个方向的所有顶点。它们是单元四个角点方向的支撑点、法向落在该单元内的凸包面的顶点，以及弧线穿过该单元的每条凸包边的两个顶点。单元的前两个候选点存放在该单元索引处的一条记录中，其余的存放在一个单独的列表中。
+
+### 查询 {/* #query */}
+
+查询先把方向旋转到网格的局部坐标系，再交给距离其极点最远的那张图，使方向与极点至少相距 45 度。它对该图的映射求逆（`theta = atan2(d_y, d_x)`，`phi = acos(d_z)`）以找到单元，保留该单元中点积最大的候选点，再把它变换回世界坐标系。大多数单元最多列出两个候选点，因此一次查询只读取少数几个顶点，而不是全部顶点。
+
+由于一个单元列出了所有可能支撑其方向的顶点，结果是精确的，误差仅来自单精度下分箱的角度误差。这个列表还告诉 GJK 有多少个顶点同时取得最大值。当支撑点有歧义时，GJK 会扰动查询，从而在平坦的面和共享的边上保持稳定。
+
+构建时间和内存随场景中不同网格的数量增长，因为同一资产的多个实例共享一张表。
+
+:::note
+
+当 [`enable_mujoco_compatibility=True`](api:genesis.options.solvers.RigidOptions.enable_mujoco_compatibility) 时，网格查询改为扫描每个顶点，使结果与 MuJoCo 逐位一致。
+
+:::
+
+## 接触岛（contact island）与休眠 {/* #contact-islands */}
+
+求解器把场景划分为**接触岛**：相互作用的刚体组。每棵带有自由度（dof）的运动学树是一个节点，接触和等式约束把节点连接起来，因此一个接触岛就是这张图的一个连通分量。一个铰接机器人是一个接触岛，而由多个自由刚体组成的实体（entity）在它们相互接触之前，每个刚体各自成为一个接触岛。一个接触岛的约束系统不依赖于任何其他接触岛，因此求解器对每个接触岛单独进行分解和求解。
+
+**休眠**让静止下来的接触岛进入睡眠。每个子步，求解器把每个唤醒连杆的最大自由度速度与 [`hibernation_thresh_vel`](api:genesis.options.solvers.RigidOptions.hibernation_thresh_vel)（单位 m/s）进行比较。它用自由度的长度给每个自由度速度加权，平移取 1，旋转取扫掠半径，这样同一个线速度可以同时适用于两者。连续若干个子步都低于阈值的连杆即可进入睡眠，当一个接触岛的所有连杆都可以睡眠时，该接触岛进入睡眠，其自由度速度被置为零。
+
+约束求解和粗检测都会跳过处于睡眠状态的接触岛，因此在有许多已静止刚体的场景中，一步的开销取决于唤醒刚体的数量。当新的接触触及接触岛中的某个刚体时，当其某个连杆受到驱动时，或者当来自其他求解器的耦合力作用于它时，接触岛会被唤醒。新的接触在求解之前唤醒它，因此该刚体在同一步中作出响应。
+
+通过 `RigidOptions` 的 [`use_hibernation`](api:genesis.options.solvers.RigidOptions.use_hibernation) 启用休眠：
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        use_hibernation=True,
+    ),
+)
+```
+
+`use_hibernation` 和 `hibernation_thresh_vel` 控制这一机制，没有让刚体进入睡眠或唤醒它的调用。
+
+:::note
+
+休眠对 CPU 后端的加速最明显，因为在那里跳过睡眠的接触岛会直接缩短串行的一步。它在可微分场景中不起作用，因为反向传播需要每一步中的每个刚体。
+
+:::
+
+要观察接触岛的形成和进入睡眠，在 [`RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) 上设置 [`islands`](api:genesis.options.solvers.RigidVisOptions.islands) 和 [`hibernation`](api:genesis.options.solvers.RigidVisOptions.hibernation)，然后打开[调试视图](../../../guides/viewer/visualization.mdx#debug-view)：每个接触岛使用一种颜色，处于睡眠状态时其连杆会褪为灰色。[`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) 设置了这两个选项，并在步进速率旁绘制唤醒刚体的数量。
+
+## 另请参阅 {/* #see-also */}
+
+- [接触与力传感器](../../../guides/sensing/contact.mdx)：每一步的接触读数和触觉读数。
+- [仿真性能分析](../../../guides/performance/profiling.mdx)：测量步进速率。

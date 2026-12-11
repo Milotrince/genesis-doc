@@ -1,0 +1,112 @@
+---
+sidebar_position: 3
+source_hash: 202da234d9f4
+---
+
+# 命名とインデックス
+
+Genesis World は、2 つの別々の体系で物を数えます。**識別子**（`name`、`uid`）はどのエンティティ（entity）を指すかを表し、**インデックス**（`*_idx_local`、`*_idx`）は呼び出しがソルバーの配列のどの項目を読み書きするかを表します。どちらも、どこで使っても妥当に見える整数または文字列です。そのため、一方を渡すべき場所にもう一方を渡しても、エラーにならずに誤ったデータを参照します。
+
+<Diagram id="naming-indexing" />
+
+## エンティティの識別 {/* #identify-an-entity */}
+
+すべてのエンティティは、3 つの識別用の属性を持ちます。
+
+| 属性 | 型 | 割り当てる主体 | 用途 |
+|---|---|---|---|
+| `name` | `str` | ユーザー、または morph の種類と uid からの自動生成 | シーン内でエンティティを検索する |
+| `uid` | UID オブジェクト | Genesis World（作成時） | `uid.short()` を通じてエンティティとログを対応付ける |
+| `idx` | `int` | Genesis World（エンティティを追加した順） | Genesis World の内部でエンティティのデータを参照する |
+
+名前を選ぶには、`scene.add_entity` に `name` を渡します。名前はシーン内で一意なので、自分で選んだ名前は、エンティティを再び見つけるための最も読みやすい手段です。ログには uid の短縮形、つまり先頭 7 文字が出力されるため、ログメッセージが示すエンティティを探すには uid を使います。命名のチュートリアル [`examples/tutorials/entity_name.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/entity_name.py) は、3 つすべてを示します。
+
+```python title="examples/tutorials/entity_name.py"
+box = scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(0, 0, 0.5),
+        size=(0.2, 0.2, 0.2),
+    ),
+)
+# ...
+ground = scene.add_entity(
+    morph=gs.morphs.Plane(),
+    name="ground",
+)
+# ...
+# Lookup by name
+retrieved = scene.get_entity(name="ground")
+# ...
+# Lookup by short UID (7-character prefix shown in terminal)
+short_uid = box.uid.short()
+retrieved = scene.get_entity(uid=short_uid)
+# ...
+# List all entity names
+print(f"All entity names: {scene.entity_names}")
+```
+
+[`scene.get_entity`](api:gs.Scene.get_entity) は、一致するエンティティがないと例外を送出します。剛体エンティティの中ではリンクとジョイントにも名前があり、[`entity.get_link(name=...)`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_link) と [`entity.get_joint(name=...)`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_joint) がそれらを検索します。
+
+## API におけるローカルインデックスとグローバルインデックス {/* #local-and-global-indices-in-the-api */}
+
+[ローカルインデックスとグローバルインデックス](../../concepts/index.mdx#local-and-global-indexing)は、各エンティティが項目のローカルな番号付けを持ち、それがソルバーのグローバルな番号付けからオフセットされている理由を説明します。剛体エンティティのオフセットは、自由度（degree of freedom）では `dof_start`、リンクでは `link_start`、位置座標では `q_start` です。ジョイントの 2 つのインデックスプロパティが、このずれを示します。
+
+```python
+joint.dofs_idx  # range(joint.dof_start, joint.dof_end): global
+joint.dofs_idx_local  # the same range minus entity.dof_start: local
+```
+
+引数の名前から、どちらの番号付けを期待しているかがわかります。
+
+- **エンティティのメソッドはローカルインデックスを受け取ります。** 引数名は `dofs_idx_local`、`links_idx_local`、`qs_idx_local` です。`None` はエンティティのすべての項目を選択します。
+- **ソルバーのメソッドはグローバルインデックスを受け取ります。** 引数名は `dofs_idx`、`links_idx` などです。複数のエンティティを 1 回の呼び出しで操作するときに使います。
+- **`envs_idx` の番号付けは 1 つだけです。** エンティティのメソッドでもソルバーのメソッドでも、シーン全体にわたって環境を選択します。[並列シミュレーション](../get-started/parallel-simulation.mdx)を参照してください。
+
+```python
+franka.set_dofs_position(position, dofs_idx_local=motors_dof_idx)
+franka.get_links_pos(links_idx_local=[0, 1])
+scene.rigid_solver.get_dofs_position(dofs_idx=[franka.dof_start + 2])
+```
+
+:::note
+
+`_local` 接尾辞のないインデックスプロパティはグローバルです。ジョイントの `dof_start`、リンクの `idx`、エンティティの `idx` がその例です。
+
+:::
+
+[規約](../../concepts/conventions.mdx#index-arguments)は、インデックス引数が受け付ける形式を一覧にしています。整数、range、slice、シーケンス、配列、テンソル、ブールマスクです。
+
+## ソルバーのソースコードにおける命名 {/* #naming-in-the-solver-source */}
+
+このページの残りは、[`genesis/engine/solvers/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/solvers) 以下のソルバーを読むときに出会う名前を説明します。公開 API を使うだけなら、この内容は必要ありません。
+
+**データ構造**は、ソルバーの配列を項目の種類とデータの役割ごとにまとめます。クラス名は `<Items><Role>` の形で、項目の種類は複数形です（`DofsState`、`LinksInfo`、`GeomsInfo`）。剛体ソルバーはこれらを `dyn_state` と `dyn_info` にまとめるため、各自由度の速度は `dyn_state.dofs.vel`、各自由度の減衰は `dyn_info.dofs.damping` です。各配列は、自身の役割を宣言します。
+
+| 役割 | 保持するもの | 例 |
+|---|---|---|
+| `STATE` | 次のステップの出発点: 位置、速度、コマンド | `dyn_state.dofs.ctrl_mode` |
+| `INFO` | セッターが書き込むモデルパラメーター: 質量、摩擦、ゲイン、制限 | `dyn_info.dofs.damping` |
+| `DERIVED` | ステップが状態とモデルから再計算する値: リンクの姿勢、接触 | `dyn_state.links.pos` |
+| `CONSTANT` | ビルド時に 1 回だけ計算される値 | コライダーのサポートテーブル |
+| `SCRATCH` | ステップが読む前に書き込む一時配列 | SPH ソルバーの `particles_reordered` |
+
+カーネル内の**ループ変数**は、インデックスの対象となる項目にちなんで `i_<letter>` と名付けます。これらはグローバルインデックスです。
+
+| 変数 | インデックスの対象 |
+|---|---|
+| `i_b` | 環境（バッチ） |
+| `i_e` | エンティティ |
+| `i_l` | リンク |
+| `i_j` | ジョイント |
+| `i_d` | 自由度 |
+| `i_g` | geom（衝突ペアの 2 つの geom には `i_ga` と `i_gb`） |
+| `i_v` | 頂点 |
+| `i_p` | 粒子 |
+
+読み始めるには、[`rigid_solver.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/solvers/rigid/rigid_solver.py)、そのデータ構造を定義する [`rigid/data.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/solvers/rigid/data.py)、そして [`genesis/engine/entities/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/entities) 以下のエンティティのクラスから始めます。
+
+## 関連項目 {/* #see-also */}
+
+- [規約](../../concepts/conventions.mdx): 座標軸、回転、単位、テンソルの形状。
+- [ロボットの制御](../get-started/control-your-robot.mdx): 制御ループにおける自由度のローカルインデックス。
+- [RigidEntity](../../api/engine/entity/rigid-entity/rigid-entity-class.mdx) と [RigidJoint](../../api/engine/entity/rigid-entity/rigid-joint.mdx): `*_idx_local` メソッドとインデックスプロパティ。

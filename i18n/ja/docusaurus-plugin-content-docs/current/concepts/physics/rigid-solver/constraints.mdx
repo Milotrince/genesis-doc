@@ -1,0 +1,128 @@
+---
+sidebar_position: 3
+source_hash: 085927426b8d
+---
+
+# 拘束モデル
+
+拘束の求解は、剛体のサブステップの 3 番目の層です。[衝突検出](./collision-detection.mdx)による接触、ジョイントリミット、等式拘束を受け取り、それらすべてを同時に満たす加速度を求めます。各拘束は 1 つの最適化問題の 1 行以上の行になり、ソルバーはこの問題を サブステップごとに 1 回最小化します。この定式化は*ソフト*です。拘束は硬い減衰付きばねのように働き、わずかな違反を許容します。
+
+<Diagram id="constraint-solve" />
+
+## 拘束系 {/* #constraint-system */}
+
+すべての自由度（degree of freedom、dof）の加速度を $a = \ddot q$、質量行列（mass matrix）を $M(q)$、[順動力学](./forward-dynamics.mdx)が計算した拘束なしの加速度を $a^{\text{unc}} = M^{-1}\tau$ と書きます。各拘束行は、加速度をその行が拘束する座標へ写すヤコビアンの行を $J$ の中に 1 つ持ち、その座標の参照加速度 $a_{\text{ref}}$ も持ちます。
+
+ソルバーは、$Ja$ を $a_{\text{ref}}$ に近づける加速度のうち、質量行列の計量で $a^{\text{unc}}$ に最も近いものを求めます。
+
+$$
+\min_{a}\;
+\tfrac12\,(a - a^{\text{unc}})^\top M\,(a - a^{\text{unc}})
+\;+\;
+\tfrac12\,(Ja - a_{\text{ref}})^\top D\,(Ja - a_{\text{ref}}).
+$$
+
+対角行列 $D$ は各行の剛性です。$D_{ii}$ が大きいと $Ja$ は $a_{\text{ref}}$ の近くに保たれ、小さいとずれが生じます。$D$ は有限なので、どの拘束も厳密には成り立ちません。ここでいう*ソフト*とはこのことです。
+
+有効な行の上では目的関数は二次式で、その勾配とヘッセ行列は次のとおりです。
+
+$$
+g = M\,(a - a^{\text{unc}}) + J^\top D\,(Ja - a_{\text{ref}}),
+\qquad
+H = M + J^\top D\,J.
+$$
+
+等式拘束は両方向に引き、常に有効です。接触とジョイントリミットは*不等式*です。接触は押すだけで、リミットはジョイントがそこに達してから働きます。不等式の行は違反している間だけ有効で、接触の摩擦行はその接触の摩擦円錐（friction cone）で制限されます。どの不等式行が有効かは、求解の進行に合わせて直線探索が決めます。
+
+## 拘束の種類 {/* #constraint-types */}
+
+どの拘束も、ヤコビアンの行、参照加速度、剛性という同じ 3 つの要素に帰着します。種類の違いは、それらの作り方にあります。
+
+### 接触と摩擦 {/* #contacts-and-friction */}
+
+各接触点は、摩擦円錐と、有効にした追加の摩擦行に応じて、3 行から 10 行のブロックになります。[`RigidOptions`](api:gs.options.RigidOptions) の `max_contacts` が接触点の数の上限を決めます。どちらの円錐でも、参照加速度はめり込み深さとともに大きくなるので、深い接触ほど強く押し返します。
+
+[`friction_cone`](api:genesis.options.solvers.RigidOptions.friction_cone) は、行が摩擦を制限する方法を選びます。下の図で力をドラッグするか $\mu$ を変えて、単位法線力を受ける接触の接平面で 2 つの円錐を比べてください。
+
+<FrictionCone />
+
+**ピラミッド型円錐。** `friction_cone=gs.friction_cone.pyramidal` では、接触点は 4 行になります。各行は、法線方向と 1 つの接線方向を混ぜたピラミッドの稜線です。接触法線を $\mathbf n$、接線方向を $\mathbf d_1, \mathbf d_2$、摩擦係数を $\mu$ とすると、4 本の稜線は次のとおりです。
+
+$$
+\pm\,\mu\,\mathbf d_1 - \mathbf n
+\qquad\text{and}\qquad
+\pm\,\mu\,\mathbf d_2 - \mathbf n .
+$$
+
+各稜線に沿った力が非負であれば、合力はピラミッドの内側、つまり $|f_{t_1}| + |f_{t_2}| \le \mu f_n$ に収まります。図では、45 度回転した正方形がこれにあたります。
+
+**楕円型円錐。** `friction_cone=gs.friction_cone.elliptic` では、法線行と 2 つの摩擦行は分かれたままで、摩擦はすべての方向で同じように制限されます。この制限は $\sqrt{f_{t_1}^2 + f_{t_2}^2} \le \mu f_n$ で、図の円板です。正方形は円板に内接するので、2 つの円錐は接線軸に沿って一致し、対角方向ではピラミッドの許す摩擦の方が小さくなります。楕円型円錐では、摩擦剛性と法線剛性の比である [`impratio`](api:genesis.options.solvers.RigidOptions.impratio) を高くすると、静止した積み重ねが少しずつずれるのを防げます。微分可能シミュレーション（differentiable simulation）は楕円型円錐に対応していません。
+
+**接触の解決方法。** [`contact_resolution`](api:genesis.options.solvers.RigidOptions.contact_resolution) は、接触の法線力と摩擦力を互いにどう解決するかを設定します。
+
+- **`gs.contact_resolution.convex`:** MuJoCo と同じく、接触を 1 つの凸コストとして扱います。上限 $\mu f_n$ が法線成分と摩擦成分をまとめて制限するので、ソルバーは $f_n$ を大きくして大きな摩擦の要求を満たせます。そのため、十分速く滑る物体は床から浮き上がります。
+- **`gs.contact_resolution.signorini`:** 摩擦は、接触がすでに生じさせた法線力で制限されます。そのため滑りが法線力を増やすことはなく、滑る物体は $\mu g$ で減速します。ソルバーはこれを逐次近似で求めるので、反復が余分にかかります。
+
+`signorini` には、法線行が摩擦行から分かれる楕円型円錐と、Newton ソルバーが必要です。逐次近似の不動点に到達できるソルバーは Newton ソルバーだけです。`contact_resolution` を指定しない場合、両方の条件を満たせば `signorini`、そうでなければ `convex` になります。`enable_mujoco_compatibility=True` では `convex` のままです。利用できない状況で `signorini` を指定すると、Genesis World はシーンの作成時にエラーを送出します。
+
+**ねじり摩擦と転がり摩擦。** 接触点はトルクを伝えないので、追加の行がなければ、その場で回転する物体や転がり続ける球を止めるものがありません。[`enable_torsional_friction`](api:genesis.options.solvers.RigidOptions.enable_torsional_friction) は、法線まわりの回転に抵抗する行を接触点ごとに 1 行追加します。[`enable_rolling_friction`](api:genesis.options.solvers.RigidOptions.enable_rolling_friction) はねじり摩擦を必要とし、接線軸まわりの転がりに抵抗する 2 行を追加します。[`gs.materials.Rigid`](api:gs.materials.Rigid) の係数 `friction_torsional` と `friction_rolling` は、これらの行の強さを geom ごとに、接触パッチの実効半径としてメートル単位で設定します。接触ペアは 2 つの値の大きい方を使います。これらの行は、すべての接触で求解のコストを増やします。
+
+### ジョイントリミット {/* #joint-limits */}
+
+回転ジョイントと直動ジョイントは、位置の下限と上限を持てます。範囲内では、ジョイントにリミットの行はありません。リミットまでの距離が負になると、
+
+$$
+\phi = q - q_{\min} < 0
+\qquad\text{or}\qquad
+\phi = q_{\max} - q < 0,
+$$
+
+ソルバーはその自由度にヤコビアン $J = \pm 1$ の不等式行を 1 行追加し、ジョイントを範囲内へ押し戻す参照加速度を与えます。`enable_joint_limit` は、シーン全体でリミットを有効または無効にします。
+
+範囲はモデルファイルから決まり、ビルド済みのシーンでは `entity.set_dofs_limit(lower, upper, dofs_idx_local)` で変更します。一部の環境でだけ変更するには、環境ごとの他の自由度パラメーターと同じく、`envs_idx` を渡し、`RigidOptions` で `batch_dofs_info=True` を設定します。
+
+ジョイントの乾燥摩擦も同じ仕組みで働きます。摩擦損失係数がゼロでない自由度には、リミットの近くにあるかどうかに関わらず、上限のある力でその運動に抵抗する行が追加されます。
+
+### 等式拘束 {/* #equality-constraints */}
+
+等式拘束は、存在する間ずっと 2 つの物体を結び付けます。Genesis World は 4 種類に対応しています。
+
+- **Connect:** 一方の物体の点を他方の物体の点に保持し、並進の 3 自由度を取り除きます。ボールジョイントに相当します。
+- **Weld:** 2 つのフレームを固定した相対姿勢に保持し、6 自由度すべてを取り除きます。[吸着カップの例](../../../guides/get-started/control-your-robot.mdx#pick-and-place-with-a-suction-cup)では、実行中に weld を追加し、削除します。
+- **ジョイント:** 1 つのスカラージョイントを 4 次多項式で別のジョイントに追従させ、1 自由度を取り除きます。歯車に相当します。
+- **Screw:** 2 つのリンクの相対運動を、1 つ目のリンクの軸まわりのらせんに制限し、5 自由度を取り除きます。ボルトとナットに相当します。[`add_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_screw_constraint) は実行中に screw を 1 つ追加します。
+
+どの種類も、拘束された相対速度をゼロへ向かわせる行を $J$ に書き込みます。`disable_constraint=True` は、接触を含むすべての拘束を無効にします。
+
+## 参照加速度とソフトさ {/* #reference-acceleration-and-softness */}
+
+参照加速度は、各拘束を減衰付きばねにします。違反量が $\phi$ で、それが速度 $\dot\phi$ で変化する行について、次の式が成り立ちます。
+
+$$
+a_{\text{ref}} = -b\,\dot\phi - k\,\phi .
+$$
+
+ゲイン $b$ と $k$ は時定数と減衰比から決まります。$\phi$ はおよそ `constraint_timeconst` 秒で、オーバーシュートせずにゼロへ減衰します。時定数を短くすると拘束は硬くなって速く補正されますが、求解の条件数が悪くなります。時定数はサブステップの 2 倍を下回りません。剛性 $D_{ii}$ はその行の逆慣性でスケールされるので、軽い物体と重い物体は同じように応答します。モデルファイルでは、MJCF の `solref` 属性と `solimp` 属性で、geom ごとまたはジョイントごとに両方を設定できます。
+
+## 系の求解 {/* #solving-the-system */}
+
+[`constraint_solver`](api:genesis.options.solvers.RigidOptions.constraint_solver) はアルゴリズムを選びます。どちらのアルゴリズムも同じ目的関数を最小化し、同じ直線探索を共有します。
+
+- **`gs.constraint_solver.Newton`:** ヘッセ行列 $H = M + J^\top D J$ を組み立て、各反復でコレスキー分解を使って $H\,\Delta a = -g$ を解きます。CPU では、$H$ の帯構造を使った疎な分解（`sparse_solve`）を利用できます。GPU では、密なタイル分解を使います。少ない反復で収束し、各反復で分解を 1 回計算します。
+- **`gs.constraint_solver.CG`:** 質量行列を前処理に使い、Polak-Ribière 更新を行う前処理付き共役勾配法です。行列とベクトルの積だけを使い、ヘッセ行列そのものは使わないので、自由度や拘束の多いシーンではメモリの使用量が少なくなります。
+
+各反復では探索方向を選び、続いて**直線探索**が、その方向に沿って目的関数を最小化するステップ長 $\alpha$ を求めます。直線上では、不等式行が有効と無効を切り替える点の間で目的関数が二次式になるので、探索はその切り替えを考慮しながら厳密な最小点を計算します。`ls_iterations` と `ls_tolerance` が探索の手間の上限を決めます。
+
+求解は [`iterations`](api:genesis.options.solvers.RigidOptions.iterations) 回の反復で停止します。勾配のノルムと、1 反復での目的関数の改善量がどちらも次の値を下回ると、それより早く停止します。
+
+$$
+\varepsilon = \texttt{tolerance} \cdot \overline{m} \cdot n_{\text{dof}},
+$$
+
+ここで $\overline{m}$ はシーンの平均慣性で、[`tolerance`](api:genesis.options.solvers.RigidOptions.tolerance) は `RigidOptions` のオプションです。各サブステップは、前のサブステップの解があればその解から、なければ $a^{\text{unc}}$ から始まります。
+
+## 関連項目 {/* #see-also */}
+
+- [等式拘束](../../../guides/physics/equality-constraints.mdx): 等式拘束の宣言と、実行中の weld の切り替え。
+- [剛体](../../../guides/physics/rigid-bodies.mdx): シーンに合わせた摩擦とソルバーのオプションの選び方。
+- [MuJoCo の拘束モデル](https://mujoco.readthedocs.io/en/latest/computation/index.html#constraint-model): ソフト拘束の定式化の、より詳しい導出。

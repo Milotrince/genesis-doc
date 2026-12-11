@@ -1,0 +1,103 @@
+---
+sidebar_position: 8
+source_hash: 7814f4badb6f
+---
+
+# 混合实体
+
+<Video src="/media/videos/hybrid_robot.mp4" label="一个带 MPM 软皮肤的两连杆机械臂把一个刚性球扫过地面" />
+
+混合实体（entity）是包裹在软皮肤中的刚性骨架，作为一个整体进行仿真。骨架带有你控制的关节，皮肤在骨架周围变形，并在接触时产生反作用力。用它来构建柔顺机械臂、软夹爪，以及靠关节骨架运动、通过可变形表面接触世界的生物。[`examples/tutorials/advanced_hybrid_robot.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/advanced_hybrid_robot.py) 构建了视频中的机械臂。
+
+## 皮肤如何跟随骨架 {/* #how-the-skin-follows-the-skeleton */}
+
+混合实体把同一场景中的两个实体配成一对：从 morph 解析出的作为骨架的 [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity)，以及作为皮肤的 [`MPMEntity`](api:genesis.engine.entities.mpm_entity.MPMEntity)。每个皮肤粒子属于一个连杆，在每个物质点法（material point method，MPM）子步之后，耦合会把它拉向该连杆当前所在位置对应的点：
+
+<Diagram id="hybrid-coupling" />
+
+因此，你通过实体的刚性自由度（dof）驱动它，皮肤随之跟随。`damping` 会缩小弥合差距的速度，从而在两个方向上都让耦合变得更柔和；`soft_dv_coef` 设置皮肤粒子承担其中的比例。皮肤必须是 MPM 材料。请使用 [`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle)，因为实体通过该材料的肌肉分组把每个粒子绑定到它的连杆上。
+
+## 场景设置 {/* #scene-setup */}
+
+混合场景需要在皮肤周围有一个 MPM 区域，并且刚体接触响应要足够柔和，以适应较小的时间步长。下面是示例中的场景：
+
+```python title="examples/tutorials/advanced_hybrid_robot.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=3e-3,
+        substeps=10,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        gravity=(0, 0, -9.8),
+        # ...
+        # Prevent the rigid contact solver from being too stiff otherwise this would cause large impulse, especially
+        # because the simulation timestep must be very small to ensure numerical stability of rigid body dynamics.
+        constraint_timeconst=0.02,
+    ),
+    mpm_options=gs.options.MPMOptions(
+        gravity=(0, 0, 0),  # mimic gravity compensation
+        enable_CPIC=True,
+        lower_bound=(0.0, 0.0, -0.2),
+        upper_bound=(1.0, 1.0, 1.0),
+    ),
+    # ...
+)
+```
+
+`enable_CPIC=True` 防止粒子穿过骨架的细长连杆。到达 MPM 区域边缘的皮肤粒子会停在那里，看起来就像皮肤卡在一堵看不见的墙上，而骨架继续运动。设置 `lower_bound` 和 `upper_bound`，使其包含实体的全部运动范围。
+
+## 添加实体 {/* #adding-the-entity */}
+
+为骨架传入一个 [`gs.morphs.URDF`](api:genesis.options.morphs.URDF)，并传入一个包含一种刚性材料和一种软体材料的 [`gs.materials.Hybrid`](api:genesis.engine.materials.hybrid.Hybrid)：
+
+```python
+robot = scene.add_entity(
+    morph=gs.morphs.URDF(
+        file="urdf/simple/two_link_arm.urdf",
+        pos=(0.5, 0.5, 0.3),
+        scale=0.2,
+        fixed=True,
+    ),
+    material=gs.materials.Hybrid(
+        material_rigid=gs.materials.Rigid(
+            gravity_compensation=1.0,  # cancels gravity on the skeleton
+        ),
+        material_soft=gs.materials.MPM.Muscle(
+            E=1e4,  # Young's modulus in Pa
+            nu=0.45,  # Poisson ratio
+            rho=1000.0,  # kg/m^3
+            model="neohooken",
+        ),
+        thickness=0.05,  # meters of skin grown outward from each link
+        damping=1000.0,
+    ),
+)
+```
+
+Genesis World 会生成皮肤：对每个带碰撞 geom 的连杆，把该 geom 的表面向外偏移 `thickness`，并用绑定到该连杆的 MPM 粒子填充得到的形状。MPM 求解器关闭重力，骨架设置 `gravity_compensation=1.0`，机械臂就能保持位姿而不下垂。
+
+也可以使用 [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh)，方向反过来：Genesis World 用粒子填充网格，从中提取骨架，再由骨架构建刚性连杆。材料的回调函数 `func_instantiate_soft_from_rigid`、`func_instantiate_rigid_from_soft` 和 `func_instantiate_rigid_soft_association` 分别替换上述各步骤。设置 `use_default_coupling=True` 时，场景的耦合器（coupler）像耦合任何刚性实体与 MPM 实体一样耦合这两部分，取代上面的逐粒子耦合。
+
+## 控制 {/* #control */}
+
+混合实体接受刚性实体的控制方法，并把它们转发给骨架，骨架的每个自由度对应一个值：
+
+```python
+for i in range(1000):
+    dofs_ctrl = [1.0 * np.sin(2 * np.pi * i * 0.001)] * robot.n_dofs
+    robot.control_dofs_velocity(dofs_ctrl)
+    scene.step()
+```
+
+`control_dofs_position`、`control_dofs_force` 以及 getter `get_dofs_position`、`get_dofs_velocity` 和 `get_dofs_force` 同样作用于骨架。皮肤没有自己的控制量，它的运动来自其连杆的运动。要分别读取或绘制这两部分，使用 [`part_rigid`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_rigid) 和 [`part_soft`](api:genesis.engine.entities.hybrid_entity.HybridEntity.part_soft)。
+
+:::tip
+
+混合动力学是刚性的。如果仿真不稳定，先减小 `dt`、增大 `damping`，或者用更大的 `constraint_timeconst` 让刚体接触更柔和，再考虑改变皮肤的刚度 `E`。
+
+:::
+
+## 另请参阅 {/* #see-also */}
+
+- [肌肉驱动](./muscle-actuation.mdx)：驱动独立的 MPM 和有限元法（finite element method，FEM）物体。
+- [可变形体与流体](./deformables-and-fluids.mdx)：在 MPM、FEM、基于位置的动力学（position-based dynamics，PBD）和光滑粒子流体动力学（smoothed particle hydrodynamics，SPH）求解器之间做出选择。

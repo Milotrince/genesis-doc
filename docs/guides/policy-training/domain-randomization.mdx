@@ -1,0 +1,113 @@
+---
+sidebar_position: 1
+---
+
+# Domain randomization
+
+A policy trained on one fixed simulation learns the quirks of that simulation. It then fails on a real robot whose friction, link masses, and motor gains differ from the model and drift over time. **Domain randomization** samples different physical and task parameters for each parallel environment, so the policy trains on a distribution of dynamics and learns behavior that holds across it. In Genesis World, a per-environment value is a tensor with a leading `n_envs` dimension, passed to a batched setter.
+
+Randomization comes in two kinds, which differ in when you apply them:
+
+- **Physics randomization** describes the robot and its contacts: friction, mass, center of mass, and PD gains. Set it once after `scene.build()`, so each environment simulates a slightly different body for the whole run. Rewriting it every step costs time and can destabilize the solver.
+- **Task randomization** describes the episode: velocity commands, spawn poses, and initial states. Resample it in the reset of your environment, for the environments that just terminated.
+
+## Randomizing physics per environment
+
+A rigid entity has a batched setter for each property that matters most for transfer to a real robot, and each takes a tensor with a leading `n_envs` dimension. This excerpt is from [`examples/rigid/domain_randomization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/domain_randomization.py), which randomizes a Go2 quadruped across eight environments. It scales the friction of each link by a factor in [0.5, 1.5) and its mass by a factor in [0.75, 1.25), and shifts its center of mass by up to 5 cm along each axis:
+
+```python title="examples/rigid/domain_randomization.py"
+scene = gs.Scene(
+    # ...
+    rigid_options=gs.options.RigidOptions(
+        # Giving each environment its own masses and centers of mass is what this exists for: without it the
+        # link info is shared, and a per-environment value has nowhere to live.
+        batch_links_info=True,
+        # ...
+    ),
+    # ...
+)
+# ... add the plane and the Go2 ...
+n_envs = 8
+scene.build(n_envs=n_envs)
+
+robot.set_friction_ratio(
+    friction_ratio=0.5 + torch.rand(scene.n_envs, robot.n_links),
+    links_idx_local=np.arange(0, robot.n_links),
+)
+# ...
+robot.set_links_mass(
+    robot.get_links_mass() * (0.75 + 0.5 * torch.rand(scene.n_envs, robot.n_links, device=gs.device))
+)
+# ...
+robot.set_links_COM(
+    com=robot.get_links_COM() + (-0.05 + 0.1 * torch.rand(scene.n_envs, robot.n_links, 3, device=gs.device))
+)
+```
+
+[`set_friction_ratio`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_friction_ratio) multiplies the friction coefficient of each link, so a ratio of 1.0 keeps the friction of the model. [`set_links_mass`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_mass) and [`set_links_COM`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_links_COM) take the values themselves, in kilograms and in meters in the frame of the link, which is why the example reads the model values back and writes scaled or shifted ones. `set_links_mass` leaves the inertia as authored, and `set_links_inertia` sets it.
+
+Friction ratios are per-environment state, so `set_friction_ratio` works in any scene. A mass, a center of mass, or an inertia belongs to the model, which Genesis World stores once for the whole batch unless the scene sets `batch_links_info=True`. The same holds for the dof properties below and `batch_dofs_info=True`. Each option stores one copy of the model data per environment. The copies cost memory and read bandwidth, and they slow the memory-bound kernels, so enable only the options you randomize.
+
+## Randomizing actuator gains
+
+Randomized PD gains model real motors, whose tuning is imperfect and differs from one motor to the next. The gain setters take one value per dof, and a leading `n_envs` dimension gives each environment its own controller:
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        batch_dofs_info=True,  # one set of gains per environment
+    ),
+)
+# ... add the robot and build ...
+
+# Shape (n_envs, len(motors_dof_idx)) each.
+robot.set_dofs_kp(4000 + 1000 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_kv(400 + 100 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+robot.set_dofs_armature(0.01 + 0.02 * torch.rand(scene.n_envs, len(motors_dof_idx)), motors_dof_idx)
+```
+
+`set_dofs_kp` and `set_dofs_kv` set the position and velocity gains of the PD controller, and `set_dofs_armature` the rotor inertia, which stabilizes stiff joints. The second argument, `dofs_idx_local`, lists the dofs to update, here the actuated ones found from the joint names.
+
+## Randomizing commands and states per episode
+
+Task randomization changes with every episode, so resample it in the reset. The [locomotion example](./examples/locomotion.mdx) draws a fresh velocity command whenever an environment resets or a resampling interval elapses. This excerpt from [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) samples uniformly over a batch, then writes the commands of the selected environments only:
+
+```python title="examples/locomotion/go2_env.py"
+def gs_rand(lower, upper, batch_shape):
+    assert lower.shape == upper.shape
+    return (upper - lower) * torch.rand(size=(*batch_shape, *lower.shape), dtype=gs.tc_float, device=gs.device) + lower
+
+
+def _resample_commands(self, envs_idx):
+    commands = gs_rand(*self.commands_limits, (self.num_envs,))
+    if envs_idx is None:
+        self.commands.copy_(commands)
+    else:
+        torch.where(envs_idx[:, None], commands, self.commands, out=self.commands)
+```
+
+Spawn poses and initial states work the same way: build the randomized tensor, then write it with the `envs_idx` of the setter, so environments still mid-episode keep their state. `entity.set_pos(random_pos, envs_idx=envs_idx)` randomizes the start position of an object, for instance.
+
+## Setter reference
+
+| Method | Shape | Randomizes | Needs |
+|---|---|---|---|
+| `set_friction_ratio` | `(n_envs, n_links)` | friction of each link, as a multiplier | |
+| `set_links_mass` | `(n_envs, n_links)` | mass of each link, kg | `batch_links_info=True` |
+| `set_links_COM` | `(n_envs, n_links, 3)` | center of mass of each link, m, link frame | `batch_links_info=True` |
+| `set_links_inertia` | `(n_envs, n_links, 3, 3)` | inertia of each link, inertial frame | `batch_links_info=True` |
+| `set_dofs_kp` | `(n_envs, n_dofs)` | PD position gain | `batch_dofs_info=True` |
+| `set_dofs_kv` | `(n_envs, n_dofs)` | PD velocity gain | `batch_dofs_info=True` |
+| `set_dofs_armature` | `(n_envs, n_dofs)` | rotor inertia | `batch_dofs_info=True` |
+
+`n_dofs` is the number of dofs in `dofs_idx_local`. Every setter takes `envs_idx` to update a subset of the environments.
+
+## Guidelines
+
+- **Size tensors from the scene.** Use `scene.n_envs` and the `n_links` or `n_dofs` of the entity, so the shapes follow the scene when the number of environments changes.
+- **Randomize what you cannot measure.** Center each range on your best estimate and widen it to cover your uncertainty. Widening the range of a parameter you know well only makes the task harder to learn.
+
+## See also
+
+- [Training a locomotion policy with RL](./examples/locomotion.mdx): a complete pipeline that resamples its commands per episode.
+- [Writing an efficient RL environment](../performance/efficient-environments.mdx): keeping the randomized environment free of synchronizations.

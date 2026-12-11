@@ -1,0 +1,21 @@
+---
+sidebar_position: 0
+sidebar_label: Overview
+pagination_label: "API reference"
+---
+
+# API reference
+
+The reference is generated from the docstrings of Genesis World, with one section per `genesis` subpackage:
+
+- **[Options](./options/index.mdx)** (`genesis.options`): the index to every options class, and the home for those with no built-object page.
+- **[Engine](./engine/index.mdx)** (`genesis.engine`): the scene, simulator, solvers, coupler, entities, materials, states, and sensors that make up a simulation.
+- **[Visualization](./visualization/index.mdx)** (`genesis.vis`): the viewer, cameras, renderer backends, and lights.
+- **[Recording](./recording/index.mdx)** (`genesis.recorders`): recorders that capture simulation data to files or live plots.
+- **[Utilities](./utilities/index.mdx)** (`genesis.utils`): geometry, mesh, tensor, and device helpers.
+
+## Options and built objects
+
+Most components come in two halves: an **options** class that you configure, and the **built object** that the engine constructs from it when the scene builds. For example, `gs.options.RigidOptions` builds a `RigidSolver`, `gs.sensors.IMU` builds an `IMUSensor`, and `gs.renderers.Rasterizer` builds the rasterizer backend.
+
+A reference page documents the options class first, with what to set, and the built object below it, with what to call and read once the scene runs. Morphs, materials, surfaces, and textures have no built object and appear on their own. The few options whose built object has no page are on the [Options](./options/index.mdx) page.

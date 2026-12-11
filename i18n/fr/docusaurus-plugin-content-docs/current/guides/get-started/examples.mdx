@@ -1,0 +1,47 @@
+---
+sidebar_position: 4.5
+source_hash: 547aa740c3cb
+---
+
+# Exemples
+
+Le répertoire [`examples/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples) du dépôt genesis-world contient un script autonome pour chaque fonctionnalité. La [page d'accueil](/#examples) en diffuse des enregistrements.
+
+## Exécuter un exemple {/* #running-an-example */}
+
+Exécutez un exemple depuis la racine du dépôt :
+
+```bash
+python examples/tutorials/hello_genesis.py
+```
+
+Les exemples s'exécutent par défaut sur le CPU, si bien qu'ils fonctionnent sur n'importe quelle machine, et ceux qui peuvent utiliser un GPU acceptent `-g/--gpu`. Un script qui a besoin d'un GPU, comme un entraînement avec des milliers d'environnements ou le moteur de rendu par lots, le choisit lui-même et ne prend aucune option de backend. La plupart des tutoriels ne prennent aucune option, et les autres scripts partagent un même jeu d'options, chacun ne prenant que celles qui le concernent :
+
+| Option | Effet |
+|---|---|
+| `-v/--vis` | ouvre la visionneuse |
+| `-b/--num-envs` | fixe le nombre d'environnements parallèles |
+| `-s/--steps`, `-t/--seconds` | limite la durée de l'exécution |
+| `-r/--record` | enregistre une vidéo |
+| `-o/--output-dir` | déplace la sortie |
+
+Un script écrit sa sortie sous `out/`, relativement au répertoire depuis lequel vous l'avez lancé. Les scripts d'entraînement gardent leurs points de sauvegarde sous `logs/<exp-name>/`, où le script d'évaluation correspondant les relit.
+
+## Répertoires {/* #directories */}
+
+| Répertoire | Contenu |
+|---|---|
+| [`tutorials/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/tutorials) | les scripts de Premiers pas et des tutoriels pas à pas : une première scène, la visualisation, la commande, la simulation parallèle, la cinématique inverse (inverse kinematics), les corps mous (soft bodies) et les robots hybrides |
+| [`rigid/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rigid) | commande de corps rigides, préhension, cinématique inverse, randomisation de domaine (domain randomization), terrain, multi-GPU et géométrie de collision |
+| [`sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors) | IMU, contact et tactile, couple articulaire, LiDAR, caméras de profondeur et fisheye, distance à une surface et température |
+| [`deformable/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/deformable) | corps mous FEM et PBD seuls : un maillage élastique, des contraintes de sommets, un liquide et un déroulé différentiable |
+| [`coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling), [`sap_coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sap_coupling), [`ipc/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc) | couplage bidirectionnel entre corps rigides, tissus, fluides et déformables, avec les coupleurs (couplers) historique, SAP et IPC |
+| [`collision/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/collision) | empilements riches en contacts, et filtrage des contacts par geom |
+| [`kinematic/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/kinematic) | une entité (entity) cinématique qui montre la pose commandée à côté du robot qui la suit |
+| [`rendering/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rendering) | les moteurs de rendu et les surfaces, les caméras mobiles et de suivi, les textures dynamiques et la vitesse de rendu |
+| [`drone/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/drone) | vol de quadrirotor, un contrôleur PID, la commande au clavier et une politique de vol stationnaire entraînée par RL |
+| [`locomotion/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/locomotion), [`manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation) | pipelines de RL pour un Go2 qui marche et un Franka qui saisit, ce dernier avec du clonage de comportement |
+| [`usd/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/usd) | import USD, d'un seul asset à une cuisine |
+| [`viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin) | plugins de la visionneuse pour déplacer des corps à la souris, choisir des points sur un maillage et commander au clavier |
+| [`gui/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/gui) | le panneau GUI, avec les commandes de lecture, des curseurs d'articulations, un navigateur d'entités et un panneau personnalisé |
+| [`speed_benchmark/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) | benchmarks de débit |

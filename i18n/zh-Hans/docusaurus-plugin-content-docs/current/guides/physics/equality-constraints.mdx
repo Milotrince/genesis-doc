@@ -1,0 +1,103 @@
+---
+sidebar_position: 3
+source_hash: 0c92ea4f461a
+---
+
+# 等式约束
+
+**等式约束**把两个刚体连杆绑定在一起，由刚体求解器维持它们之间的几何关系：两个点重合、相对位姿保持不变，或者关节值联动。大多数等式约束由模型文件声明，并在整个仿真期间保持。其中两类，**weld** 和 **screw**，也可以在仿真运行时添加和删除，因此吸盘夹爪可以拾起物体再放开。
+
+[`examples/rigid/suction_cup.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/suction_cup.py) 演示了这个循环：Franka 机械臂伸向一个方块，用 weld 把它固定到手上，提起并搬运，然后松开。
+
+## 在运行时用 weld 连接两个连杆 {/* #welding-two-links-at-runtime */}
+
+weld 把两个连杆的相对位姿（平移和旋转）冻结在添加时的值。这些方法属于刚体求解器而不是某个实体（entity），因为 weld 通常连接两个不同实体的连杆。场景构建之后，通过 `scene.rigid_solver` 访问求解器：
+
+```python
+rigid = scene.rigid_solver
+link_cube = cube.get_link("box_baselink").idx
+link_franka = franka.get_link("hand").idx
+rigid.add_weld_constraint(link_cube, link_franka)
+```
+
+[`add_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_weld_constraint) 接收全局连杆索引，即每个连杆的 `idx`，且两个连杆必须不同。添加 weld 之前先让末端执行器与物体接触：weld 会保持两个连杆之间当时的任何偏移，所以隔着一段距离 weld 的物体会悬在夹爪旁边的空中。
+
+[`delete_weld_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_weld_constraint) 接收同样的两个连杆索引，释放物体。此后只有接触和重力作用于它，因此若无支撑它就会下落：
+
+```python
+rigid.delete_weld_constraint(link_cube, link_franka)
+```
+
+## 选定的环境 {/* #selected-environments */}
+
+在[并行仿真](../get-started/parallel-simulation.mdx)中，两个调用都接收 `envs_idx`，只作用于部分环境；省略时作用于所有环境。连杆索引在每个环境中都相同：
+
+```python
+scene.build(n_envs=4)
+
+rigid.add_weld_constraint(link_cube, link_franka, envs_idx=(0, 1, 2))
+rigid.delete_weld_constraint(link_cube, link_franka, envs_idx=(0, 1))
+```
+
+## 设置动态约束池的大小 {/* #sizing-the-pool-of-dynamic-constraints */}
+
+运行时添加的 weld 和 screw 约束共享一个约束池，其大小在构建时确定一次。[`gs.options.RigidOptions`](api:genesis.options.solvers.RigidOptions) 上的 [`max_dynamic_constraints`](api:genesis.options.solvers.RigidOptions.max_dynamic_constraints) 设置每个环境同时能容纳多少个动态约束：
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(max_dynamic_constraints=16),
+)
+```
+
+:::warning
+
+向已满的约束池添加约束会抛出一个提到 `max_dynamic_constraints` 的错误；在两个已由 weld 连接的连杆之间再添加一个 weld 也会如此。这两种情况下，任何环境都不会得到新约束。删除不再需要的 weld，并按同时存在的最大数量设置约束池大小。
+
+:::
+
+## 读取当前的 weld {/* #reading-the-active-welds */}
+
+[`get_weld_constraints`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.get_weld_constraints) 以张量字典的形式返回当前生效的 weld。`link_a` 和 `link_b` 保存连杆索引，以 `-1` 填充；`force` 保存每个约束的力：
+
+```python
+welds = rigid.get_weld_constraints()
+welds["link_a"]  # shape (n_envs, n_welds_max)
+welds["force"]  # shape (n_envs, n_welds_max, 6)
+```
+
+`n_welds_max` 是所有环境中 weld 数量的最大值，没有并行环境的场景在此按一个环境计。传入 `as_tensor=False` 得到每个环境一项、无填充的元组，传入 `to_torch=False` 得到 NumPy 数组。
+
+## 让一个连杆沿另一个连杆做 screw 运动 {/* #screwing-one-link-along-another */}
+
+screw 约束让一个连杆绕固定在另一个连杆上的轴转动，并沿该轴每转一圈前进 `pitch` 米，就像螺母拧在螺栓上一样。[`add_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.add_screw_constraint) 接收第一个连杆坐标系中的轴、可选的行程限位 `limit`（单位米，从当前位姿算起），以及可选的干摩擦 `frictionloss`。下面摘自 [`examples/rigid/screw_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/screw_constraint.py)，把螺母以 3 mm 螺距拧到螺栓上，并在螺栓头处停下：
+
+```python title="examples/rigid/screw_constraint.py"
+rigid.add_screw_constraint(
+    bolt_idx,
+    nut_idx,
+    axis=(0.0, 0.0, 1.0),
+    pitch=3.0e-3,
+    limit=(NUT_SEAT_X - NUT_START_POS[0], math.inf),
+    frictionloss=0.002,
+)
+```
+
+`pitch` 的单位是米每转，右旋螺纹为正；`frictionloss` 是绕轴的力矩，单位为 N·m。螺距为零时得到旋转运动，螺距为无穷大时得到平移运动。约束存在期间，两个连杆之间不再发生碰撞。场景以 `requires_grad=True` 构建时，screw 约束会报错；SAP 耦合器（SAP coupler）不支持行程限位和干摩擦。[`delete_screw_constraint`](api:genesis.engine.solvers.rigid.rigid_solver.RigidSolver.delete_screw_constraint) 删除一个 screw 约束。
+
+## 约束类型 {/* #constraint-types */}
+
+Genesis World 有四类等式约束。模型文件在 MJCF 的 `<equality>` 块中声明它们，关节约束也可以写在 URDF 的 `<mimic>` 标签中。
+
+| 类型 | 保持的关系 | 声明位置 | 运行时方法 |
+|---|---|---|---|
+| connect | 两个连杆各一点位置重合（移除 3 个自由度（dof）），与球关节相同。 | MJCF | 无 |
+| weld | 相对位姿（移除 6 个自由度）。 | MJCF，或运行时 | `add_weld_constraint`、`delete_weld_constraint` |
+| screw | 绕第一个连杆上某轴的螺旋运动（移除 5 个自由度），可选行程限位和干摩擦。 | 运行时 | `add_screw_constraint`、`delete_screw_constraint` |
+| 关节 | 一个关节值是另一个关节值的多项式；当模型只指定一个关节时，为恒定偏移。 | MJCF、URDF | 无 |
+
+connect 约束和关节约束的生命周期与声明它们的模型相同，因此要删除它们需修改模型文件。
+
+## 另请参阅 {/* #see-also */}
+
+- [约束模型](../../concepts/physics/rigid-solver/constraints.mdx#equality-constraints)：求解器如何施加等式约束。
+- [逆运动学（inverse kinematics）与运动规划（motion planning）](../robot-control/ik-and-motion-planning.mdx)：吸盘示例中把手移到方块处所用的逆运动学。

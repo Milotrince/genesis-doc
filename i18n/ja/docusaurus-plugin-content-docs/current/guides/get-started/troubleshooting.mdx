@@ -1,0 +1,81 @@
+---
+sidebar_position: 5
+source_hash: 51d7a2f17b9a
+---
+
+# トラブルシューティング
+
+レンダリングが遅い、または起動しない場合は、[OpenGL プラットフォーム](../rendering/cameras.mdx#opengl-platform) を参照してください。
+
+## シミュレーションがエラーを送出する {/* #the-simulation-raises-an-error */}
+
+ソルバーがステップ中にエラーを検出すると、その環境にフラグを立て、次の `scene.step()` が原因を示す `gs.GenesisException` を送出します。剛体ソルバーのメッセージと、変更すべき点は次のとおりです。
+
+| メッセージ | 対処 |
+|---|---|
+| `Invalid constraint forces causing 'nan'`、または `Invalid accelerations causing 'nan' or 'inf'` | 積分が不安定です。[`SimOptions`](api:gs.options.SimOptions) で `dt` を小さくするか `substeps` を増やし、自由度（degree of freedom）に送っているコマンドを確認してください。値の選び方は [シミュレーションパラメーターの調整](../physics/tuning.mdx) で説明しています。 |
+| `Exceeding max number of broad phase candidate contact pairs` | [`RigidOptions`](api:gs.options.RigidOptions) の `multiplier_collision_broad_phase` を増やしてください。 |
+| `Exceeding max number of candidate contact points` | `RigidOptions` の `max_collision_pairs` を増やしてください。 |
+| `Exceeding max number of post-pruning contact points` | `RigidOptions` の `max_contacts` を増やしてください。 |
+| `Collision between a non-convex geom and a terrain is not supported` | morph に `convexify=True` を設定するか、`contype` と `conaffinity` でそのペアを除外してください。 |
+| `Collision detection reported a contact whose position, normal or penetration is not finite` | ソルバー内部のエラーです。実行をキャプチャして報告してください。 |
+
+## 物体がすり抜ける、または振動する {/* #objects-pass-through-each-other-or-jitter */}
+
+- **薄い物体や速い物体がすり抜ける。** `dt` を小さくするか `substeps` を増やし、1 サブステップで物体が自身の厚みより小さい距離しか動かないようにします。
+- **静止している物体が振動する、または少しずつ動く。** まず衝突形状とタイムステップを確認してください。次に、`RigidOptions` で `friction_cone=gs.friction_cone.elliptic` を試してください。摩擦のオプションは [剛体](../physics/rigid-bodies.mdx) で説明しています。
+- **静止状態でロボットが自己衝突する。** `gs launch robot.urdf -c` を実行して、ビューアーで衝突形状を表示します。
+
+## 初回のビルドは時間がかかる {/* #the-first-build-takes-longer */}
+
+Genesis World は、シーンを初めてビルドするときにカーネルをコンパイルし、キャッシュします。新しいシーンの最初の `scene.build()` は時間がかかり、同じシーンの以降のビルドではキャッシュを再利用して、より速くビルドできます。コンパイル時間に影響するオプションは [初期化とバックエンド](../using-the-api/initialization.mdx) にまとめています。
+
+## 失敗する実行をキャプチャする {/* #capture-a-failing-run */}
+
+問題を再現するスクリプトと、シーンとその状態を保持する `.gstraj` ファイルを添付してください。`.gstraj` ファイルは、IPC カプラーを除くすべてのソルバーとカプラーに対応しています。IPC カプラーでカップリングするシーンでは、スクリプトだけを添付します。ファイルに含まれる内容は [チェックポイントとシミュレーションの状態](../using-the-api/checkpoints.mdx) に記載しています。
+
+### チェックポイントを保存する {/* #save-a-checkpoint */}
+
+実行が失敗した時点の状態を保存します。たとえば、ステップのループを次のように囲みます。
+
+```python
+try:
+    for i in range(10_000):
+        scene.step()
+except gs.GenesisException:
+    scene.save_checkpoint("failing.gstraj")
+    raise
+```
+
+問題が数ステップかけて蓄積する場合は、代わりに軌道を記録して、失敗に至るまでのステップをファイルに残します。記録は `scene.build()` の前に開始してください。
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+### 記録を確認する {/* #inspect-the-recording */}
+
+記録したステップをビューアーで再生します。
+
+```bash
+gs replay run.gstraj
+```
+
+再生では、記録されたとおりの実行が表示されます。ソルバーの設定、形状、制御の変更を試すには、その変更を加えて再現スクリプトを再度実行してください。
+
+ファイルにはセンサー、カメラ、ステップ前コールバックが含まれず、Genesis World はそれらを示す警告をログに出力します。ファイルから読み込んだシーンはビルド済みなので、センサーを追加することはできません。コントローラーがセンサーを読み取っている場合は、代わりに元のスクリプトで失敗を再現してください。
+
+## バグを報告する {/* #report-the-bug */}
+
+まず[コントリビューションガイドライン](https://github.com/Genesis-Embodied-AI/genesis-world?tab=contributing-ov-file)を読んでください。その後、[バグ報告テンプレート](https://github.com/Genesis-Embodied-AI/genesis-world/issues/new/choose) で Issue を作成し、次の内容を含めてください。
+
+- 問題を再現する最小のスクリプトと、そのモデルファイルまたはそれへのリンク。
+- シーンが対応している場合は `.gstraj` ファイル。
+- Genesis World のバージョンとバックエンドから始まる完全なログ。
+- 期待した動作と、代わりに実際に起きた動作。
+
+ログをキャプチャするときは、`gs.init()` に `debug=True` を渡してください。デバッグログとカーネル内の範囲外アクセスのチェックが有効になり、バックエンドを指定しない場合は CPU バックエンドが選択されます。

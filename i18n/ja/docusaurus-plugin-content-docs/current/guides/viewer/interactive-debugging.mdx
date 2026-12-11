@@ -1,0 +1,158 @@
+---
+sidebar_position: 2
+source_hash: 48d4663a60c3
+---
+
+# インタラクティブ GUI とデバッグ
+
+<Video src="/media/videos/viewer_plugin_imgui_overlay.mp4" label="ビューアーに重なる ImGui パネル：シミュレーションの操作、Franka アームのジョイントスライダー、可視化の切り替え" />
+
+このページのツールは、エンティティ（entity）がどこにあるか、座標系や接触点がどこに来るか、シーンを手で操作したときにどう応答するかを、プロットを書かずに示します。
+
+## オブジェクトのインタラクティブな調査 {/* #inspecting-objects-interactively */}
+
+Genesis World のすべてのクラスは、型、状態、属性を整形して色付けした要約を表示します。シーンをビルドし、そのシーンで Python シェルを開き、ソースを読む代わりにオブジェクトの名前を入力してください。これは IPython、`pdb`、`ipdb`、通常の Python シェルで動作します。[`examples/tutorials/interactive_debugging.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/interactive_debugging.py) はシーンをビルドし、その上で IPython を開きます（先に `pip install ipython` でインストールしてください）。
+
+```python title="examples/tutorials/interactive_debugging.py"
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(show_viewer=False)
+
+plane = scene.add_entity(gs.morphs.Plane())
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+
+cam_0 = scene.add_camera()
+scene.build()
+
+# enter IPython's interactive mode
+import IPython
+
+IPython.embed()
+```
+
+シーンを上から順に辿っていきます。`scene` は型 `<gs.Scene>` を表示し、続いて属性を表示します。`is_built` は `True`、タイムステップ [`dt`](api:genesis.options.solvers.SimOptions.dt) は `0.01` s、`uid` はシーンの識別子、`solvers` は物理ソルバーの一覧です。
+
+<Figure src="/media/images/interactive_scene.png" alt="gs.Scene の IPython での要約。is_built、dt、uid、solvers などの属性を一覧表示している" />
+
+どの属性もさらに深く辿れます。`scene.solvers` は `gs.List` で、同じ形式で表示されます。
+
+<Figure src="/media/images/interactive_solvers.png" alt="scene.solvers の IPython での要約。物理ソルバーの gs.List として表示されている" />
+
+エンティティは自身の geom とリンクを表示します。
+
+<Figure src="/media/images/interactive_franka.png" alt="Franka エンティティの IPython での要約。geom とリンクを一覧表示している" />
+
+リンク（ここでは `franka.links[0]`）は、衝突 geom（`geoms`）、視覚 geom（`vgeoms`）、シーン内でのインデックス（`idx`）、所属する `entity`、`joints` を表示します。`get_mass()` は質量を返します。
+
+<Figure src="/media/images/interactive_link.png" alt="単一のリンクの IPython での要約。geoms、vgeoms、idx、entity、joints を一覧表示している" />
+
+## デバッグ用ジオメトリの描画 {/* #drawing-debug-geometry */}
+
+`scene.draw_debug_*` メソッドはビューアーとデバッグ用カメラにマーカーを描画するため、目標姿勢、バウンディングボックス、座標系がどこに来るかを確認できます。マーカーは物理計算には一切関与しません。`scene.build()` の後に呼んでください。各呼び出しはハンドルを返し、後でそのハンドルでマーカーを削除できます。次の呼び出しは、各種類のマーカーを 1 つずつ描画します。
+
+```python
+debug_box = scene.draw_debug_box(
+    bounds=[[-0.25, -0.25, 0], [0.25, 0.25, 0.5]],  # [min, max] corners, meters
+    color=(1, 0, 1, 1),  # RGBA in [0, 1]
+    wireframe=True,
+    wireframe_radius=0.005,
+)
+debug_line = scene.draw_debug_line(start=(0.5, -0.25, 0.5), end=(0.5, 0.25, 0.5), radius=0.01, color=(1, 0, 0, 1))
+debug_arrow = scene.draw_debug_arrow(pos=(1, 0, 0), vec=(0, 0, 1), radius=0.02, color=(1, 0, 0, 0.5))
+debug_sphere = scene.draw_debug_sphere(pos=(1.5, 0, 0.5), radius=0.1, color=(0, 0, 1, 0.5))
+sphere_positions = np.array([[2, 0, 0.3], [2, 0, 0.5], [2, 0, 0.7]])
+debug_spheres = scene.draw_debug_spheres(poss=sphere_positions, radius=0.05, color=(1, 1, 0, 0.5))
+
+T = np.eye(4)
+T[:3, 3] = [2.5, 0, 0.5]  # translation, meters
+debug_frame = scene.draw_debug_frame(T=T, axis_length=0.5, origin_size=0.03, axis_radius=0.02)
+```
+
+[`examples/tutorials/draw_debug.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/draw_debug.py) は同じマーカーを描画し、シーンのステップ中にそれらを 1 つずつ削除します。座標系は 4×4 の変換を受け取り、`color` を渡さない限り軸を赤、緑、青で描きます。マーカーは削除するまで残ります。ハンドルで個別に削除するか、まとめて削除します。
+
+```python
+scene.clear_debug_object(debug_box)
+scene.clear_debug_objects()
+```
+
+| メソッド | 描画するもの |
+|---|---|
+| [`draw_debug_line`](api:genesis.engine.scene.Scene.draw_debug_line) | `start` から `end` への線分 |
+| [`draw_debug_arrow`](api:genesis.engine.scene.Scene.draw_debug_arrow) | `pos` から `vec` の方向への矢印 |
+| [`draw_debug_sphere`](api:genesis.engine.scene.Scene.draw_debug_sphere)、[`draw_debug_spheres`](api:genesis.engine.scene.Scene.draw_debug_spheres) | 球 1 つ、または `poss` の行ごとに 1 つ |
+| [`draw_debug_points`](api:genesis.engine.scene.Scene.draw_debug_points) | `poss` の行ごとに点 1 つ |
+| [`draw_debug_box`](api:genesis.engine.scene.Scene.draw_debug_box) | 2 つの角の間の軸に沿った箱 |
+| [`draw_debug_frame`](api:genesis.engine.scene.Scene.draw_debug_frame)、[`draw_debug_frames`](api:genesis.engine.scene.Scene.draw_debug_frames) | 座標系 1 つ、または変換ごとに 1 つ |
+| [`draw_debug_mesh`](api:genesis.engine.scene.Scene.draw_debug_mesh) | `trimesh.Trimesh` |
+| [`draw_debug_trajectory`](api:genesis.engine.scene.Scene.draw_debug_trajectory) | 一連の点を通る折れ線 |
+| [`draw_debug_path`](api:genesis.engine.scene.Scene.draw_debug_path) | エンティティの計画済みのジョイント軌道。その順運動学（forward kinematics）を通して描く |
+| [`draw_debug_frustum`](api:genesis.engine.scene.Scene.draw_debug_frustum) | カメラの視錐台 |
+
+シーンが自ら描くマーカー、つまり `visualize_contact` の接触の矢印と、`draw_debug=True` で作成したセンサーのマーカーは、直前のステップで計算した内容を表し、ビューアーは再描画のたびに描き直します。`entity.set_pos()` のようにシーンを動かすセッターは、変更した環境で次のステップまでこれらを非表示にします。表示している接触や読み取り値は前の姿勢のものだからです。
+
+## インタラクティブ GUI パネル {/* #interactive-gui-panel */}
+
+GUI パネルは、ビューアーに重なる Dear ImGui のオーバーレイです。次の機能があります。
+
+- 再生、一時停止、1 ステップ実行、リセット、録画のボタンと、`realtime_factor` のスライダー
+- **自由度**（dof）ごとのスライダー（一時停止中に編集可能）と、エンティティごとのワイヤーフレーム切り替えを備えたエンティティブラウザー
+- 影、デバッグビュー、ワールドとリンクの座標系、接触アイランド（contact island）、休止（hibernation）、カメラの視錐台、法線の切り替え
+- ビューアーのカメラの位置、注視点、視野角と、そのリセット
+- 「Add Entity / Stage」フォームと「Rebuild Scene」ボタン。スクリプトを再起動せずに、編集内容でシーンを再ビルドする
+
+パネルはバッチ化されたシーンの環境 0 を操作します。
+
+:::note
+
+パネルには `render` の追加パッケージが必要です。
+
+```bash
+pip install "genesis-world[render]"
+```
+
+使っている Python とオペレーティングシステム向けのビルド済み `imgui-bundle` wheel がない場合、`pip` はソースからビルドするため CMake が必要です。追加パッケージなしでパネルを有効にすると、このコマンドを案内するエラーが発生します。
+
+:::
+
+ビューアーのオプションで `enable_gui=True` を設定します。ビューアーはパネルを取り付け、それを通じてシーンを管理するため、通常の [`gs.Scene`](api:genesis.engine.scene.Scene) だけで準備は完了です。
+
+```python
+scene = gs.Scene(
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(2.0, 2.0, 1.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        enable_gui=True,
+    ),
+    show_viewer=True,
+)
+```
+
+`scene.step()` はパネルに従います。パネルが再生中のときだけ進み、保留中の再ビルドがあれば先に適用します。パネルがキーボードを使うため、`enable_gui=True` はビューアーのヘルプテキストとデフォルトのキー割り当てを無効にし、そのどちらかを明示的に `True` に設定すると例外が発生します。
+
+独自のコントロールを追加するには、取り付けられたプラグインを探してパネルを登録します。コールバックは ImGui モジュールを受け取るので、そのどのウィジェットも呼び出せます。
+
+```python
+from genesis.ext.pyrender.overlay import ImGuiOverlayPlugin
+
+plugin = next(p for p in scene.viewer.plugins if isinstance(p, ImGuiOverlayPlugin))
+
+
+def custom_panel(imgui):
+    imgui.text("Custom Demo Panel")
+    imgui.text("This panel was registered via register_panel()")
+
+
+plugin.register_panel(custom_panel)
+```
+
+完全な例 [`examples/gui/imgui_joint_control.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/gui/imgui_joint_control.py) は、Franka アームと箱を読み込み、パネルのすべての部分を示します。
+
+## 関連項目 {/* #see-also */}
+
+- [ビューアーの操作とプラグイン](./viewer-plugins.mdx): キー割り当てと独自のビューアープラグイン。
+- [可視化](./visualization.mdx): ビューアー、デバッグビュー、`gs` コマンド。
+- [カメラ](../rendering/cameras.mdx): レンダリングと録画。

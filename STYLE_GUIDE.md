@@ -2,9 +2,8 @@
 
 This guide defines how we write documentation for Genesis World: how the prose should read, what belongs on a page, how to structure it, and how to mark it up. It is prescriptive, describing the standard we are moving *toward* rather than how every existing page reads today, so bring any page you touch closer to it.
 
-The voice follows the Genesis brand voice: write the way we build, with no unnecessary parts. The
-[Introduction](source/user_guide/overview/what_is_genesis.md) page is the reference for the voice to match. New
-writers read this guide before their first docs pull request.
+The voice follows the Genesis brand voice: write the way we build, with no unnecessary parts. New writers read this
+guide before their first docs pull request.
 
 Our model is the class of technical documentation that developers actively enjoy using: Stripe, Django, and the Python standard library. What those share is a set of habits rather than a house style. They respect the reader's time, they are accurate to a fault, and they read as one voice across many authors.
 
@@ -15,7 +14,7 @@ Our model is the class of technical documentation that developers actively enjoy
 Every rule below descends from five principles. When a rule doesn't fit a situation, reason from these instead.
 
 1. **The reader is trying to get something done.** Documentation is a tool. Optimize for the reader who is stuck, skimming, and slightly frustrated, rather than for the one with time to read top to bottom.
-2. **Run every code block and check every claim against the current version.** A single wrong argument name or stale output destroys trust in the whole page.
+2. **Run every code block and check every claim against the genesis-world commit the docs pin** (`genesis-world.ref`). A single wrong argument name or stale output destroys trust in the whole page.
 3. **Lead with a correct, runnable example.** It answers more questions than three paragraphs of description.
 4. **One voice.** A reader should not be able to tell that fifty people wrote these pages. Consistency in terminology, structure, and tone is worth more than any individual author's preference.
 5. **Delete sentences that fail to help the reader, and shorten every sentence that can be shorter without losing meaning.** A reason attached to an instruction is meaning, so it stays: see §2 on explaining, then instructing.
@@ -344,11 +343,11 @@ Structure every page so a reader can find their answer without reading the whole
 
 | Page | Lead with | Then | Avoid |
 |---|---|---|---|
-| Landing page (section index) | What the section covers, in one or two sentences | Where a new reader should start | Restating the table of contents as prose, or as a "Table of contents" heading above the toctree |
+| Landing page (section index) | What the section covers, in one or two sentences | Where a new reader should start | Restating the sidebar as prose, or as a "Table of contents" heading |
 | Overview or concept | What the thing is, in one sentence | How the parts fit and why we designed it that way, with links to the proof | History before the definition |
 | Tutorial | The complete program, or what the reader will have built by the end | A walkthrough in the order the code runs, the output to expect | Theory in the middle of a step |
 | How-to | The task, named in the title | The shortest path, with requirements listed first | "Simply", "just", "easy" |
-| API reference | What the class or function does and when to use it, in one line | The autodoc directives, and a link to the User Guide page that shows it in use | Opinion, storytelling, and usage examples |
+| API reference | What the class or function does and when to use it, in one line | The `<ApiObject>` tags, and a link to the guide page that shows it in use | Opinion, storytelling, and usage examples |
 
 End every page on one clear next step for the reader, such as the page to read next under "See also".
 
@@ -366,15 +365,15 @@ One or two sentences: what you'll accomplish and the end result.
 ## See also                     -> links to related pages
 ```
 
-**A reference page (a class or a sensor) follows this skeleton. Genesis's API Reference is generated from the source docstrings via autodoc, so the page stays thin and the docstring carries the parameters, returns, and behavior:**
+**A reference page (a class or a sensor) follows this skeleton. Genesis's API Reference is generated from the source docstrings by `npm run apigen`, so the page stays thin and the docstring carries the parameters, returns, and behavior:**
 
 ```
 # Name                    -> plain text, never wrapped in backticks (see below)
 
 One sentence: what it is and when to use it, with a link to the How-to in the User Guide.
 
-## Options                -> `.. autoclass::` the options class(es)
-## <ObjectName>           -> `.. autoclass::` the built object, under its own heading
+## Options                -> <ApiObject target="..." /> for the options class(es)
+## <ObjectName>           -> <ApiObject target="..." members /> for the built object, under its own heading
 ## See also
 ```
 
@@ -383,13 +382,13 @@ One sentence: what it is and when to use it, with a link to the How-to in the Us
 the code formatting even when the title names a class or a `gs.*` symbol. (Inline code inside the body keeps its
 backticks as normal.)
 
-**The API Reference mirrors the code.** Its top-level sections correspond to `genesis` subpackages, so the reference tree and import paths line up: the `engine` section mirrors `genesis.engine` (scene, simulator, entities, materials, solvers, couplers, sensors, states), and `visualization`, `recording`, and `utilities` mirror `genesis.vis`, `genesis.recorders`, and `genesis.utils`. When you add a component, place its page where the code lives, not by theme. Utilities autodoc individual symbols with explicit `.. autofunction::` / `.. autoclass::` rather than `.. automodule:: :members:`, because the global `undoc-members` setting would otherwise surface internal helpers.
+**The API Reference mirrors the code.** Its top-level sections correspond to `genesis` subpackages, so the reference tree and import paths line up: the `engine` section mirrors `genesis.engine` (scene, simulator, entities, materials, solvers, couplers, sensors, states), and `visualization`, `recording`, and `utilities` mirror `genesis.vis`, `genesis.recorders`, and `genesis.utils`. When you add a component, place its page where the code lives, not by theme. Utilities document individual symbols with one `<ApiObject>` each rather than a whole module, which would also surface internal helpers.
 
 **Options come first, the built object below, each under its own heading.** Most components pair an options class the user configures (`RigidOptions`, `IMU`, `Rasterizer`) with the built object the engine constructs from it (`RigidSolver`, `IMUSensor`, the rasterizer backend). On a page that documents both, keep the options class co-located with its object (do not split options into a separate section), and give each its own `##` heading so the reader sees a clear boundary between what to set and what to call:
 
-- **`## Options`** holds the options autoclass(es). Name the heading for the specific class instead when the component takes several option bundles or the options are a minor part of it (e.g. `## Profiling options` on the Scene page, because a Scene is built from a large options bundle).
-- **The built object gets its own heading** below Options, never an autoclass rendered flush under `## Options`. Use the object's class name (`## Simulator`, `## Viewer`) when the object is user-facing; use `## Implementation` when the runtime class is an internal backend fronted by the options as the public API (the renderers).
-- **Catalog pages** that document several objects (the sensor pages) use one `##` heading per item, with the options autoclass then the object autoclass inside it; the autoclass signature boxes provide the separation, so no `## Options` sub-heading is needed there.
+- **`## Options`** holds the options class(es). Name the heading for the specific class instead when the component takes several option bundles or the options are a minor part of it (e.g. `## Profiling options` on the Scene page, because a Scene is built from a large options bundle).
+- **The built object gets its own heading** below Options, never an entry rendered flush under `## Options`. Use the object's class name (`## Simulator`, `## Viewer`) when the object is user-facing; use `## Implementation` when the runtime class is an internal backend fronted by the options as the public API (the renderers).
+- **Catalog pages** that document several objects (the sensor pages) use one `##` heading per item, with the options class then the built object inside it; the signature boxes provide the separation, so no `## Options` sub-heading is needed there.
 
 A configuration class that is itself the public API with no separate built object (morph, material, surface, texture) stands alone on its own page. An options class that configures a component with no page of its own (the base `Options`, and `ProfilingOptions`, since a scene has no separate profiler object) lives on the top-level `Options` page, which also indexes every co-located options class. Give an options class a page next to its component whenever one exists rather than leaving it on the hub (e.g. `KinematicOptions` sits with the KinematicSolver, `BaseCouplerOptions` on the Couplers page). This convention is explained for readers on the API Reference landing page.
 
@@ -404,9 +403,9 @@ A configuration class that is itself the public API with no separate built objec
 
 **User Guide vs API Reference: one home per fact.** The two top-level sections have different jobs, and no fact should live in both.
 
-- **The API Reference is information-oriented and generated from the source docstrings** (`{eval-rst}` + `.. autoclass::`); its structure mirrors the code. A reference page carries a one-line "what and when," the autodoc directives, and a link to the How-to in the User Guide. It hosts no usage examples; those live in the guide, never duplicated here. The docstring *is* the reference.
+- **The API Reference is information-oriented and generated from the source docstrings** (`<ApiObject>` tags in `api-src/`, which `npm run apigen` expands); its structure mirrors the code. A reference page carries a one-line "what and when," the tags, and a link to the How-to in the User Guide. It hosts no usage examples; those live in the guide, never duplicated here. The docstring *is* the reference.
 - **The User Guide is task- and understanding-oriented:** the mental model, when to use a feature, how APIs combine, sensible values for a use case, and the gotchas, anchored by curated runnable examples.
-- **One home per fact.** Every parameter's type, default, and meaning lives once, in the source docstring the reference autodocs. Neither the guide nor a reference page's hand-written prose restates the full parameter or return list; they link to it with `{py:class}` or `{doc}`. Naming the few parameters a task needs, in a teaching example, is fine; reproducing the reference table is not. A compact table that helps a reader *choose between* sensors is navigation, not a restatement, and is welcome.
+- **One home per fact.** Every parameter's type, default, and meaning lives once, in the source docstring the reference renders. Neither the guide nor a reference page's hand-written prose restates the full parameter or return list; they link to it with an `api:` link or a page link. Naming the few parameters a task needs, in a teaching example, is fine; reproducing the reference table is not. A compact table that helps a reader *choose between* sensors is navigation, not a restatement, and is welcome.
 - **Fix facts at the docstring.** Then the reference updates itself, and the guide keeps no version-fragile specifics that rot silently. If you find either side reproducing the reference, delete it and link.
 
 **Keep paragraphs to three or four sentences.** A paragraph makes one point; when it starts making a second, start a new one. Material that is really a set of parallel items belongs in a list, a table, or numbered steps instead, though see §2 on not turning a whole page into bullets.
@@ -453,7 +452,7 @@ Keep sentences short, because many readers are not native English speakers. A lo
 
 **Oxford comma. American spelling.** ("color", "behavior", "modeling").
 
-**Spell out "and"; don't use the ampersand (`&`).** In headings, section titles, toctree captions, and running prose, write "and". The ampersand reads as shorthand, sorts and searches inconsistently, and clashes with the calm, spelled-out voice. (It is fine inside code, where `&` is an operator.)
+**Spell out "and"; don't use the ampersand (`&`).** In headings, sidebar labels, and running prose, write "and". The ampersand reads as shorthand, sorts and searches inconsistently, and clashes with the calm, spelled-out voice. (It is fine inside code, where `&` is an operator.)
 
 - ✅ "Sensors and perception", "Theory and modeling"
 - ❌ "Sensors & perception", "Theory & Modeling"
@@ -481,7 +480,7 @@ force = contact_sensor.read()
 
 **Minimal first, complete later.** The opening example should contain the fewest lines that demonstrate the point, with nothing decorative. Introduce configuration and options only once the core idea has landed.
 
-**Prefer excerpts from the real example file over hand-typed snippets.** Code copied from a tested example in `examples/` stays correct; hand-typed code drifts out of sync with the API and rots silently. When you show an excerpt, copy it from the file you link as the source of truth (see §3).
+**Prefer excerpts from the real example file over hand-typed snippets.** Code copied from a tested example in `examples/` stays correct; hand-typed code drifts out of sync with the API and rots silently. When you show an excerpt, copy it from the file you link as the source of truth (see §3). Name the file as the title of the block, ` ```python title="examples/tutorials/hello_genesis.py" `: `npm run check` then fails on a line of the block that the file at the pinned commit does not hold, and a `# ...` line marks what the excerpt leaves out. A block that is not a verbatim excerpt carries no such title and does not present itself as one.
 
 **Follow the same conventions as the codebase itself:**
 - Tag every fenced block with a language: ` ```python `, ` ```bash `. Never leave a block untagged, and never write ` ```Python ` with a capital P: the label is lowercase.
@@ -548,45 +547,45 @@ Consistency here is what makes the docs read as one voice. These are settled; us
 
 ---
 
-## 7. Formatting and MyST conventions
+## 7. Formatting and MDX conventions
 
-We build with Sphinx + MyST Markdown (`pydata_sphinx_theme`). Use the following, and only the following, so pages render consistently.
+We build with Docusaurus, and every page is MDX (`.mdx`), so that any page can hold a figure. In MDX a bare `{` or `<` in prose starts an expression or a tag: write it inside code, or escape it as `\{` and `&lt;`. Use the following, and only the following, so pages render consistently.
 
 **Headings**
 - **A heading is a label for what the section holds, never a question.** `Feedback`, not "Have feedback for us?".
-- One `#` H1 per page, matching the page's job. **No emoji in headings.** They break scannability, sorting, and search, and read as decoration. (Existing emoji headings should be removed as pages are touched.)
-- **Content headings use sentence case; navigation titles use Title Case.** Every heading inside a page is sentence case. The exception is navigation: the two top-level section landing titles (`User Guide`, `API Reference`) and the sidebar `:caption:` labels in a `{toctree}` (`Getting Started`, `Robot Control`, …) are Title Case, because they read as proper section names rather than page content.
-- **Don't start a page or section title with an article.** Name the subject directly: `Sensor pipeline`, not "The sensor pipeline"; `Support field`, not "The support field". A leading "The"/"A"/"An" adds nothing to a title, sorts and scans worse, and pushes the real word right. (An article mid-title, or in a content heading where it reads naturally, is fine.)
-- **Spell out "and" in headings and toctree captions, never `&`** (see §4).
-- Don't skip levels (no H2 → H4). `myst_heading_anchors` generates anchors down to H4; keep meaningful headings within that depth.
+- One `#` H1 per page, matching the page's job. **No emoji in headings.** They break scannability, sorting, and search, and read as decoration.
+- **Content headings use sentence case; navigation labels use Title Case.** Every heading inside a page is sentence case. The exception is navigation: the navbar sections and the sidebar category labels (`_category_.json`) are Title Case, because they read as proper section names rather than page content.
+- **Don't start a page or section title with an article.** Name the subject directly: `Sensor pipeline`, not "The sensor pipeline". A leading "The"/"A"/"An" adds nothing to a title, sorts and scans worse, and pushes the real word right.
+- **Spell out "and" in headings and sidebar labels, never `&`** (see §4).
+- Don't skip levels (no H2 → H4). The table of contents lists H2 and H3. A link to a heading uses its generated slug, or an explicit id written `## Heading {/* #my-id */}`.
 
-**Cross-references:** prefer Sphinx roles over bare Markdown links for anything inside the docs, so links survive file moves and Sphinx checks them at build time:
-- Another doc page: `` {doc}`/api_reference/engine/scene` `` (leading `/` = path from `source/`).
-- A Python object: `` {py:class}`genesis.engine.scene.Scene` `` / `` {py:meth}`genesis.engine.scene.Scene.build` `` where autodoc targets exist.
-- **Link the first mention of each API symbol per guide page.** When prose names a public class (`gs.materials.MPM.Muscle`, `gs.options.SimOptions`, `gs.morphs.Box`), link it the first time it appears on the page and leave later repeats as plain inline code. Use the full public name as the display text over the real autodoc target: `` {py:class}`gs.materials.MPM.Muscle <genesis.engine.materials.MPM.muscle.Muscle>` `` (the `gs.*` alias is not itself a resolvable target, so the FQN goes in the angle brackets). Do not link inside code blocks, and do not link backend constants or enum values (`gs.gpu`, `gs.tc_float`, `gs.constraint_solver.Newton`) that are documented as prose rather than autodoc classes.
-- Use a plain Markdown link `[text](https://…)` only for **external** URLs.
-- Never hard-code `https://…/genesis-doc/...` links to our own pages or assets, because they break across versions and forks.
+**Cross-references.** Link pages by their file path, relative to the page you are writing, extension included: `[Scene](../api/engine/scene.mdx)`. Docusaurus resolves the path and fails the build when the file moves without its links.
+- **Link an API symbol with `api:` and its name:** `` [`gs.Scene`](api:genesis.engine.scene.Scene) ``, or a member, `` [`build()`](api:genesis.engine.scene.Scene.build) ``. A public `gs.*` name works as well as the qualified name. The link resolves at build time against the symbol table `npm run apigen` writes, and an unknown name fails the build. Inline code that names exactly one API object, such as `` `scene.build()` `` or `` `gs.morphs.URDF` ``, links to it without an `api:` link, as does the `code` line of a diagram box. Write the `api:` link when the name is ambiguous, such as `` `Elastic` ``, which three solvers define.
+- **Link the first mention of each API symbol per guide page.** Show the full public name in code font and leave later repeats as plain inline code. Do not link inside code blocks, and do not link backend constants or enum values (`gs.gpu`, `gs.constraint_solver.Newton`) that are documented as prose.
+- Use a plain Markdown link `[text](https://…)` only for **external** URLs, and for files in the genesis-world repository.
 
-**Admonitions:** use `colon_fence` syntax and reserve each type for its meaning:
+**Admonitions:** use the Docusaurus fences and reserve each type for its meaning:
 ```markdown
-:::{note}
+:::note
 Supplementary context the reader can skip without breaking anything.
 :::
 
-:::{warning}
+:::warning
 Something that will cause data loss, crashes, or wrong results if ignored.
 :::
 
-:::{tip}
+:::tip
 A shortcut or best practice.
 :::
 ```
 Don't overuse them: if half the page is boxed, nothing stands out. One idea per admonition; give it a purpose, not a decoration.
 
 **Media (images and video)**
-- Store assets under `source/_static/` and reference them with **relative** paths. Do not link to raw GitHub URLs or personal forks.
-- Every image needs alt text describing what it shows.
-- Use the `{figure}` directive for captioned images and `sphinxcontrib.video` (or a bare `<video>` with `controls`, `width="100%"`) for video. Keep video usage consistent across pages.
+- Store assets under `static/media/` and reference them by their site path, `/media/images/teaser.png`. Do not link to raw GitHub URLs or personal forks.
+- Use `<Figure src="..." alt="...">` for an image, with an optional caption as its children, and `<Video src="..." label="..." />` for a clip. Every image needs alt text and every clip a label describing what it shows.
+- Encode video as H.264 MP4, at most 1280 px wide, without audio, and commit a poster frame next to it with the same name and a `.jpg` extension. Never commit a GIF: convert it to a video.
+
+**Interactive figures** are React components under `src/components/visual/`, each registered in `src/components/index.ts` so that a page uses it without an import. A figure takes the facts it shows from a data file: `src/data/engine-facts.json`, which `npm run apigen` reads from the genesis-world source, or a JSON file of its own under `src/data/` that `npm run check` validates. §10 says when to write one.
 
 **Tables** are the right tool for comparing options, listing return types/shapes, or mapping names to meanings (see the sensor overview table). Prefer a table over a bulleted list when every item shares the same handful of attributes.
 
@@ -617,21 +616,23 @@ The `[n_envs,]` bracket means "present when the scene is built with multiple env
 
 Before opening a docs PR, confirm:
 
-- [ ] Every code block runs against the current release, and I've run it.
+- [ ] Every code block runs against the pinned genesis-world commit, and I've run it.
 - [ ] Procedures use short, numbered instructions, one action each, with warnings before the step they apply to.
 - [ ] Technical terms match §6 and keep the same meaning across pages.
 - [ ] Every fenced block is tagged with a lowercase language (`python`, `bash`, …).
 - [ ] No space-aligned keyword arguments; Python is `black`-clean.
 - [ ] The page leads with what it's for and a runnable example within one screen.
 - [ ] No parameter, type, default, or return fact is re-typed from the API Reference (the source docstring); the guide and reference-page prose link to it instead.
-- [ ] In-page headings are sentence case with no emoji; section/navigation titles (top-level section pages, toctree captions) are Title Case.
+- [ ] In-page headings are sentence case with no emoji; navigation labels (navbar sections, sidebar categories) are Title Case.
 - [ ] No page or section title begins with an article ("The", "A", "An").
 - [ ] Terminology matches §6, and the product is "Genesis World" without keyword stuffing.
 - [ ] No marketing superlatives; every capability claim is one the reader can verify.
 - [ ] Headings, titles, and captions spell out "and", with no ampersands (`&`).
-- [ ] Internal links use `{doc}` / `{py:*}` roles; no hard-coded genesis-doc URLs.
+- [ ] Internal links are relative file links or `api:` links; no hard-coded links to our own site.
 - [ ] Tensor shapes, coordinate frame, quaternion order, and units are stated where relevant.
-- [ ] Alt text on every image; assets live under `_static/` and are referenced relatively.
+- [ ] Alt text on every image and a label on every video; assets live under `static/media/`.
+- [ ] The page leads with a visual where §10 asks for one.
+- [ ] `npm run build` passes: it fails on a broken link, a broken anchor, or an unknown `api:` symbol.
 - [ ] Procedure steps lead with the verb, "you" addresses the reader elsewhere, and every imperative replaces an instruction rather than a statement of fact.
 - [ ] Every orphaned passive has an actor in front of it, and no passive was flipped away from its paragraph's topic.
 - [ ] "We" appears where the page states one of our conventions, defaults, or recommendations.
@@ -650,3 +651,40 @@ Before opening a docs PR, confirm:
 - [ ] I read the page top to bottom, deleted every sentence that didn't help the reader act, and shortened every sentence that could be shorter without losing meaning.
 
 **Pull request and commit titles say what changed.** ✅ "Add feedback links to User Guide landing page." ❌ "Update User Guide." The description says why, and how you checked that the docs build.
+
+---
+
+## 10. Visual-first
+
+A reader understands a mechanism faster from a picture of it than from a paragraph about it, and remembers it longer. Lead with the picture, then explain it.
+
+- **A Concepts page opens with a diagram or an interactive figure** of the mechanism it explains, before the first long paragraph.
+- **A Guide page opens with the result**: a video, a figure or a plot of what the reader will build, above the minimal example.
+- **A diagram shows the real mechanism.** Every box is something in the code, every arrow something that happens, and each element links to its API entry or the page that explains it. A decorative diagram is worse than none.
+- **Make a figure interactive when the reader would otherwise have to imagine a change**: a gain, an angle, a selection of environments. A slider that shows the consequence replaces a paragraph of "if you increase X, then Y".
+- **State every fact in the text as well.** A figure illustrates the prose and never carries a fact alone, since search, screen readers and translations read the text. The sentence is the home of the fact (§3): a figure that shows it either reads it from `src/data/engine-facts.json`, which the text then links or names, or follows the sentence, with a comment in the component naming the page that holds it.
+- **Keep figures honest and accessible.** Derive every number a figure shows from the same model as the code, give it a static rendering before JavaScript loads, honor `prefers-reduced-motion`, and label it for screen readers.
+- **Draw a flow whose interaction is following its arrows** (a decision tree, a pipeline, an architecture) as a diagram spec: a JSON file under `src/data/diagrams/` that places every box by hand and labels it in each locale, which a page shows with `<Diagram id="..." />`. Hovering or focusing a box highlights its arrows and the boxes they connect. The types in `src/components/diagram/layout.ts` document the format. Keep it within 720 px wide and about 560 px tall, unless it is the main content of its page, with labels of a few words, secondary text in `detail`, API names in `code`, and one direction of flow. Give a box an `href` with the route of a page, such as `/guides/assets/loading-assets/`, to make it open that page. Check it with `node scripts/diagram-preview.mjs <id>`, which renders it to PNG and flags text that overflows its box, overlapping boxes and missing translations.
+
+---
+
+## 11. Translations
+
+English is the source. The site also ships Simplified Chinese (`zh-Hans`), Japanese (`ja`), Korean (`ko`) and French (`fr`), translated from the English pages. The translations are best-effort: no maintainer owns a locale, and where a translation is out of date the published site shows the English text instead.
+
+- A translated page lives in `i18n/<locale>/docusaurus-plugin-content-docs/current/`, at the path of its English page. A page with no translation falls back to English.
+- Translate prose, headings, captions, and the text props of components (`alt`, `label`). Keep code, identifiers, links, `api:` names, and every other component prop exactly as they are in the English page.
+- Follow the guide of the language, `scripts/i18n/guide.<locale>.md`, and use the terms of its glossary, `scripts/i18n/glossary.<locale>.yaml`. Translate common words, including those that name Genesis World objects (scene, solver, sensor, camera, viewer), with the rendering the glossary gives. Keep specialist terms that have no established word in the language (geom, morph, taxel) in English, listed under `keep`, since a transliteration reads worse than the English. Give the English in parentheses at the first use on a page of each term the glossary lists under `specialist`, and none after the other terms. API names stay as code.
+- A translated heading carries the id of its English heading, written `{/* #english-slug */}`, so that links to an English anchor resolve in every locale. `node scripts/i18n/heading-ids.mjs <pages>` adds them.
+- Every translated page records the hash of the English page it was translated from in its front matter, as `source_hash`. `node scripts/i18n/status.mjs --hash <page>` prints it.
+- The API reference stays in English in every locale, its sidebar labels included, since it is generated from the docstrings and its labels name API classes.
+- A text of a data file in `src/data/` that a figure shows, such as a gallery title, holds one entry per locale (`{"en": ..., "zh-Hans": ..., "ja": ...}`), and a locale it lacks shows the English one.
+- UI strings in components go through `translate()` or `<Translate>`, and authors add English messages to `i18n/en/code.json` and translations to `i18n/<locale>/code.json`. Each translated string records the hash of its English message in its `description`, as `source_hash: <hash>`, which `node scripts/i18n/status.mjs --hash-message "<English message>"` prints.
+
+To bring a locale up to date:
+
+1. Run `npm run i18n-status -- --missing`. It lists the pages and the UI strings with no translation, and the stale ones, whose English text changed since they were translated.
+2. Translate each listed page from its English page, following the rules above. A model can draft it from this section and the glossary, and a reader of the language reviews it.
+3. Run `node scripts/i18n/heading-ids.mjs <the translated pages>`, and record each page's `source_hash`.
+4. Translate the missing UI strings in `i18n/<locale>/code.json` from the English catalog, and record each one's `source_hash`.
+5. Run `npm run i18n-status` again: it reports every page and string current.

@@ -1,0 +1,80 @@
+---
+sidebar_position: 4
+source_hash: b968e7ac1bcb
+---
+
+# 並列シミュレーション
+
+<Figure src="/media/images/parallel_sim.png" alt="Franka アームのグリッド。それぞれが独立したシミュレーション環境で、並列に実行されています。" />
+
+このチュートリアルでは、Franka のシーンのコピーを 20 個実行し、1 回の `scene.step()` 呼び出しですべてのステップを進めます。実行可能なスクリプトは [`examples/tutorials/parallel_simulation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/parallel_simulation.py) です。
+
+方策の学習には、数百万回の相互作用のステップが必要です。GPU には数千のコアがありますが、Franka アーム 1 台のステップを進めるだけでは、そのほとんどが遊んでしまいます。そこで Genesis World は、シーンの同一のコピーを多数、物理カーネルの同じパスでステップを進めます。私たちは 1 つのコピーを**環境**（**env**）と呼び、その数を `n_envs` で数えます。
+
+## 並列環境のビルド {/* #build-parallel-environments */}
+
+環境が使うコアを確保するため、GPU バックエンドで初期化します。スクリプトは、どのマシンでも動くように、代わりに CPU で初期化しています。
+
+```python
+gs.init(backend=gs.gpu)
+```
+
+平面とアームは、[こんにちは、Genesis World](./hello-genesis-world.mdx)とまったく同じように記述します。エンティティ（entity）はすべての環境で同じなので、コピーの数はシーンをビルドするときに選びます。
+
+```python
+# create 20 parallel environments
+B = 20
+scene.build(n_envs=B, env_spacing=(1.0, 1.0))
+```
+
+[`n_envs`](api:gs.Scene.build) は環境の数です。`n_envs=0` では、シーンにバッチ次元はまったくありません。`env_spacing` は、ビューアー上で環境をグリッド状に並べる間隔で、x と y の方向にメートル単位で指定します。これが変えるのは見た目だけで、すべての環境は同じワールド位置で、同じ初期状態からシミュレーションされます。
+
+環境は互いに独立しています。各環境はすべてのエンティティの状態を個別に持ち、`scene.step()` はすべての環境をまとめて進めます。
+
+## バッチ化されたテンソルの形状 {/* #batched-tensor-shapes */}
+
+シーンが `n_envs > 0` になると、環境ごとの値にはすべて先頭にバッチ次元が付きます。このドキュメントでは形状を `([n_envs,] ...)` と書き、角括弧の次元はシーンがバッチ化されている場合にだけ存在します。
+
+```python
+q = franka.get_dofs_position()  # shape ([n_envs,] n_dofs) -> (20, 9) here
+```
+
+下で自由度（degree of freedom）と環境を選ぶと、ゲッターが読み取る値と、ゲッターが返す形状を確認できます。
+
+<BatchShapes />
+
+指令も同じ規則に従います。[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) は形状 `([n_envs,] n_dofs)` の目標値を受け取ります。そのため、20 台のアームすべてを 1 つの構成に動かすには、9 自由度の姿勢を 1 つ、バッチ全体に並べて複製します。
+
+```python
+# control all the robots
+franka.control_dofs_position(
+    torch.tile(torch.tensor([0, 0, 0, -1.0, 0, 1.0, 0, 0.02, 0.02], device=gs.device), (B, 1)),
+)
+```
+
+`gs.device` は、`gs.init()` が選んだ PyTorch のデバイスです。テンソルはこのデバイス上に作成します。Genesis World は NumPy 配列や他のデバイス上のテンソルを呼び出しのたびに GPU にコピーし、バッチサイズが大きいと、そのコピーがステップのコストの大半を占めるからです。
+
+## 一部の環境の制御 {/* #control-a-subset-of-environments */}
+
+一部の環境だけを操作するには、`envs_idx` を渡します。すると、指令のバッチ次元は選んだ環境の数に一致し、他の環境は以前の目標値を保持します。
+
+```python
+franka.control_dofs_position(
+    torch.zeros(3, 9, device=gs.device),
+    envs_idx=torch.tensor([1, 5, 7], device=gs.device),
+)
+```
+
+`get_dofs_*`、`set_dofs_*`、`control_dofs_*` のメソッドは、すべて `envs_idx` を受け取ります。学習中は環境ごとにエピソードの終わる時刻が異なり、`envs_idx` を使って、終わった環境だけをリセットします。
+
+## スケールアップ {/* #scale-up */}
+
+スループットを上げるには、ビューアーを閉じて `n_envs` を増やします。1 つの GPU で数万の環境を実行できます。メモリは `n_envs` とともに増えるので、GPU のメモリが不足したら `n_envs` を減らします。手元のハードウェアでスループットを測るには、[`examples/speed_benchmark`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) のスクリプトを実行し、[シミュレーション性能のプロファイリング](../performance/profiling.mdx)を読みます。
+
+Genesis World は、シミュレーション速度を 1 秒あたりのステップ数（FPS）として、全環境の合計と環境あたりの値でログに出力します。この出力を止めるには、`gs.Scene` に `profiling_options=gs.options.ProfilingOptions(show_FPS=False)` を渡します。
+
+## 関連項目 {/* #see-also */}
+
+- [トラブルシューティング](./troubleshooting.mdx): 最初のシーンで起きるエラーと、バグの報告方法。
+- [効率的な環境](../performance/efficient-environments.mdx): 学習ループを GPU 上に保つ方法。
+- [方策の学習](../policy-training/index.mdx): 並列環境で方策を学習する方法。

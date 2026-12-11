@@ -1,0 +1,47 @@
+---
+sidebar_position: 4.5
+source_hash: 547aa740c3cb
+---
+
+# 예제
+
+genesis-world 저장소의 [`examples/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples) 디렉터리에는 기능마다 독립적으로 실행되는 스크립트가 있습니다. [홈페이지](/#examples)에서 그 녹화 영상을 재생합니다.
+
+## 예제 실행하기 {/* #running-an-example */}
+
+예제는 저장소 루트에서 실행합니다.
+
+```bash
+python examples/tutorials/hello_genesis.py
+```
+
+예제는 기본적으로 CPU에서 실행되므로 어떤 머신에서든 동작하며, GPU를 쓸 수 있는 예제는 `-g/--gpu`를 받습니다. 수천 개의 환경을 쓰는 학습이나 배치 렌더러처럼 GPU가 필요한 스크립트는 GPU를 직접 선택하며 백엔드 플래그를 받지 않습니다. 대부분의 튜토리얼은 플래그를 받지 않고, 나머지 스크립트는 공통 플래그 집합을 공유하되 각자 해당하는 플래그만 받습니다.
+
+| 플래그 | 동작 |
+|---|---|
+| `-v/--vis` | 뷰어를 엽니다 |
+| `-b/--num-envs` | 병렬 환경의 수를 설정합니다 |
+| `-s/--steps`, `-t/--seconds` | 실행 길이를 제한합니다 |
+| `-r/--record` | 동영상을 저장합니다 |
+| `-o/--output-dir` | 출력 위치를 옮깁니다 |
+
+스크립트는 실행한 디렉터리를 기준으로 `out/` 아래에 출력을 씁니다. 학습 스크립트는 체크포인트를 `logs/<exp-name>/` 아래에 저장하며, 대응하는 평가 스크립트가 그곳에서 체크포인트를 다시 읽습니다.
+
+## 디렉터리 {/* #directories */}
+
+| 디렉터리 | 내용 |
+|---|---|
+| [`tutorials/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/tutorials) | 시작하기와 안내서의 스크립트: 첫 씬, 시각화, 제어, 병렬 시뮬레이션, 역기구학(inverse kinematics), 연성체(soft body), 하이브리드 로봇 |
+| [`rigid/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rigid) | 강체 제어, 파지, 역기구학, 도메인 무작위화(domain randomization), 지형, 다중 GPU, 충돌 형상 |
+| [`sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors) | IMU, 접촉과 촉각, 조인트 토크, LiDAR, 깊이 카메라와 어안 카메라, 표면 거리, 온도 |
+| [`deformable/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/deformable) | 단독으로 쓰는 FEM 연성체와 PBD 연성체: 탄성 메시, 정점 구속 조건, 액체, 미분 가능한 롤아웃 |
+| [`coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling), [`sap_coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sap_coupling), [`ipc/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc) | 레거시 커플러, SAP 커플러, IPC 커플러를 사용한 강체, 천, 유체, 변형체 사이의 양방향 커플링 |
+| [`collision/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/collision) | 접촉이 많은 쌓기와 geom별 접촉 필터링 |
+| [`kinematic/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/kinematic) | 명령된 자세를 그 자세를 추종하는 로봇 옆에 보여 주는 kinematic 엔티티(entity) |
+| [`rendering/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rendering) | 렌더러와 표면, 움직이는 카메라와 따라가는 카메라, 동적 텍스처, 렌더링 속도 |
+| [`drone/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/drone) | 쿼드로터 비행, PID 제어기, 키보드 제어, RL로 학습한 호버링 정책 |
+| [`locomotion/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/locomotion), [`manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation) | 걷는 Go2와 파지하는 Franka의 RL 파이프라인, 후자는 행동 복제 포함 |
+| [`usd/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/usd) | 에셋 하나부터 주방까지의 USD 가져오기 |
+| [`viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin) | 마우스로 물체 끌기, 메시 위의 점 선택, 키보드 제어를 위한 뷰어 플러그인 |
+| [`gui/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/gui) | 재생 컨트롤, 조인트 슬라이더, 엔티티 브라우저, 사용자 정의 패널이 있는 GUI 패널 |
+| [`speed_benchmark/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) | 처리량 벤치마크 |

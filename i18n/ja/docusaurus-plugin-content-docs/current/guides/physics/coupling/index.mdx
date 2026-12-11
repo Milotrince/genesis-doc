@@ -1,0 +1,74 @@
+---
+source_hash: 6fb1a51f4f1f
+---
+
+# カップリング
+
+各ソルバーは自分のエンティティ（entity）だけを進めるので、**カプラー**がなければ剛体のグリッパーと有限要素法（finite element method、FEM）のブロックは互いをすり抜けます。カプラーは異なるソルバーに属するエンティティ間の接触を解決し、両者の整合を保つ運動量をやり取りします。1 つのカプラーがシーン全体を担当し、`coupler_options` の型がそのカプラーを選びます。
+
+```python
+import genesis as gs
+
+scene = gs.Scene(
+    coupler_options=gs.options.SAPCouplerOptions(),  # omit for the default legacy coupler
+)
+```
+
+## カプラーが実行される位置 {/* #where-the-coupler-runs */}
+
+Genesis World は `scene.step()` を毎回サブステップに分割し、カプラーはサブステップごとに 1 回、各ソルバーの更新の前半と後半の間で実行されます。
+
+<Diagram id="coupler-substep" />
+
+まず各ソルバーが自分のエンティティを単独で進め、次にカプラーが 2 つのソルバーのエンティティが接触している箇所の速度を補正し、最後に各ソルバーが補正後の状態からサブステップを完了します。レガシーカプラーは各補正を両側への力積として加えるので、流体を押した剛体のリンクも流体から押し返されます。
+
+## カプラーの選択 {/* #choosing-a-coupler */}
+
+Genesis World には 3 つのカプラーがあり、いずれも [`BaseCouplerOptions`](api:genesis.options.solvers.BaseCouplerOptions) のサブクラスで設定します。[`coupler_options`](api:genesis.engine.scene.Scene) を指定せずにビルドしたシーンはレガシーカプラーを使います。レガシーカプラーは対応するソルバーの組が最も多く、ステップあたりのコストが最も低いので、デフォルトになっています。
+
+| カプラー | 接触モデル | 用途 | 必要なもの |
+|---|---|---|---|
+| **レガシー**（デフォルト） | 剛体の各 geom の符号付き距離場に対する速度の力積 | 剛体と MPM、SPH、PBD、FEM の組、および粒子ソルバー同士のすべての組 | なし |
+| **[SAP](./sap-coupler.mdx)** | Semi-Analytic Primal（SAP）。[Drake](https://drake.mit.edu/) に由来する凸な接触の求解 | 変形体の把持など、持続的な荷重がかかる剛体と FEM の接触 | 陰的な FEM ソルバー |
+| **[IPC](./ipc-coupler.mdx)** | 増分ポテンシャル接触（incremental potential contact、IPC）。バリア（barrier）に基づくモデル | 決して交差してはならない布や、大変形するソフトボディ（soft body） | `pyuipc` パッケージ |
+
+<CouplingMatrix />
+
+SAP と IPC は、ソルバー間の接触以外も置き換えます。SAP は、剛体ソルバーの剛体同士の接触と等式拘束も同じ求解の中で解きます。IPC は、カップリングするすべての剛体をアフィンボディ（affine body）として独自のワールドに移します。SAP も IPC も、物質点法（material point method、MPM）、平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）、位置ベース動力学（position-based dynamics、PBD）のエンティティはカップリングしないので、粒子を含むシーンではレガシーカプラーを使い続けます。
+
+## レガシーカプラーの調整 {/* #tuning-the-legacy-coupler */}
+
+レガシーカプラーは、各剛体エンティティの [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) マテリアルから 3 つの係数を読み取ります。
+
+- [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness) は、剛体の表面が近くの粒子にどこまで及ぶかを設定します。押す力は `exp(-distance / coup_softness)` で減衰します。値を大きくすると、表面から離れた位置から押し始め、押し方が柔らかくなります。
+- [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction) は、表面に沿った粒子の接線方向の滑りを制限します。粒子が表面から滑り落ちずに表面をつかむべき場合は、値を大きくします。
+- [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution) は、粒子を表面で跳ね返らせます。0 以外の値はカップリングを不安定にすることがあり、Genesis World はその値に警告を記録するので、跳ね返りが必要な場合を除き 0 のままにします。
+
+剛体と SPH の液体の接触では、この 3 つはいずれも使われません。この場合、レガシーカプラーは剛体の表面を液体の境界としてモデル化するからです。
+
+## ソルバーの組の有効化と無効化 {/* #enabling-and-disabling-solver-pairs */}
+
+レガシーカプラーは、両方のソルバーがエンティティを持ち、[`LegacyCouplerOptions`](api:genesis.options.solvers.LegacyCouplerOptions) でその組のフラグが設定されているときに、その組を有効にします。フラグのデフォルトはすべて `True` なので、無効にする組だけを指定します。
+
+```python
+scene = gs.Scene(
+    coupler_options=gs.options.LegacyCouplerOptions(
+        rigid_mpm=False,  # MPM particles pass through rigid bodies
+    ),
+)
+```
+
+フラグは `rigid_mpm`、`rigid_sph`、`rigid_pbd`、`rigid_fem`、`mpm_sph`、`mpm_pbd`、`fem_mpm`、`fem_sph` です。不要な組は無効にして、カプラーが毎サブステップのその組の接触処理を省くようにします。特定の剛体エンティティをすべてのカップリングから除外するには、そのマテリアルに `needs_coup=False` を渡します。
+
+:::note
+
+FEM と剛体、MPM、SPH のエンティティとのカップリングは勾配を伝えないので、そのいずれかが有効な状態で `requires_grad=True` のシーンをビルドすると例外が送出されます。微分可能なシーンに FEM のエンティティを残すには、`rigid_fem`、`fem_mpm`、`fem_sph` を `False` に設定します。SAP と IPC はまったく勾配を伝えません。
+
+:::
+
+## 関連項目 {/* #see-also */}
+
+- [SAP カプラー](./sap-coupler.mdx)と [IPC カプラー](./ipc-coupler.mdx): 2 つの専用のカプラーの設定とパラメーター。
+- [変形体と流体](../deformables-and-fluids.mdx): カプラーがつなぐソルバー。
+- [非剛体ソルバー](../../../concepts/physics/soft-solvers/index.mdx): それらのソルバーが積分するモデル。
+- [`examples/coupling`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling): ソルバー間の組ごとの実行可能なスクリプト。

@@ -1,0 +1,98 @@
+# Terms of the French translation, used as guide.fr.md describes.
+# keep: specialist terms that stay in English, like identifiers, product names and acronyms.
+# terms: common words and loanwords, written without English after them.
+# specialist: specialist terms, written with the English in parentheses at their first use on a page.
+keep:
+  - Genesis World
+  - Genesis
+  - Nyx
+  - Quadrants
+  - geom
+  - morph
+  - armature
+  - taxel
+  - asset (un asset)
+  - weld, connect and screw (equality constraint types)
+  - every API name, option name and code identifier
+
+terms:
+  scene: scène
+  link: segment
+  joint: articulation
+  material: matériau
+  surface: surface
+  solver: "solveur (rigid solver: solveur de corps rigides, constraint solver: solveur de contraintes)"
+  sensor: capteur
+  recorder: enregistreur
+  viewer: visionneuse
+  visualizer: visualiseur
+  camera: caméra
+  renderer: moteur de rendu
+  rasterizer: rastériseur
+  ray tracer: lanceur de rayons
+  environment (a parallel environment): environnement
+  options (an options class): options
+  build (the scene): "construire (noun: construction)"
+  step (the simulation): pas (de simulation), avancer d'un pas
+  timestep: pas de temps
+  parallel simulation: simulation parallèle
+  rigid body: corps rigide
+  actuator: actionneur
+  gain: gain
+  damping: amortissement
+  stiffness: raideur
+  contact: contact
+  friction: frottement
+  constraint: contrainte
+  collision detection: détection de collisions
+  deformable: déformable
+  fluid: fluide
+  particle: particule
+  texture: texture
+  mesh: maillage
+  quaternion: quaternion
+  Euler angles: angles d'Euler
+  gravity: gravité
+  tensor: tenseur
+  batch: lot
+  policy: politique
+  legacy: historique
+  conventions: conventions
+  see also: voir aussi
+  measured value: valeur mesurée
+  imperfections: imperfections
+  waypoint: point de passage
+  substep: sous-pas
+  pose: pose
+  orientation: orientation
+  end-effector: effecteur terminal
+  Jacobian: jacobienne
+  hook: hook
+
+specialist:
+  friction cone: cône de frottement
+  mass matrix: matrice de masse
+  forward kinematics: cinématique directe
+  inverse kinematics: cinématique inverse
+  motion planning: planification de mouvement
+  soft body: corps mou
+  elastomer: élastomère
+  reinforcement learning: apprentissage par renforcement
+  domain randomization: randomisation de domaine
+  differentiable simulation: simulation différentiable
+  ground truth: vérité terrain
+  entity: entité
+  dof (degree of freedom): degré de liberté
+  coupler: "coupleur (legacy coupler: coupleur historique, IPC coupler: coupleur IPC, SAP coupler: coupleur SAP)"
+  configuration space: espace des configurations
+  broad phase: phase large
+  narrow phase: phase étroite
+  contact island: îlot de contact
+  hibernation: mise en veille
+  affine body: corps affine
+  barrier (IPC): "barrière (barrier distance: distance de barrière)"
+  FEM (finite element method): méthode des éléments finis
+  MPM (material point method): méthode des points matériels
+  SPH (smoothed particle hydrodynamics): hydrodynamique des particules lissées
+  PBD (position-based dynamics): dynamique basée sur les positions
+  IPC (incremental potential contact): contact à potentiel incrémental

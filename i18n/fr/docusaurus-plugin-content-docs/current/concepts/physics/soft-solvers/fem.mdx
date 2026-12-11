@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+source_hash: 98f3d9809442
+---
+
+# FEM
+
+Le solveur de la méthode des éléments finis (finite element method, FEM) maille chaque entité (entity) en tétraèdres et calcule la déformation de chaque tétraèdre à partir des positions de ses quatre sommets. Le modèle constitutif du matériau transforme cette déformation en forces sur les sommets. Chaque sous-pas fait ensuite avancer les sommets, soit par une mise à jour explicite, soit par une résolution implicite.
+
+<Diagram id="fem-substep" />
+
+Le matériau d'une entité, [`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic), [`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle) ou [`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth), sélectionne le solveur FEM, et [`gs.options.FEMOptions`](api:genesis.options.solvers.FEMOptions) le configure. Cette poutre en porte-à-faux est encastrée à une extrémité et fléchit sous la gravité :
+
+```python
+import genesis as gs
+
+gs.init()
+scene = gs.Scene(fem_options=gs.options.FEMOptions(use_implicit_solver=True))
+
+beam_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.5, 0.06, 0.06)),
+    material=gs.materials.FEM.Elastic(E=1e6, nu=0.2, model="linear_corotated"),
+)
+# The box spans -0.25 to 0.25 m along x in the frame of its morph, so this clamps its left end
+beam_spec.select(gs.indices.Vertex.in_box((-0.25, -0.03, -0.03), (-0.249, 0.03, 0.03))).set_is_fixed(True)
+beam = scene.add_entity(spec=beam_spec)
+
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## Éléments tétraédriques {/* #tetrahedral-elements */}
+
+Quand vous ajoutez une entité, Genesis World tétraédrise la surface de son morph avec TetGen et met le résultat en cache sur disque. Le morph fixe la qualité du maillage : [`maxvolume`](api:genesis.options.morphs.Box.maxvolume) plafonne le volume d'un tétraèdre, si bien qu'une valeur plus petite donne plus d'éléments, une résolution plus fine de la déformation et un coût plus élevé par sous-pas.
+
+Chaque tétraèdre est un **élément**. À la construction, le solveur stocke deux grandeurs par élément à partir des positions au repos de ses sommets $\mathbf x_0, \dots, \mathbf x_3$ : l'inverse $\mathbf B$ de la matrice des arêtes au repos $[\,\mathbf x_0 - \mathbf x_3,\ \mathbf x_1 - \mathbf x_3,\ \mathbf x_2 - \mathbf x_3\,]$, et le volume au repos $V$. Un élément dont les sommets sont ordonnés dans le mauvais sens lève une erreur à la construction. La masse est concentrée sur les sommets : chaque élément donne $\rho V / 4$ à chacun de ses quatre sommets.
+
+Pendant la simulation, le [gradient de déformation](./index.mdx#deformation-and-stress) d'un élément est la matrice des arêtes déformée $\mathbf D$, construite de la même façon à partir des positions actuelles, multipliée par $\mathbf B$ :
+
+$$\mathbf F = \mathbf D\,\mathbf B, \qquad J = \det \mathbf F .$$
+
+$\mathbf F$ est constant sur l'élément, car le déplacement à l'intérieur d'un tétraèdre est linéaire en ses quatre sommets. Le modèle du matériau donne la première contrainte de Piola-Kirchhoff $\mathbf P = \partial\psi/\partial\mathbf F$, et l'élément applique $-V\,\mathbf P\,\mathbf B^\top$ à ses trois premiers sommets, une colonne chacun, et l'opposé de leur somme au quatrième. Ses forces ont donc une somme nulle et conservent la quantité de mouvement.
+
+## Modèles élastiques {/* #elastic-models */}
+
+[`model`](api:genesis.engine.materials.FEM.elastic.Elastic.model) sélectionne la densité d'énergie de déformation $\psi(\mathbf F)$ à partir des coefficients de Lamé $\mu$ et $\lambda$, que Genesis World déduit de [`E`](api:genesis.engine.materials.FEM.elastic.Elastic.E) et [`nu`](api:genesis.engine.materials.FEM.elastic.Elastic.nu). Nous utilisons `"linear"` par défaut.
+
+- **`"linear"` :** $\psi = \mu\lVert\boldsymbol\varepsilon\rVert_F^2 + \tfrac{\lambda}{2}(\operatorname{tr}\boldsymbol\varepsilon)^2$ avec la petite déformation $\boldsymbol\varepsilon = \tfrac12(\mathbf F + \mathbf F^\top) - \mathbf I$. Sa contrainte est linéaire en $\mathbf F$ et sa hessienne est constante. $\boldsymbol\varepsilon$ n'est nul que pour l'identité, si bien qu'un élément tourné paraît déformé : sous une grande rotation, le modèle produit une contrainte parasite, et l'élément grossit.
+- **`"stable_neohookean"` :** $\psi = \tfrac12\left[\mu(\lVert\mathbf F\rVert_F^2 - 3) + \lambda'(J - \alpha)^2\right]$, avec $\lambda' = \lambda + \mu$ et $\alpha = 1 + \mu/\lambda'$. Le décalage de $\lambda$ lui donne la raideur du modèle linéaire sous de petites déformations, et $\alpha$ laisse la forme au repos sans contrainte. L'énergie ne contient pas de logarithme de $J$ : elle reste donc finie pour un élément dégénéré ou retourné, ce qui convient aux grandes déformations et aux contacts intenses.
+- **`"linear_corotated"` :** l'énergie linéaire, mesurée dans le repère de l'élément. Le solveur extrait la rotation $\mathbf R$ de la décomposition polaire de $\mathbf F$ au début de chaque sous-pas, et évalue $\boldsymbol\varepsilon = \tfrac12(\mathbf R^\top\mathbf F + \mathbf F^\top\mathbf R) - \mathbf I$. Les rotations ne coûtent alors aucune énergie, et la réponse à l'étirement reste linéaire.
+
+La figure ci-dessous exécute les trois modèles sur une poutre de triangles sous gravité, chaque formule de contrainte étant ramenée des tétraèdres aux triangles. À `E` et `nu` égaux, la poutre linéaire descend plus bas et s'étire en fléchissant, tandis que les poutres Neo-Hookéenne stable et corotationnelle gardent leur aire :
+
+<FemBeam />
+
+Le solveur explicite évalue la contrainte d'un modèle, et le solveur implicite aussi sa hessienne. Chacun est implémenté pour deux des trois modèles :
+
+| `model` | Solveur explicite | Solveur implicite |
+|---|---|---|
+| `"linear"` | Oui | Oui |
+| `"stable_neohookean"` | Oui | Non : le noyau lève une erreur à la compilation |
+| `"linear_corotated"` | Non : le noyau lève une erreur à la compilation | Oui |
+
+## Intégration explicite {/* #explicit-integration */}
+
+Le solveur explicite est le solveur par défaut (`use_implicit_solver=False`). Chaque sous-pas de durée $\Delta t$ met à jour la vitesse de chaque sommet à partir des forces élastiques, puis la position à partir de la nouvelle vitesse :
+
+$$\mathbf v \leftarrow e^{-\Delta t\,c}\left(\mathbf v + \Delta t\,\mathbf f / m\right) + \Delta t\,\mathbf g, \qquad \mathbf x \leftarrow \mathbf x + \Delta t\,\mathbf v,$$
+
+où $c$ est [`damping`](api:genesis.options.solvers.FEMOptions.damping), un taux de décroissance de la vitesse en 1/s qui laisse la gravité de côté. Un sous-pas coûte un passage sur les éléments et un sur les sommets, sans résolution linéaire.
+
+La mise à jour n'est stable que tant que le sous-pas est plus court que le temps que met une onde élastique à traverser le plus petit élément. Ce temps diminue quand `E` augmente, quand `nu` approche 0,5 et quand les éléments rétrécissent : un corps raide ou finement maillé demande donc de nombreux sous-pas courts. Quand les positions deviennent NaN, Genesis World signale une erreur et suggère un pas de temps plus court. Réglez l'intervalle du solveur avec [`dt`](api:genesis.options.solvers.FEMOptions.dt) sur `FEMOptions`, ou avec [`substeps`](api:genesis.options.solvers.SimOptions.substeps) sur `SimOptions`.
+
+## Intégration implicite {/* #implicit-integration */}
+
+Avec [`use_implicit_solver=True`](api:genesis.options.solvers.FEMOptions.use_implicit_solver), chaque sous-pas effectue un pas d'Euler implicite. Le solveur trouve les positions finales $\mathbf x$ qui minimisent l'énergie incrémentale
+
+$$E(\mathbf x) = \sum_i \frac{m_i}{2\Delta t^2}\lVert\mathbf x_i - \tilde{\mathbf x}_i\rVert^2 + \sum_e V_e\,\psi(\mathbf F_e) + E_\text{damping}(\mathbf x),$$
+
+où $\tilde{\mathbf x}_i = \mathbf x_i^n + \Delta t\,\mathbf v_i^n + \Delta t^2\,\mathbf g$ est la position que chaque sommet atteindrait sans force élastique. La nouvelle vitesse est le déplacement divisé par $\Delta t$. Le pas reste stable pour un sous-pas bien plus long que la limite explicite : un corps raide s'exécute donc avec peu de sous-pas, au prix d'une résolution linéaire par sous-pas.
+
+Le solveur minimise $E$ par la méthode de Newton. Chaque itération de Newton résout le système linéaire de la hessienne par un gradient conjugué préconditionné (preconditioned conjugate gradient, PCG). Le préconditionneur combine les blocs diagonaux 3 × 3 de la hessienne avec une correction grossière sur les mouvements rigides de groupes de sommets de chaque entité. Ces options de `FEMOptions` pilotent la résolution :
+
+| Option | Défaut | Effet |
+|---|---|---|
+| [`n_newton_iterations`](api:genesis.options.solvers.FEMOptions.n_newton_iterations) | `1` | Itérations de Newton par sous-pas. |
+| [`newton_dx_threshold`](api:genesis.options.solvers.FEMOptions.newton_dx_threshold) | `1e-6` m | Un environnement cesse d'itérer dès que ses sommets bougent de moins que cette valeur en une itération, en moyenne quadratique. |
+| [`n_pcg_iterations`](api:genesis.options.solvers.FEMOptions.n_pcg_iterations) | `500` | Itérations PCG par itération de Newton. |
+| [`pcg_threshold`](api:genesis.options.solvers.FEMOptions.pcg_threshold) | `1e-6` en simple précision, `1e-9` en double | La réduction du carré du résidu à laquelle PCG s'arrête. L'erreur de position varie comme sa racine carrée. |
+| [`n_linesearch_iterations`](api:genesis.options.solvers.FEMOptions.n_linesearch_iterations) | `0` | Pas de rebroussement après chaque pas de Newton. À `0`, chaque pas de Newton est pris en entier. |
+
+Les deux modèles du solveur implicite ont une énergie quadratique en les positions finales : le modèle linéaire toujours, et le modèle corotationnel parce qu'il fige $\mathbf R$ au début du sous-pas. La hessienne est alors constante au sein d'un sous-pas, et une itération de Newton résolue jusqu'à `pcg_threshold` atteint le minimum. C'est pourquoi nous utilisons par défaut une itération sans recherche linéaire. Un muscle garde aussi l'énergie quadratique (voir [Muscles](#muscles)).
+
+Le solveur implicite amortit avec le modèle de Rayleigh, $E_\text{damping}$ ajoutant un terme de masse et un terme de raideur :
+
+$$E_\text{damping} = \sum_i \frac{\alpha\,m_i}{2\Delta t}\lVert\mathbf x_i - \mathbf x_i^n\rVert^2 + \sum_e \frac{\beta\,V_e}{2\Delta t}\,\delta\mathbf F_e : \frac{\partial^2\psi}{\partial\mathbf F^2} : \delta\mathbf F_e ,$$
+
+où $\delta\mathbf F_e$ est la variation de $\mathbf F_e$ sur le sous-pas. [`damping_alpha`](api:genesis.options.solvers.FEMOptions.damping_alpha) ($\alpha$, par défaut `0.5`) ralentit chaque mouvement proportionnellement à la masse, et [`damping_beta`](api:genesis.options.solvers.FEMOptions.damping_beta) ($\beta$, par défaut `5e-4`) amortit la déformation proportionnellement à la raideur, si bien qu'il retire d'abord les vibrations rapides d'un maillage raide. `damping` ne s'applique qu'au solveur explicite.
+
+Choisissez le solveur implicite pour les corps raides, pour les pas de temps longs, et pour le contact par le coupleur (coupler) SAP, qui l'exige. Choisissez le solveur explicite pour le modèle Neo-Hookéen stable, ou pour des corps mous (soft bodies) aux sous-pas courts qu'une scène utilise de toute façon.
+
+## Muscles {/* #muscles */}
+
+`FEM.Muscle` est `FEM.Elastic` avec des fibres. Chaque élément porte une direction de fibre au repos $\mathbf m$, `(0, 0, 1)` par défaut, et un groupe musculaire, parmi [`n_groups`](api:genesis.engine.materials.FEM.muscle.Muscle.n_groups). L'activation $a$ de son groupe ajoute une contrainte active le long de la fibre, avec une raideur $k$ égale à `E` :
+
+$$\mathbf P_\text{active} = k\,a\,\mathbf d\,\mathbf m^\top, \qquad \mathbf d = \frac{\mathbf F\mathbf m}{\lVert\mathbf F\mathbf m\rVert},$$
+
+si bien qu'un $a$ positif contracte l'élément selon $\mathbf d$, la direction déformée de la fibre. Le solveur explicite prend $\mathbf d$ à partir du $\mathbf F$ actuel. Le solveur implicite le prend au début du sous-pas, ce qui garde l'énergie quadratique en les positions finales. Réglez les groupes et les directions avec [`set_muscle`](api:genesis.engine.entities.fem_entity.FEMEntity.set_muscle), et l'activation avant chaque pas avec [`set_actuation`](api:genesis.engine.entities.fem_entity.FEMEntity.set_actuation). [Actionnement musculaire](../../../guides/physics/muscle-actuation.mdx) couvre la boucle de commande.
+
+## Sommets contraints {/* #constrained-vertices */}
+
+[`set_vertex_constraints`](api:genesis.engine.entities.fem_entity.FEMEntity.set_vertex_constraints) maintient des sommets à des positions cibles, ou leur fait suivre un segment rigide. Avec le solveur explicite, une contrainte dure fixe la position d'un sommet à sa cible et sa vitesse à zéro après chaque sous-pas. Une contrainte souple tire le sommet avec un ressort à amortissement critique de raideur $k$, intégré par Euler implicite pour rester stable quel que soit $k$. Le solveur implicite maintient les sommets des deux types à leurs cibles pendant toute sa résolution. [`max_vertex_constraints`](api:genesis.options.solvers.FEMOptions.max_vertex_constraints) plafonne les sommets contraints par environnement, en plus de ceux que fixe la spécification de l'entité.
+
+## Tissus et coupleur IPC {/* #cloth-and-the-ipc-coupler */}
+
+`FEM.Cloth` simule une coque mince, et ne fonctionne qu'avec le [coupleur IPC](../../../guides/physics/coupling/ipc-coupler.mdx). L'entité garde comme éléments les triangles du maillage de surface soudé, sans tétraédrisation. Le coupleur IPC la simule comme une coque de Baraff-Witkin à limitation de déformation réglée par [`thickness`](api:genesis.engine.materials.FEM.cloth.Cloth.thickness), en mètres, avec un terme de flexion quand [`bending_stiffness`](api:genesis.engine.materials.FEM.cloth.Cloth.bending_stiffness) est renseigné.
+
+Avec le coupleur IPC, le solveur FEM saute ses propres forces et sa propre résolution, et le coupleur simule lui-même chaque entité FEM : une entité volumique avec son propre modèle Neo-Hookéen stable issu de `E` et `nu`, quel que soit `model`. L'intégration, l'amortissement et les options de résolution de cette page n'ont alors aucun effet. Utilisez le coupleur IPC quand des entités FEM doivent rester sans interpénétration entre elles, avec des tissus ou avec des corps rigides.
+
+## Pour aller plus loin {/* #further-reading */}
+
+Le livre gratuit [Physics-Based Simulation](https://phys-sim-book.github.io/) établit les méthodes de cette page :
+
+- [Strain energy](https://phys-sim-book.github.io/hyperelasticity/strain-energy/strain_energy.html) : les densités d'énergie, l'invariance par rotation et la décomposition polaire.
+- [Linear finite elements](https://phys-sim-book.github.io/finite-element-method/linear-finite-elements/linear_FEM.html) : le gradient de déformation d'un élément linéaire, la matrice de masse (mass matrix) et les forces élastiques.
+- [3D elastodynamics](https://phys-sim-book.github.io/finite-element-method/3d-elastodynamics/3d_elastodynamics.html) : la même discrétisation sur des tétraèdres.
+- [Implicit time integration](https://phys-sim-book.github.io/simulation-with-optimization/discrete-space-and-time/implicit_time_integration.html) : Euler implicite, que le solveur implicite résout comme une minimisation.
+
+## Références {/* #references */}
+
+- Smith, B., Goldade, T., Kim, T. "Stable Neo-Hookean Flesh Simulation." ACM TOG 2018.
+
+## Voir aussi {/* #see-also */}
+
+- [Solveurs de corps mous](./index.mdx) : le gradient de déformation et les coefficients de Lamé que partagent tous les solveurs de corps mous.
+- [Déformables et fluides](../../../guides/physics/deformables-and-fluids.mdx) : construire et exécuter une entité FEM dans une scène.
+- [Coupleur SAP](../../../guides/physics/coupling/sap-coupler.mdx) : le contact rigide-FEM avec le solveur implicite.

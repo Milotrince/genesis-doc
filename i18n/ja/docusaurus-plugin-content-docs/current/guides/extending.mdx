@@ -1,0 +1,98 @@
+---
+sidebar_position: 10
+source_hash: 0cad487b497c
+---
+
+# Genesis World の拡張
+
+Genesis World の上に作られたパッケージは、GPU バッファ、レンダラー、バックグラウンドサービスなど、Genesis World が動作するバックエンドに依存する独自のリソースを持つことがよくあります。コールバックの組を登録すると、Genesis World は初期化時にそのリソースを作成し、破棄時に解放します。
+
+## モジュールの登録 {/* #registering-a-module */}
+
+`gs.register_external_module(init_fun, destroy_fun)` は、引数を取らない 2 つの呼び出し可能オブジェクトを受け取ります。
+
+```python
+import genesis as gs
+
+
+def my_init():
+    ...  # allocate resources that depend on the backend and the device
+
+
+def my_destroy():
+    ...  # release them
+
+
+gs.register_external_module(my_init, my_destroy)
+
+gs.init(backend=gs.gpu)  # runs my_init() after the core initialization
+# ... use Genesis World and your package ...
+gs.destroy()  # runs my_destroy()
+```
+
+Genesis World は、登録が解除されるまで `gs.init()` のたびにその最後で `init_fun` を呼び出します。登録時にすでに初期化済みであれば、その場で呼び出します。`destroy_fun` は `gs.destroy()` から呼び出され、`gs.destroy()` はインタプリターの通常終了時にも実行されるので、`gs.destroy()` を一度も呼ばなくても解放の処理は実行されます。セットアップが 1 回の初期化の一部として順番どおりに実行されるよう、できるだけ `gs.init()` の前に登録してください。
+
+`gs.unregister_external_module(init_fun, destroy_fun)` はこの組の登録を解除します。レジストリは 2 つの関数オブジェクトで登録を識別するので、後から同じものを渡せないラムダではなく、名前付きの関数を渡すか、参照を保持しておいてください。
+
+```python
+gs.unregister_external_module(my_init, my_destroy)
+```
+
+## カスタムレコーダーの作成 {/* #writing-a-custom-recorder */}
+
+組み込みの[レコーダー](./sensing/recorders.mdx)は、ファイルへの書き出しとプロットの描画を行います。それ以外の方法でデータを記録するには、`genesis.recorders.base_recorder.Recorder` のサブクラスを作り、そのための `RecorderOptions` サブクラスを定義し、`@register_recording(MyRecorderOptions)` でその組を登録します。すると `scene.add_recorder(data_func, MyRecorderOptions(...))` は、オプションの型から、作成したレコーダーを選びます。
+
+レコーダーのライフサイクルはシーンが管理します。以下のメソッドは実装するだけで、自分では呼び出しません。
+
+| メソッド | 呼び出されるタイミング |
+|---|---|
+| `__init__(manager, options, data_func)` | `scene.add_recorder()` から 1 回。このシグネチャを変えないでください |
+| `build()` | `scene.build()` の中で 1 回。ファイルを開いたりウィジェットを作成したりします |
+| `process(data, cur_time)` | サンプルごと。`data` は NumPy 配列に変換済みで、`cur_time` はシミュレーション時刻（秒）です |
+| `cleanup()` | `scene.stop_recording()` が記録を止めたとき。`build()` で開いたものを閉じます |
+| `reset(envs_idx=None)` | `scene.reset()` が環境 `envs_idx` をリセットしたとき。`None` のときはすべての環境です |
+
+レコーダーは `run_in_thread` プロパティも定義します。`True` ならサンプルをバックグラウンドスレッドで処理し、その場合レコーダーはすべてのプラットフォームでスレッドセーフである必要があります。`False` ならステップを進めるスレッドで処理します。
+
+```python
+import genesis as gs
+from genesis.recorders import register_recording
+from genesis.recorders.base_recorder import Recorder
+
+
+class MyRecorderOptions(gs.recorders.RecorderOptions):
+    pass
+
+
+@register_recording(MyRecorderOptions)
+class MyRecorder(Recorder):
+    def __init__(self, manager, options, data_func):
+        super().__init__(manager, options, data_func)
+        self.data_buffer = []
+
+    @property
+    def run_in_thread(self):
+        return False
+
+    def build(self):
+        super().build()
+        self.data_buffer = []
+
+    def process(self, data, cur_time):
+        self.data_buffer.append({"time": cur_time, "data": data})
+
+    def cleanup(self):
+        print(f"Recorded {len(self.data_buffer)} samples")
+        self.data_buffer = []
+
+    def reset(self, envs_idx=None):
+        super().reset(envs_idx)
+        self.data_buffer = []
+```
+
+`RecorderOptions` はサンプリングレート `hz` をすでに持っており、基底クラスがこれをサンプル間のステップ数（整数）に変換します。
+
+## 関連項目 {/* #see-also */}
+
+- [カスタムセンサー](./sensing/custom-sensors/index.mdx): センサーの種類を追加する、もう 1 つの拡張ポイントです。
+- [レコーダー](../api/recording/recorder.mdx): `Recorder` 基底クラスのリファレンスです。

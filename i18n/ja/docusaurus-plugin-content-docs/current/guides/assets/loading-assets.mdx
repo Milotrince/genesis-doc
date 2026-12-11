@@ -1,0 +1,69 @@
+---
+sidebar_position: 1
+source_hash: 95c57cf40a84
+---
+
+# アセットの読み込み
+
+ロボット、剛体の物体、静的な背景など、シーンに置くもののほとんどはアセットファイルから **morph** を通じて読み込みます。morph はエンティティ（entity）の形状と初期姿勢を保持し、`scene.add_entity()` の第 1 引数として渡します。
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.1),
+)
+```
+
+| Morph | 形式 | 用途 |
+|---|---|---|
+| [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) | `.xml` | MuJoCo のロボットモデルとシーンモデル |
+| [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) | `.urdf`、`.xacro` | ロボットの記述。`.xacro` は読み込み時に展開される |
+| [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh) | `.obj`、`.stl`、`.dae`、`.glb`、`.gltf` | ジョイントを持たない物体 |
+| [`gs.morphs.USD`](api:genesis.options.morphs.USD) | `.usd`、`.usda`、`.usdc`、`.usdz` | Universal Scene Description のステージ。[USD アセットのインポート](./usd-import.mdx)を参照 |
+
+形状プリミティブの [`gs.morphs.Plane`](api:genesis.options.morphs.Plane)、[`Box`](api:genesis.options.morphs.Box)、[`Cylinder`](api:genesis.options.morphs.Cylinder)、[`Sphere`](api:genesis.options.morphs.Sphere)、そして手続き的に生成する [`Terrain`](api:genesis.options.morphs.Terrain) はファイルを必要としません。[`gs.morphs.Drone`](api:genesis.options.morphs.Drone) はドローンの URDF を[ドローンエンティティ](../physics/drones.mdx)として読み込みます。最初の読み込みは[こんにちは、Genesis World](../get-started/hello-genesis-world.mdx) で順を追って説明しています。
+
+## 姿勢とスケール {/* #pose-and-scale */}
+
+すべての morph は初期姿勢を、すべてのファイル morph はスケールを受け取ります。
+
+```python
+scene.add_entity(
+    gs.morphs.URDF(
+        file="urdf/go2/urdf/go2.urdf",
+        pos=(0, 0, 0.4),  # meters, world frame
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+- **`pos`:** 右手系で Z 軸が上のワールド座標系での位置（メートル）。
+- **`euler`:** SciPy に従う、外因性 x-y-z 角（度）による向き。代わりに **`quat`** を渡すとスカラー先頭の `(w, x, y, z)` クォータニオンで指定でき、`euler` より優先されます。
+- **`scale`:** 一様な倍率。`gs.morphs.Mesh` は軸ごとの `(sx, sy, sz)` タプルも受け取ります。
+
+座標系、回転、単位の完全な定義は、Y 軸が上のメッシュを Genesis World がどう変換するかも含めて[規約](../../concepts/conventions.mdx)にあります。
+
+## 固定ベースと自由ベース {/* #fixed-or-free-base */}
+
+MJCF ファイルはロボットのベースとワールドの間のジョイントを宣言するため、ベースが固定か浮遊かは記述どおりになります。URDF にはそのようなジョイントがありません。`fixed=True` を設定しない限り、そのベースは自由で、ワールドとの間は 6 **自由度**（degree of freedom）のジョイントになります。`gs.morphs.Mesh` も同様です。
+
+```python
+arm = scene.add_entity(gs.morphs.URDF(file="urdf/panda_bullet/panda.urdf", fixed=True))
+```
+
+URDF は、固定ジョイントで取り付けられたすべてのリンクを親に統合します。リンクが少ないほど、同じダイナミクスのまま高速にシミュレーションできるからです。統合されたリンクは自身の座標系を失うため、[逆運動学](../robot-control/ik-and-motion-planning.mdx)（inverse kinematics）のエンドエフェクター座標系のように名前で参照し続けるリンクは `links_to_keep` に列挙してください。すべてのリンクを保つには `merge_fixed_links=False` を設定します。
+
+## ファイルパスの解決 {/* #how-file-paths-are-resolved */}
+
+相対パスの `file` は、まず作業ディレクトリを基準に解決し、次に Genesis World に同梱のアセットディレクトリ（`genesis/assets`）を基準に解決します。そのため、`file="xml/franka_emika_panda/panda.xml"` でパッケージ同梱の Franka モデルが読み込まれます。どちらにも見つからないパスはエラーになります。
+
+MJCF と URDF の morph は、メモリ上で構築した記述も受け取ります。パスの代わりに XML 文字列か `xml.etree.ElementTree` の要素を渡します。XML としてパースできる文字列はモデルそのものとして読み込まれ、パスの解決は行われません。
+
+## 関連項目 {/* #see-also */}
+
+- [Morph](../../api/engine/entity/morph/index.mdx): すべての morph とそのオプション。
+- [USD アセットのインポート](./usd-import.mdx): USD ステージからのアーティキュレーション、マテリアル、衝突ジオメトリ。
+- [メッシュ処理](./mesh-processing.mdx): Genesis World がメッシュから衝突ジオメトリを構築する方法と、メッシュの衝突がおかしい、シミュレーションが遅い、読み込みが遅いときに変更すべき点。

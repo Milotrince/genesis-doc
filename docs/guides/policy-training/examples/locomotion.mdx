@@ -1,0 +1,178 @@
+---
+sidebar_position: 1
+---
+
+# Training a locomotion policy with RL
+
+<Video src="/media/videos/locomotion_eval.mp4" label="A Unitree Go2 walking forward in the viewer under the trained policy" />
+
+This tutorial trains a walking policy for the Unitree Go2 quadruped with reinforcement learning (RL), then replays it in the viewer. The pipeline is minimal on purpose: a gym-style environment, PPO from an external RL library, and a short evaluation loop, with simple reward terms. Treat it as a starting point for a locomotion stack, whose structure follows [Legged Gym](https://github.com/leggedrobotics/legged_gym).
+
+Three scripts make up the example:
+
+- [`go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py): the environment, with its scene, control, observations, rewards, and resets.
+- [`go2_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_train.py): the configuration and the training entry point.
+- [`go2_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_eval.py): loading a checkpoint and running the policy.
+
+## Prerequisites
+
+Training uses PPO from [rsl-rl](https://github.com/leggedrobotics/rsl_rl) and logs to TensorBoard. Install both next to Genesis World:
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+The scripts raise an `ImportError` at startup with an older `rsl-rl-lib`, because they rely on the observation groups and `TensorDict` observations of version 5.
+
+## Environment
+
+`Go2Env` owns a Genesis World [scene](../../../api/engine/scene.mdx) built with `n_envs` [parallel environments](../../get-started/parallel-simulation.mdx), and exposes `reset()` and `step(actions)`. Training runs thousands of robots on one GPU, so every buffer has a leading `n_envs` dimension, and the step stays batched on the device (see [Writing an efficient RL environment](../../performance/efficient-environments.mdx), which uses this environment as its reference).
+
+The constructor builds one scene for every environment, stepped at `dt = 0.02` s, the 50 Hz control rate of the real robot:
+
+```python title="examples/locomotion/go2_env.py"
+self.scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=self.dt,
+        substeps=2,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        enable_self_collision=False,
+        # For this locomotion policy, there are usually no more than 20 collision pairs. Setting a low value
+        # can save memory. Violating this condition will raise an exception.
+        max_collision_pairs=20,
+        tolerance=1e-5,
+    ),
+    # ... viewer and visualization options ...
+)
+# ... add the plane and the Go2 ...
+self.scene.build(n_envs=num_envs)
+```
+
+### Control
+
+A PD controller in joint space drives the 12 leg joints. The environment finds them by name and sets their gains once after the build, with `kp = 20` and `kd = 0.5` from the configuration:
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_dofs_kp([self.env_cfg["kp"]] * self.num_actions, self.motors_dof_idx)
+self.robot.set_dofs_kv([self.env_cfg["kd"]] * self.num_actions, self.motors_dof_idx)
+```
+
+The policy outputs an offset from the default standing pose, which `step` scales by `action_scale` (0.25 rad) and adds to that pose to form position targets:
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+Acting around a standing pose keeps early exploration near a stable stance, so the default run of 101 iterations is enough for a gait. The environment also applies the action of the previous step (`simulate_action_latency`), which reproduces the one-step (20 ms) actuation delay of the real Go2.
+
+### Observations
+
+After `scene.step()`, the environment reads the state of the robot, rotates the base velocities into the frame of the robot, and assembles a 45-dimensional observation, shape `(n_envs, 45)`. In order, it holds the base angular velocity and the gravity direction in the frame of the robot, then the command: target x and y velocity and target yaw rate. The offsets of the 12 joints from the default pose, their velocities, and the previous action follow:
+
+```python title="examples/locomotion/go2_env.py"
+self.obs_buf = torch.concatenate(
+    (
+        self.base_ang_vel * self.obs_scales["ang_vel"],  # 3
+        self.projected_gravity,  # 3
+        self.commands * self.commands_scale,  # 3
+        (self.dof_pos - self.default_dof_pos) * self.obs_scales["dof_pos"],  # 12
+        self.dof_vel * self.obs_scales["dof_vel"],  # 12
+        self.actions,  # 12
+    ),
+    dim=-1,
+)
+```
+
+Fixed scales bring the terms to comparable magnitudes before they reach the network. `get_observations()` wraps the buffer in a `TensorDict` under the key `"policy"`, the format rsl-rl expects.
+
+The **command** is the task: a target forward velocity, lateral velocity, and yaw rate for each environment, drawn at random within configured ranges on reset and every `resampling_time_s`. The default configuration pins every range to one command, forward at 0.5 m/s. Widen `lin_vel_x_range`, `lin_vel_y_range`, and `ang_vel_range` in `go2_train.py` to train a policy that follows any command in a range.
+
+### Rewards
+
+The reward is a weighted sum of six terms, each a method of the environment. Two reward the task, and four regularize the motion:
+
+| Term | Purpose | Scale |
+|---|---|---|
+| `tracking_lin_vel` | follow the commanded x and y velocity | `1.0` |
+| `tracking_ang_vel` | follow the commanded yaw rate | `0.2` |
+| `lin_vel_z` | penalize vertical bouncing | `-1.0` |
+| `base_height` | keep the base near its target height of 0.3 m | `-50.0` |
+| `action_rate` | penalize abrupt changes of action | `-0.005` |
+| `similar_to_default` | stay near the default joint pose | `-0.1` |
+
+The tracking terms take the exponential of the negative squared error, which rewards getting close without overweighting near-perfect tracking:
+
+```python title="examples/locomotion/go2_env.py"
+def _reward_tracking_lin_vel(self):
+    # Tracking of linear velocity commands (xy axes)
+    lin_vel_error = torch.sum(torch.square(self.commands[:, :2] - self.base_lin_vel[:, :2]), dim=1)
+    return torch.exp(-lin_vel_error / self.reward_cfg["tracking_sigma"])
+```
+
+The environment multiplies each scale by `dt`, so the weights read as rates per second and stay valid at another control rate. The scales live in `get_cfgs()` of `go2_train.py`, so tune the behavior there rather than in the environment.
+
+### Resets
+
+An environment resets when its episode reaches `episode_length_s` (20 s), when the roll or pitch of its base exceeds 10 degrees, which means the robot fell, or when a solver flags a numerical error. The environment resets it in place to the initial pose, with a fresh command, while the other environments continue.
+
+## Training
+
+`go2_train.py` passes the environment to the `OnPolicyRunner` of rsl-rl, which trains a PPO policy. The actor and the critic are both MLPs with hidden layers of `[512, 256, 128]` and ELU activations, and `get_train_cfg()` holds the other hyperparameters. The script initializes Genesis World on the GPU in performance mode, which compiles the kernels for the fixed shapes of the scene and steps faster through a long run:
+
+```python title="examples/locomotion/go2_train.py"
+gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
+```
+
+Start training from the root of the repository:
+
+```bash
+python examples/locomotion/go2_train.py
+```
+
+By default it runs 4096 environments for 101 iterations as the experiment `go2-walking`, and writes the checkpoints and `cfgs.pkl`, the configuration it used, to `logs/go2-walking/`. Change them with `-b/--num-envs`, `--max-iterations`, and `-e/--exp-name`. Follow the training in TensorBoard:
+
+```bash
+tensorboard --logdir logs
+```
+
+<Figure src="/media/images/locomotio_curve.png" alt="TensorBoard reward curves rising over the training iterations of the Go2 walking policy" />
+
+## Evaluation
+
+`go2_eval.py` reloads the saved configuration, builds `Go2Env` with one environment and the viewer, restores a checkpoint, and runs the policy:
+
+```python title="examples/locomotion/go2_eval.py"
+runner.load(os.path.join(log_dir, f"model_{args.ckpt}.pt"))
+policy = runner.get_inference_policy(device=gs.device)
+
+obs_dict = env.reset()
+with torch.no_grad():
+    while True:
+        actions = policy(obs_dict)
+        obs_dict, rews, dones, infos = env.step(actions)
+```
+
+It runs on the CPU (`gs.init(backend=gs.cpu)`), which suffices for one environment. Pass the experiment name and the checkpoint iteration:
+
+```bash
+python examples/locomotion/go2_eval.py -e go2-walking --ckpt 100
+```
+
+The trained policy is a joint position controller, and runs on a physical Go2:
+
+<Video src="/media/videos/locomotion_real.mp4" label="The trained policy walking a physical Unitree Go2" />
+
+## Backflips
+
+`go2_backflip.py` reuses `Go2Env` for a backflip. It subclasses the environment to add a phase to the observation, and runs one of the pretrained policies in `examples/locomotion/backflip/`, `single` or `double`. `-v` opens the viewer:
+
+```bash
+python examples/locomotion/go2_backflip.py -e single -v
+```
+
+## See also
+
+- [Domain randomization](../domain-randomization.mdx): randomizing the physics so the policy transfers to hardware.
+- [Training a drone hover policy with RL](./drone-hover.mdx): the same pipeline on a quadrotor.

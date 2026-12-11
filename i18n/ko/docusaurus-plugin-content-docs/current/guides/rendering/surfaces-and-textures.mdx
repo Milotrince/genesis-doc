@@ -1,0 +1,194 @@
+---
+sidebar_position: 2
+source_hash: 00dff33ab04a
+---
+
+# 표면과 텍스처
+
+<Figure src="/media/images/raytracing_demo.png" alt="알루미늄 바닥 위에서 레이 트레이싱한, 거친, 매끄러운, 철, 금, 유리, 반투명, 텍스처 표면을 입힌 구">
+  레이 트레이서로 렌더링한 <code>examples/rendering/demo.py</code>의 표면입니다.
+</Figure>
+
+**표면**은 렌더링할 때 엔티티(entity)가 보이는 모습, 즉 색상, 광택, 투명도, 텍스처 맵을 정합니다. 표면은 엔티티가 받는 세 번째 기술로, [morph](../../api/engine/entity/morph/index.mdx)(지오메트리와 초기 자세)와 [재질](../../api/engine/material/index.mdx)(물리적 거동)과 나란히 놓입니다. 표면은 렌더링 이미지만 바꾸며, 엔티티가 움직이거나 충돌하는 방식은 바꾸지 않습니다.
+
+표면은 `scene.add_entity()`에 `surface=`로 전달합니다. 다음 발췌는 표면 종류마다 구 하나를 렌더링하는 [`examples/rendering/demo.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/demo.py)에서 가져왔습니다.
+
+```python title="examples/rendering/demo.py"
+scene.add_entity(
+    morph=gs.morphs.Mesh(
+        file="meshes/sphere.obj",
+        scale=0.5,
+        pos=(0.0, -0.6, 0.0),
+    ),
+    material=gs.materials.Kinematic(),
+    surface=gs.surfaces.Smooth(
+        color=(0.6, 0.8, 1.0),
+    ),
+)
+```
+
+표면을 지정하지 않으면 Genesis World는 [`gs.surfaces.Default`](api:genesis.options.surfaces.Default)를 사용하고, 에셋 파일이 정의한 재질을 유지합니다. `.glb`나 텍스처가 있는 `.obj`는 자체 외관을 가지므로, 이를 덮어쓸 때만 표면을 전달합니다.
+
+## 표면 선택 {/* #choosing-a-surface */}
+
+모든 표면은 물리 기반 렌더링(PBR) 재질이며, 클래스마다 기본값이 다릅니다. 원하는 모습에 가장 가까운 것을 고른 다음, 개별 속성을 덮어씁니다.
+
+| 표면 | 설명 |
+|---|---|
+| `gs.surfaces.Default` | 범용 Disney principled 양방향 산란 분포 함수(bidirectional scattering distribution function, BSDF), [`BSDF`](api:genesis.options.surfaces.BSDF)의 별칭 |
+| [`gs.surfaces.Rough`](api:genesis.options.surfaces.Rough) | 무광 플라스틱 |
+| [`gs.surfaces.Smooth`](api:genesis.options.surfaces.Smooth) | 유광 플라스틱 |
+| [`gs.surfaces.Reflective`](api:genesis.options.surfaces.Reflective) | 거울에 가까운 플라스틱 |
+| [`gs.surfaces.Metal`](api:genesis.options.surfaces.Metal) | 금속 종류에 따라 색이 입혀진 도체 |
+| [`gs.surfaces.Glass`](api:genesis.options.surfaces.Glass) | 정반사와 굴절 |
+| [`gs.surfaces.Water`](api:genesis.options.surfaces.Water) | 물에 맞게 조정한 유리 |
+| [`gs.surfaces.Emission`](api:genesis.options.surfaces.Emission) | 빛을 내며, 레이 트레이서의 광원 |
+
+[`Iron`](api:genesis.options.surfaces.Iron), [`Gold`](api:genesis.options.surfaces.Gold), [`Copper`](api:genesis.options.surfaces.Copper), [`Aluminium`](api:genesis.options.surfaces.Aluminium)은 해당하는 `metal_type`을 가진 `Metal`입니다. `metal_type`은 `"brass"`, `"titanium"`, `"vanadium"`, `"lithium"`도 받으며, 각각 고유한 반사율을 가집니다.
+
+```python
+# Both spheres are gold: the second spells out what the shortcut sets.
+scene.add_entity(morph=gold_sphere, surface=gs.surfaces.Gold())
+scene.add_entity(morph=gold_sphere, surface=gs.surfaces.Metal(metal_type="gold"))
+```
+
+## 색상과 PBR 속성 설정 {/* #setting-color-and-pbr-properties */}
+
+각 PBR 채널은 텍스처이며, 상수 하나를 담는 채널은 텍스처 객체 대신 단축 인자 `color`, `opacity`, `roughness`, `metallic`, `emissive`, `ior`를 받습니다.
+
+```python
+surface = gs.surfaces.Default(
+    color=(0.8, 0.2, 0.2),  # base color, RGB in [0, 1]
+    roughness=0.4,  # 0 is mirror-smooth, 1 is fully matte
+    metallic=0.0,  # 0 is dielectric, 1 is metal
+)
+```
+
+색상의 네 번째 성분은 불투명도이므로, `color=(r, g, b, a)`는 표면을 반투명하게 만듭니다.
+
+```python
+gs.surfaces.Smooth(color=(1.0, 1.0, 1.0, 0.5))  # 50% transparent glossy plastic
+```
+
+단축 인자는 두 가지 규칙을 따릅니다.
+
+- **단축 인자와 그 텍스처는 함께 쓸 수 없습니다.** `color`는 대부분의 표면에서 `diffuse_texture`를, `Glass`와 `Water`에서는 `specular_texture`를, `Emission`에서는 `emissive_texture`를 채우며, 단축 인자와 그것이 채우는 텍스처를 둘 다 전달하면 오류가 발생합니다.
+- **단축 인자는 표면에 있는 채널에만 적용됩니다.** `metallic`은 `Default`와 `BSDF`에 작용합니다. 다른 표면은 종류가 반사율을 고정하므로 metallic 채널이 없고 이 인자를 무시합니다.
+
+## 텍스처 {/* #textures */}
+
+나뭇결, 칠한 로고, 거칠기 맵처럼 속성이 표면 위에서 달라질 때 텍스처를 지정합니다. 텍스처는 `gs.textures` 아래에 있습니다.
+
+| 텍스처 | 담는 내용 |
+|---|---|
+| [`ColorTexture(color=...)`](api:genesis.options.textures.ColorTexture) | 텍스처 객체가 필요한 인자를 위한 균일한 색상 하나 |
+| [`ImageTexture(image_path=..., encoding=...)`](api:genesis.options.textures.ImageTexture) | 메시의 텍스처 좌표에 걸쳐 샘플링하는 이미지 |
+| [`BatchTexture`](api:genesis.options.textures.BatchTexture) | 배치 렌더러가 그리는 환경별 텍스처 하나([병렬 시뮬레이션](../get-started/parallel-simulation.mdx)) |
+| [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | 시뮬레이션이 실행되는 동안 바뀌는 이미지([아래](#changing-a-texture-at-runtime)) |
+
+각 텍스처를 그것이 구동하는 채널에 할당합니다. 기본 색상은 `diffuse_texture`에, 데이터 맵은 `roughness_texture`, `normal_texture`, `occlusion_texture`, `opacity_texture` 등에 할당합니다.
+
+```python
+surface = gs.surfaces.Default(
+    diffuse_texture=gs.textures.ImageTexture(image_path="textures/checker.png"),
+    roughness_texture=gs.textures.ImageTexture(image_path="rough.png", encoding="linear"),
+    normal_texture=gs.textures.ImageTexture(image_path="normal.png", encoding="linear"),
+)
+```
+
+:::warning
+
+색상이 아닌 데이터를 저장하는 모든 맵, 즉 거칠기, metallic, 법선, 오클루전, 불투명도 맵에는 `encoding="linear"`를 설정합니다. 기본값 [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding)는 컬러 이미지에 맞는 감마 보정을 적용하며, 데이터 맵을 손상시킵니다. `.hdr`과 `.exr` 파일에는 `encoding="linear"`가 필요하며, 다른 인코딩은 오류를 발생시킵니다.
+
+:::
+
+Genesis World는 이미지 경로를 먼저 작업 디렉터리에서, 그다음 패키지에 포함된 에셋 디렉터리(`genesis/assets`)에서 찾습니다. 그래서 `"textures/checker.png"`가 Genesis World와 함께 제공되는 체커 이미지를 불러옵니다.
+
+### 런타임에 텍스처 바꾸기 {/* #changing-a-texture-at-runtime */}
+
+`DynamicTexture`는 화면이나 표시등처럼 시뮬레이션이 실행되는 동안 바뀌는 이미지로 디퓨즈 맵이나 이미시브 맵을 채웁니다. 이미지의 `resolution`과, 각 환경이 전환할 수 있는 이미지인 `variants`를 선언합니다. 빌드 후 `set_texture(variant=...)`는 환경마다 변형 하나를 표시합니다. `is_batched=True`이면 각 환경은 자체 이미지도 가지며, `set_texture(pixels)`가 이를 씁니다. 두 환경에 있는 오리의 예는 다음과 같습니다.
+
+```python
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck/duck.obj", scale=0.0005, euler=(90.0, 0.0, 90.0), fixed=True),
+    surface=gs.surfaces.Default(
+        diffuse_texture=gs.textures.DynamicTexture(
+            resolution=(256, 256),  # (width, height), pixels
+            variants={
+                "asset": None,  # the texture the asset gives the map
+                "purple": gs.textures.ColorTexture(color=(0.71, 0.62, 0.86)),
+            },
+            is_batched=True,
+        ),
+    ),
+)
+scene.build(n_envs=2)
+
+duck.set_texture(variant="purple")  # every environment
+duck.set_texture(variant=["asset", "purple"])  # one variant per environment
+duck.set_texture(np.random.rand(2, 3))  # one RGB color per environment, written to the batched image
+```
+
+모든 환경은 빌드 시와 리셋 후에 첫 번째 변형을 표시합니다. 메시에는 텍스처 좌표가 필요하며, 동적 텍스처는 래스터라이저만 그립니다. 전체 스크립트 [`examples/rendering/dynamic_texture.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/dynamic_texture.py)는 마우스로 텍스처에 그리는 기능도 보여 줍니다.
+
+## 레이 트레이싱 씬의 조명 {/* #lighting-a-ray-traced-scene */}
+
+Luisa 레이 트레이서(`gs.renderers.RayTracer`, [카메라](./cameras.mdx#ray-tracing-with-luisa) 참고)는 발광 지오메트리로 씬을 비춥니다. `RayTracer(lights=...)`에 나열한 구 조명, `scene.add_mesh_light()`로 추가한 메시, 그리고 `Emission` 표면을 가진 모든 엔티티입니다. 환경 맵은 같은 개념을 배경에 적용합니다. 씬을 둘러싼 구 위의 발광 이미지가 그 안의 모든 것을 비춥니다. 레이 트레이서는 래스터라이저가 근사하는 반사, 굴절, 투과도 완전히 계산합니다.
+
+`examples/rendering/demo.py`의 다음 발췌는 환경 맵 하나와 구 조명 하나를 설정합니다.
+
+```python title="examples/rendering/demo.py"
+scene = gs.Scene(
+    # ...
+    renderer=gs.renderers.RayTracer(  # type: ignore
+        env_surface=gs.surfaces.Emission(
+            emissive_texture=gs.textures.ImageTexture(
+                image_path="textures/indoor_bright.png",
+            ),
+        ),
+        env_radius=15.0,
+        env_euler=(0, 0, 180),
+        lights=[
+            {"pos": (0.0, 0.0, 10.0), "radius": 3.0, "color": (15.0, 15.0, 15.0)},
+        ],
+    ),
+    # ...
+)
+```
+
+`env_radius`는 미터 단위의 환경 구 반지름이고, `env_euler`는 도 단위의 외부 x-y-z 각도로 맵을 회전합니다.
+
+## 표면을 그리는 지오메트리 {/* #geometry-a-surface-is-drawn-on */}
+
+엔티티의 재질이 그 표면이 덮는 지오메트리를 정합니다. 고체는 시뮬레이션에 따라 이동하거나 변형된 시각 메시를 그립니다. 액체나 입상 재료는 입자로부터 재구성한 표면을 그립니다. 충돌 지오메트리, 입자, 사면체를 대신 보려면 표면 설정을 그대로 유지하는 [디버그 뷰](../viewer/visualization.mdx#debug-view)로 전환합니다.
+
+## 거품과 물보라 {/* #foam-and-spray */}
+
+빠르게 움직이는 유체는 공기를 끌어들입니다. 부서지는 파도의 흰 물결, 튀는 물에서 날리는 물보라, 표면 아래로 운반되는 기포입니다. 레이 트레이서는 이를 입자 기반 유체 주위의 2차 거품 입자로 렌더링합니다. 거품은 렌더링 효과이므로 물리는 그대로이며, 래스터라이저는 거품을 그리지 않습니다.
+
+유체의 표면에서 `generate_foam=True`로 켜고, [`gs.options.FoamOptions`](api:genesis.options.misc.FoamOptions)로 조정합니다.
+
+```python
+scene.add_entity(
+    material=gs.materials.SPH.Liquid(),
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.4, 0.4, 0.4)),
+    surface=gs.surfaces.Water(
+        generate_foam=True,
+        foam_options=gs.options.FoamOptions(
+            radius_scale=0.2,  # foam particle radius, relative to a fluid particle
+            k_foam=1000.0,  # foam particles generated per frame
+            spray_decay=2.0,
+            foam_decay=1.0,
+            bubble_decay=5.0,
+        ),
+    ),
+)
+```
+
+거품은 세 집단으로 나뉘며, 각각 고유한 소산율을 가지고, 소산율이 클수록 그 집단이 빨리 사라집니다. 공중의 물보라는 `spray_decay`, 표면에 떠 있는 거품은 `foam_decay`, 잠긴 기포는 `bubble_decay`입니다. [`color`](api:genesis.options.misc.FoamOptions.color)는 거품 입자에 RGBA로 색을 입힙니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [카메라](./cameras.mdx): 이미지 렌더링과 렌더러 선택입니다.
+- [Nyx 렌더러](./nyx-renderer.mdx): PBR 재질과 HDRI 조명을 사용한 포토리얼리스틱 프레임입니다.
+- [USD 에셋 가져오기](../assets/usd-import.mdx): 자체 재질을 가진 에셋입니다.

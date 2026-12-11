@@ -1,0 +1,215 @@
+---
+sidebar_position: 1
+source_hash: af00af77fd05
+---
+
+# 카메라
+
+<Figure src="/media/images/multimodal.png" alt="카메라 하나가 네 가지 방식으로 렌더링한 Franka 씬: 컬러, 깊이, 세그멘테이션 마스크, 표면 법선" />
+
+카메라는 Genesis World 씬을 화면 밖에서 렌더링합니다. 컬러, 깊이, 세그멘테이션 마스크, 표면 법선, 그리고 비디오를 만듭니다. 디스플레이가 필요 없으므로 서버, 컨테이너, SSH 환경에서 헤드리스로 동작합니다.
+
+전체 스크립트는 [`examples/tutorials/visualization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/visualization.py)입니다. 아래는 그중 카메라 부분입니다.
+
+```python title="examples/tutorials/visualization.py"
+cam = scene.add_camera(
+    res=(640, 480),
+    pos=(3.5, 0.0, 2.5),
+    lookat=(0, 0, 0.5),
+    fov=30,
+    GUI="PYTEST_VERSION" not in os.environ,
+)
+
+scene.build()
+
+rgb, depth, segmentation, normal = cam.render(rgb=True, depth=True, segmentation=True, normal=True)
+```
+
+`res`는 픽셀 단위의 `(width, height)`이고, `pos`와 `lookat`은 월드 프레임에서의 미터 단위 값이며, `fov`는 도 단위의 수직 시야각입니다. 스크립트는 pytest에서 실행될 때를 빼고 카메라 창을 엽니다.
+
+:::note
+
+[`scene.add_camera()`](api:genesis.engine.scene.Scene.add_camera)는 **시각화 카메라**를 반환하며, 이 카메라는 사용자가 직접 구동합니다. 픽셀은 `render()`를, 비디오는 `start_recording()`을 호출해 얻습니다. 로봇에 탑재된 카메라는 이와 달리 [카메라 센서](../sensing/camera-sensors.mdx)로, `scene.add_sensor()`로 추가하고 다른 센서처럼 `read()`로 읽으며 [레코더](../sensing/recorders.mdx)로 저장합니다.
+
+:::
+
+## 카메라 추가 {/* #adding-a-camera */}
+
+카메라는 `scene.build()` 전에 추가합니다. 각 카메라는 [뷰어](../viewer/visualization.mdx)와 독립적으로 렌더링하므로 뷰어가 보여 주지 않는 각도를 보여 줄 수 있습니다. `GUI=True`이면 카메라는 렌더링한 각 프레임을 자체 OpenCV 창에도 표시합니다.
+
+어안 카메라는 `model="fisheye"`를 전달하거나, 실제 카메라에 맞추려면 교정된 `lens=gs.options.FisheyeLens(...)`를 전달합니다. [어안 카메라 센서](../sensing/camera-sensors.mdx#fisheye-cameras)와 같은 방식입니다. 래스터라이저는 둘 다 렌더링하고, 배치 렌더러는 교정되지 않은 어안만 렌더링하며, 레이 트레이서는 둘 다 렌더링하지 못합니다.
+
+## 이미지 렌더링 {/* #rendering-images */}
+
+[`cam.render()`](api:genesis.vis.camera.Camera.render)는 플래그 `rgb`, `depth`, `segmentation`, `normal`로 선택한 출력을 렌더링합니다. 항상 네 배열을 이 순서로 반환하며, 요청하지 않은 배열 자리에는 `None`이 들어갑니다. 각 배열의 형태는 `res=(width, height)`의 순서를 바꾼 `(height, width, ...)`입니다.
+
+세그멘테이션 마스크는 픽셀마다 정수 인덱스 하나를 담습니다. 인덱스 0은 배경이고, `scene.segmentation_idx_dict`는 나머지 각 인덱스를 그 인덱스가 덮는 대상에 대응시킵니다. 대상의 수준은 [`VisOptions.segmentation_level`](api:genesis.options.vis.VisOptions.segmentation_level)이 `"entity"`, `"link"`, `"geom"` 중 하나로 정합니다. 눈으로 확인할 마스크가 필요하면 `colorize_seg=True`를 전달합니다.
+
+:::tip
+
+`GUI=True`로 연 OpenCV 창은 첫 프레임을 검게 표시할 수 있습니다. 창을 새로 고치려면 `cam.render()`를 다시 호출하거나 `cv2.waitKey(1)`을 호출합니다.
+
+:::
+
+## 비디오 녹화 {/* #recording-a-video */}
+
+<Video src="/media/videos/cam_record.mp4" label="start_recording으로 녹화한, Franka 팔 주위를 도는 카메라" />
+
+`start_recording()`을 호출하고 씬의 스텝을 진행한 다음, `stop_recording()`을 호출해 파일을 마무리합니다. 카메라는 프레임이 필요할 때마다 `scene.step()` 안에서 스스로 렌더링하고 각 프레임을 디스크에 스트리밍하므로, 메모리가 녹화 길이를 제한하지 않습니다. 아래 예에서는 씬의 스텝이 진행되는 동안 카메라가 씬 주위를 돕니다.
+
+```python
+import math
+
+cam.start_recording(save_to_filename="video.mp4", fps=60)
+
+for i in range(120):
+    cam.set_pose(
+        pos=(3.0 * math.sin(i / 60), 3.0 * math.cos(i / 60), 2.5),
+        lookat=(0, 0, 0.5),
+    )
+    scene.step()
+
+cam.stop_recording()
+```
+
+`save_to_filename`이 없으면 Genesis World는 호출한 스크립트의 이름을 따서 파일 이름을 정합니다. 두 프레임 사이는 항상 시뮬레이션 스텝의 정수 배이므로, 가장 높은 프레임 레이트는 스텝당 한 프레임입니다. 이 격자에 맞지 않는 프레임 레이트는 Genesis World가 가장 가까운 값으로 반올림하고 경고를 남깁니다. 비디오 1초는 시뮬레이션 시간 [`realtime_factor`](api:genesis.options.vis.ViewerOptions.realtime_factor)초에 해당하므로([뷰어](../viewer/visualization.mdx) 참고), `realtime_factor`가 1.0이면 비디오는 프레임 레이트와 관계없이 실시간으로 재생됩니다.
+
+<RecordingClock />
+
+안정화 단계처럼 시뮬레이션의 한 구간을 빼려면 `cam.pause_recording()`을 호출하고, 인자 없이 `cam.start_recording()`을 호출해 같은 파일에 이어서 녹화합니다. 일시 정지한 구간은 비디오에 공백을 남기지 않습니다. 재개할 때 파일 이름이나 프레임 레이트를 전달하면 예외가 발생합니다. 둘 다 비디오 전체에서 고정되기 때문입니다. `stop_recording()` 후에는 카메라가 새 프레임 레이트로 새 파일을 녹화할 수 있습니다.
+
+배치 씬에서 모든 환경을 렌더링하는 카메라는 렌더링한 환경마다 인덱스를 접미사로 붙인 파일을 하나씩 씁니다(`video_0.mp4`, `video_1.mp4`, ...). 배치 렌더러는 항상 이렇게 하고, 래스터라이저는 `VisOptions(split_envs=True)`일 때 이렇게 합니다. 그 밖의 경우 카메라는 환경 `env_idx`에 묶여 파일 하나를 씁니다. 센서 측정값과 그 밖의 데이터를 일정에 따라 기록하는 방법은 [데이터 기록](../sensing/recorders.mdx)을 참고합니다.
+
+## 카메라 이동 {/* #moving-a-camera */}
+
+`cam.set_pose(pos=..., lookat=...)`는 언제든 카메라를 배치합니다. 다음 두 메서드는 그 대신 스텝마다 한 번씩 카메라를 씬과 함께 움직입니다.
+
+- [`cam.follow_entity(entity)`](api:genesis.vis.camera.Camera.follow_entity)는 엔티티(entity)가 움직이는 동안 그 엔티티를 시야에 유지합니다. `fix_orientation=True`이면 카메라를 회전하지 않고 평행 이동만 합니다. [`examples/rendering/follow_entity.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/follow_entity.py)를 참고합니다.
+- [`cam.attach(link, offset_T)`](api:genesis.vis.camera.Camera.attach)는 손목 카메라나 머리 카메라처럼 카메라를 4×4 변환 `offset_T`로 강체 링크에 장착합니다.
+
+## 조명 {/* #lighting */}
+
+래스터라이저는 [`VisOptions.lights`](api:genesis.options.vis.VisOptions.lights)와 균일한 [`ambient_light`](api:genesis.options.vis.VisOptions.ambient_light)로 씬을 비춥니다. 이 조명은 뷰어와 `scene.add_camera()`로 추가한 모든 카메라에 적용됩니다. 방향, 색상, 세기를 제어하려면 목록을 직접 설정합니다.
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(
+        lights=[
+            gs.options.vis.DirectionalLight(
+                dir=(-1, -1, -1),  # direction the light travels, world frame
+                color=(1.0, 1.0, 1.0),  # RGB in [0, 1]
+                intensity=5.0,
+            ),
+            gs.options.vis.PointLight(
+                pos=(2.0, 0.0, 3.0),  # meters, world frame
+                color=(1.0, 0.9, 0.8),
+                intensity=8.0,
+            ),
+        ],
+        ambient_light=(0.1, 0.1, 0.1),  # uniform fill, so shadows are not pure black
+    ),
+)
+```
+
+| 조명 | 비추는 방식 | 설정 |
+|---|---|---|
+| [`DirectionalLight`](api:genesis.options.vis.DirectionalLight) | 햇빛처럼 한 방향에서 오는 평행 광선 | `dir`, `color`, `intensity` |
+| [`PointLight`](api:genesis.options.vis.PointLight) | 한 점에서 바깥쪽으로 | `pos`, `color`, `intensity` |
+| [`SpotLight`](api:genesis.options.vis.SpotLight) | 손전등처럼 한 점에서 원뿔 모양으로 | `pos`, `dir`, `color`, `intensity`, `cutoff`(축에서 가장자리까지의 각도, 도 단위) |
+
+래스터라이저로 렌더링하는 카메라 센서는 뷰어가 열려 있는 동안에만 이 조명을 공유합니다. 그 밖의 경우에는 기본 `VisOptions.lights`와 자체 옵션의 `lights`를 사용합니다.
+
+다른 렌더러는 조명을 다른 곳에서 가져옵니다. 레이 트레이서는 `gs.renderers.RayTracer(lights=...)`의 구 조명, [`scene.add_mesh_light()`](api:genesis.engine.scene.Scene.add_mesh_light)로 추가한 메시 조명, `env_surface` 환경 맵, 그리고 [`Emission`](api:genesis.options.surfaces.Emission) 표면을 가진 모든 엔티티로 씬을 비춥니다([표면과 텍스처](./surfaces-and-textures.mdx#lighting-a-ray-traced-scene) 참고). 배치 렌더러는 [아래](#batch-rendering-with-gs-madrona)에서 설명하는 [`scene.add_light()`](api:genesis.engine.scene.Scene.add_light)를 사용합니다.
+
+## 렌더링 백엔드 {/* #rendering-backends */}
+
+[`gs.Scene(renderer=...)`](api:genesis.engine.scene.Scene)는 `scene.add_camera()`로 추가한 모든 카메라가 씬을 픽셀로 바꾸는 방식을 선택합니다. 뷰어는 항상 래스터라이저를 사용합니다.
+
+| 렌더러 | 용도 | 비용 |
+|---|---|---|
+| [`gs.renderers.Rasterizer()`](api:genesis.options.renderers.Rasterizer) | 제어, 디버깅, 비디오를 위한 빠른 이미지 | 굴절과 전역 조명 없음 |
+| [`gs.renderers.BatchRenderer()`](api:genesis.options.renderers.BatchRenderer) | 많은 환경의 이미지를 한 번에 | CUDA 전용 |
+| [`gs.renderers.RayTracer()`](api:genesis.options.renderers.RayTracer) | 사실적인 정지 이미지 | 지원 중단 예정이며 소스에서 빌드해야 함 |
+
+사실적인 프레임에는 [Nyx 렌더러](./nyx-renderer.mdx)를 사용합니다. Nyx는 씬 전체의 렌더러가 아니라 카메라 센서로 연결되므로, 한 씬에서 빠른 래스터화 카메라와 경로 추적 Nyx 카메라를 함께 쓸 수 있습니다.
+
+### OpenGL 플랫폼 {/* #opengl-platform */}
+
+래스터라이저는 Linux에서는 EGL, macOS에서는 CGL, Windows에서는 pyglet을 통해 오프스크린으로 렌더링합니다. 디스플레이도 EGL 라이브러리도 없는 Linux 머신은 소프트웨어 래스터라이저인 OSMesa로 대체합니다. 렌더링이 CPU에서 실행되면 Genesis World는 `Software rendering context detected`를 로그에 남기고, `cam.render()`가 더 오래 걸립니다. NVIDIA GPU가 있는 Linux에서는 `libnvidia-gl-<driver version>` 패키지가 빠진 것이 흔한 원인입니다.
+
+플랫폼을 직접 고르려면 Genesis World를 import하기 전에 `PYOPENGL_PLATFORM`을 `egl`, `osmesa`, `cgl`, `pyglet` 중 하나로 설정합니다. `osmesa`는 오프스크린 렌더링만 하므로 뷰어를 열 수 없습니다.
+
+### gs-madrona를 사용한 배치 렌더링 {/* #batch-rendering-with-gs-madrona */}
+
+gs-madrona를 기반으로 하는 배치 렌더러는 배치 씬의 모든 환경을 한 번의 패스로 렌더링합니다. `renderer=gs.renderers.BatchRenderer(use_rasterizer=True)`로 선택하거나, 경로 추적을 하려면 [`use_rasterizer=False`](api:genesis.options.renderers.BatchRenderer.use_rasterizer)로 선택합니다. Linux x86_64에서는 Genesis World가 gs-madrona를 의존성으로 설치합니다. 배치 렌더러는 CUDA에서만 실행되므로 [`examples/rigid/single_franka_batch_render.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/single_franka_batch_render.py)에는 CPU 대체 경로가 없습니다. 이 예제는 프레임을 `out/batch_render`나 `-o`로 지정한 디렉터리에 씁니다.
+
+```bash
+python examples/rigid/single_franka_batch_render.py
+```
+
+배치 렌더러는 `VisOptions.lights`를 무시합니다. 씬을 생성한 뒤 `scene.build()` 전에 `scene.add_light()`로 조명을 추가합니다.
+
+```python
+scene.add_light(
+    pos=(0.0, 0.0, 10.0),  # meters, used by positional lights
+    dir=(0.0, 0.0, -1.0),  # direction the light travels, normalized internally
+    color=(1.0, 1.0, 1.0),  # RGB in [0, 1]
+    intensity=1.0,
+    directional=True,  # parallel rays if True, positional if False
+    castshadow=True,
+    cutoff=45.0,  # spotlight cutoff angle, degrees
+    attenuation=0.0,  # falloff 1 / (1 + attenuation * distance^2) of positional lights
+)
+```
+
+### Luisa를 사용한 레이 트레이싱 {/* #ray-tracing-with-luisa */}
+
+:::warning
+
+Luisa 레이 트레이서는 [Nyx](./nyx-renderer.mdx)로 대체되어 지원 중단 예정이며, `LuisaRender`를 소스에서 빌드해야 합니다.
+
+:::
+
+[`examples/rendering/demo.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rendering/demo.py)가 [표면과 텍스처](./surfaces-and-textures.mdx) 맨 위의 렌더링에서 하는 것처럼, 씬에 `renderer=gs.renderers.RayTracer()`를 전달합니다. 이 렌더러는 `tracing_depth`, `env_surface`, `lights`를 받고, `scene.add_camera()`의 `spp`와 `denoise` 인자, 그리고 피사계 심도를 위한 `lens=gs.options.ThinLens(...)`를 사용할 수 있게 합니다. 저희는 아래 설정을 CUDA 12.4가 설치된 Ubuntu 22.04에서 테스트했습니다.
+
+1. genesis-world 저장소의 루트에서 서브모듈을 가져옵니다.
+
+   ```bash
+   git submodule update --init --recursive
+   ```
+
+2. 렌더링용 추가 패키지를 설치합니다.
+
+   ```bash
+   pip install -e ".[render]"
+   ```
+
+3. `gcc`/`g++` 11 이상과 CMake 3.26 이상을 `PATH`에 둡니다.
+
+4. Vulkan, X11, UUID, zlib 개발 헤더를 설치합니다. sudo가 있으면 `apt`로, 없으면 `conda install -c conda-forge`로 설치합니다.
+
+5. `LuisaRender`를 구성합니다.
+
+   ```bash
+   cd genesis/ext/LuisaRender && cmake -S . -B build -D CMAKE_BUILD_TYPE=Release -D PYTHON_VERSIONS=$(python -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') -D LUISA_COMPUTE_DOWNLOAD_NVCOMP=ON -D LUISA_COMPUTE_ENABLE_GUI=OFF -D LUISA_RENDER_BUILD_TESTS=OFF
+   ```
+
+6. 빌드합니다.
+
+   ```bash
+   cmake --build build -j $(nproc)
+   ```
+
+7. 저장소의 루트에서 데모를 실행합니다.
+
+   ```bash
+   python examples/rendering/demo.py
+   ```
+
+흔히 쓰는 CUDA와 Python 버전용으로 미리 빌드한 `LuisaRender` 바이너리가 [Google Drive](https://drive.google.com/drive/folders/1Ah580EIylJJ0v2vGOeSBU_b8zPDWESxS?usp=sharing)에 `build_<commit-tag>_cuda<version>_python<version>`이라는 이름으로 있습니다. 3~6단계를 건너뛰려면 시스템에 맞는 것을 내려받아 이름을 `build/`로 바꾸고 `genesis/ext/LuisaRender`에 둡니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [표면과 텍스처](./surfaces-and-textures.mdx): 렌더링할 때 각 엔티티가 보이는 모습입니다.
+- [Nyx 렌더러](./nyx-renderer.mdx): 카메라 센서를 통한 사실적인 프레임입니다.
+- [시각화](../viewer/visualization.mdx): 대화형 뷰어와 `realtime_factor`입니다.

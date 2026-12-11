@@ -1,0 +1,58 @@
+{
+  "link.title.Docs": {
+    "message": "ドキュメント",
+    "description": "The title of the footer links column with title=Docs in the footer"
+  },
+  "link.title.Community": {
+    "message": "コミュニティ",
+    "description": "The title of the footer links column with title=Community in the footer"
+  },
+  "link.title.More": {
+    "message": "その他",
+    "description": "The title of the footer links column with title=More in the footer"
+  },
+  "link.item.label.Get started": {
+    "message": "はじめに",
+    "description": "The label of footer link with label=Get started linking to /guides/get-started/installation/"
+  },
+  "link.item.label.Guides": {
+    "message": "ガイド",
+    "description": "The label of footer link with label=Guides linking to /guides/"
+  },
+  "link.item.label.API reference": {
+    "message": "API リファレンス",
+    "description": "The label of footer link with label=API reference linking to /api/"
+  },
+  "link.item.label.Contributing": {
+    "message": "コントリビューション",
+    "description": "The label of footer link with label=Contributing linking to https://github.com/Genesis-Embodied-AI/genesis-world?tab=contributing-ov-file"
+  },
+  "link.item.label.Issues": {
+    "message": "Issue",
+    "description": "The label of footer link with label=Issues linking to https://github.com/Genesis-Embodied-AI/genesis-world/issues"
+  },
+  "link.item.label.Discussions": {
+    "message": "ディスカッション",
+    "description": "The label of footer link with label=Discussions linking to https://github.com/Genesis-Embodied-AI/genesis-world/discussions"
+  },
+  "link.item.label.GitHub": {
+    "message": "GitHub",
+    "description": "The label of footer link with label=GitHub linking to https://github.com/Genesis-Embodied-AI/genesis-world"
+  },
+  "link.item.label.PyPI": {
+    "message": "PyPI",
+    "description": "The label of footer link with label=PyPI linking to https://pypi.org/project/genesis-world/"
+  },
+  "link.item.label.Genesis AI": {
+    "message": "Genesis AI",
+    "description": "The label of footer link with label=Genesis AI linking to https://www.genesis.ai/"
+  },
+  "copyright": {
+    "message": "© 2026 Genesis AI",
+    "description": "The footer copyright"
+  },
+  "link.item.label.Concepts": {
+    "message": "コンセプト",
+    "description": "The label of footer link with label=Concepts linking to /concepts/"
+  }
+}

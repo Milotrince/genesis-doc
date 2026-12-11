@@ -1,0 +1,20 @@
+---
+sidebar_position: 2
+---
+
+# SAPCoupler
+
+The `SAPCoupler` resolves cross-solver contact with the Semi-Analytic Primal (SAP) contact solver used in [Drake](https://drake.mit.edu/). It targets accurate rigid-deformable contact, including hydroelastic contact against implicit FEM bodies. Select it by passing `gs.options.SAPCouplerOptions` to the scene.
+
+## Options
+
+<ApiObject target="genesis.options.solvers.SAPCouplerOptions" />
+
+## SAPCoupler
+
+<ApiObject target="genesis.engine.couplers.sap_coupler.SAPCoupler" members undocMembers showInheritance />
+
+## See also
+
+- [Couplers](./index.mdx): coupler overview and how to choose one.
+- [Coupling](../../../guides/physics/coupling/index.mdx): the theory behind each coupler.

@@ -1,0 +1,182 @@
+---
+sidebar_position: 1
+source_hash: d01ec2938d82
+---
+
+# MPM
+
+La méthode des points matériels (material point method, MPM) simule des matériaux continus avec deux représentations à la fois : des particules portent la masse, la vitesse et la déformation du matériau, et une grille de fond résout les forces entre elles. Chaque sous-pas transfère l'état des particules vers la grille et retour :
+
+<Diagram id="mpm-substep" />
+
+La grille n'a pas de mémoire : Genesis World la vide après chaque sous-pas, si bien que les particules portent tout l'état. Comme la grille calcule les forces, des particules de matériaux différents interagissent à travers elle sans aucune détection de contact, et un matériau peut se fracturer, s'écouler ou fusionner librement. Un seul solveur MPM fait donc tourner côte à côte des solides élastiques, des plastiques, du sable, de la neige, des liquides et des muscles. [Déformation et contrainte](./index.mdx#deformation-and-stress) présente le gradient de déformation $\mathbf F$, son déterminant $J$, les coefficients de Lamé $\mu$ et $\lambda$, et la décomposition en valeurs singulières $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$.
+
+## Particules et grille {/* #particles-and-grid */}
+
+Quand vous ajoutez une entité (entity) avec un matériau MPM, le solveur remplit son morph de particules espacées d'environ `particle_size`, placées par le `sampler` du matériau. Chaque particule $p$ représente un volume $V_p$ égal au cube de `particle_size` et a la masse $m_p = \rho V_p$. Son état comprend :
+
+- **Position et vitesse :** $\mathbf x_p$ et $\mathbf v_p$.
+- **Champ de vitesse affine :** $\mathbf C_p$, une matrice 3×3 qui approche la variation de la vitesse autour de la particule. Elle transporte la rotation et le cisaillement du voisinage d'un sous-pas au suivant, qu'une seule vitesse par particule perdrait.
+- **Gradient de déformation :** $\mathbf F_p$, de la forme au repos à la forme actuelle du voisinage.
+- **Rapport de volume plastique :** $J^P_p$, lu par les modèles de neige et de sable.
+
+La grille est un réseau régulier de cellules de taille $\Delta x$ qui couvre le domaine de simulation. Une particule échange avec les 3×3×3 nœuds qui l'entourent, pondérés par la B-spline quadratique $w_{ip}$ de sa distance à chaque nœud $i$. La somme des poids vaut un et les poids varient continûment quand la particule bouge : une particule qui franchit la frontière d'une cellule ne provoque donc aucun saut de force.
+
+## Un sous-pas {/* #one-substep */}
+
+Genesis World implémente la MPM par moindres carrés mobiles (moving least squares MPM, MLS-MPM), qui utilise $\mathbf C_p$ à la fois pour transférer le champ de vitesse entre particules et grille, comme le fait la méthode particule-dans-cellule affine (affine particle-in-cell, APIC), et pour discrétiser la contrainte.
+
+### Déformation et contrainte {/* #deformation-and-stress */}
+
+Le sous-pas advecte d'abord le gradient de déformation de chaque particule par son champ de vitesse affine :
+
+$$\mathbf F^\text{trial}_p = (\mathbf I + \Delta t\, \mathbf C_p)\, \mathbf F_p.$$
+
+Le matériau de la particule applique ensuite son retour radial, qui transforme $\mathbf F^\text{trial}_p$ en nouveau $\mathbf F_p$ et met à jour $J^P_p$. Un matériau élastique garde $\mathbf F^\text{trial}_p$ inchangé, tandis qu'un matériau plastique le reprojette à l'intérieur de sa surface de charge. Enfin, le matériau donne la contrainte de Kirchhoff $\boldsymbol\tau_p$ de la particule. Quand aucun matériau de la scène ne lit la décomposition en valeurs singulières et que la scène n'est pas différentiable, le solveur saute la décomposition et prend $J$ comme déterminant de $\mathbf F^\text{trial}_p$.
+
+### Des particules vers la grille {/* #particle-to-grid */}
+
+Chaque particule répartit sa masse et sa quantité de mouvement sur les nœuds de son stencil. La contrainte intervient comme une quantité de mouvement que la particule ajoute sur le sous-pas :
+
+$$
+m_i = \sum_p w_{ip}\, m_p, \qquad
+(m\mathbf v)_i = \sum_p w_{ip} \Big[ m_p \mathbf v_p + \big( m_p \mathbf C_p - \Delta t\, V_p \tfrac{4}{\Delta x^2}\, \boldsymbol\tau_p \big)(\mathbf x_i - \mathbf x_p) \Big].
+$$
+
+### Mise à jour de la grille {/* #grid-update */}
+
+Chaque nœud doté de masse transforme sa quantité de mouvement en vitesse et ajoute la gravité, $\mathbf v_i = (m\mathbf v)_i / m_i + \Delta t\, \mathbf g$, puis tout [champ de force](../../../guides/physics/force-fields.mdx). Le coupleur (coupler) historique, celui par défaut, exécute cette mise à jour, car c'est sur la grille que MPM échange de la quantité de mouvement avec les autres solveurs :
+
+- **Geoms rigides :** un nœud proche d'une geom rigide couplée prend la vitesse de collision. Par rapport à la geom, le coupleur réfléchit la vitesse dirigée vers elle, mise à l'échelle par [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution), réduit la vitesse tangentielle de [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction) fois cette vitesse normale, et applique la variation de quantité de mouvement opposée au segment. L'influence de la geom décroît comme $\min(e^{-d/s}, 1)$ avec la distance signée $d$ à sa surface, où $s$ est [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness).
+- **Particules SPH et PBD :** les nœuds et les particules situées dans une cellule échangent de la quantité de mouvement.
+- **Parois :** la composante de la vitesse dirigée vers une paroi du domaine est mise à zéro, et les composantes parallèles à la paroi sont conservées.
+
+[`rigid_mpm`](api:gs.options.LegacyCouplerOptions.rigid_mpm), [`mpm_sph`](api:gs.options.LegacyCouplerOptions.mpm_sph), [`mpm_pbd`](api:gs.options.LegacyCouplerOptions.mpm_pbd) et [`fem_mpm`](api:gs.options.LegacyCouplerOptions.fem_mpm) de [`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions) activent chaque échange. [Couplage](../../../guides/physics/coupling/index.mdx) les décrit du point de vue de l'utilisateur.
+
+### De la grille vers les particules {/* #grid-to-particle */}
+
+Chaque particule rassemble la nouvelle vitesse et le nouveau champ affine depuis son stencil, puis se déplace :
+
+$$
+\mathbf v_p = \sum_i w_{ip}\, \mathbf v_i, \qquad
+\mathbf C_p = \tfrac{4}{\Delta x^2} \sum_i w_{ip}\, \mathbf v_i (\mathbf x_i - \mathbf x_p)^\top, \qquad
+\mathbf x_p \leftarrow \mathbf x_p + \Delta t\, \mathbf v_p.
+$$
+
+Une particule qui atteint une paroi s'y arrête. Une vitesse non finie marque son environnement, qui garde l'état qu'il avait avant le sous-pas, et le `scene.step()` suivant lève une erreur qui demande un sous-pas plus court ou d'autres paramètres de matériau.
+
+## Matériaux {/* #materials */}
+
+Chaque matériau MPM est un retour radial et une contrainte. La figure ci-dessous exécute le même sous-pas et les mêmes modèles en 2D, où le facteur 3 des termes volumiques devient 2, sur un bloc lâché sur un sol rigide. Modifiez les paramètres pendant que le bloc bouge pour voir leur effet, et allongez le sous-pas pour voir où l'intégration explicite diverge :
+
+<MpmPlayground />
+
+Tous les matériaux prennent le module de Young `E`, le coefficient de Poisson `nu` et la masse volumique `rho`, dont Genesis World déduit $\mu$ et $\lambda$. Vous pouvez aussi donner directement `mu` et `lam`.
+
+### Élastique {/* #elastic */}
+
+[`gs.materials.MPM.Elastic`](api:genesis.engine.materials.MPM.elastic.Elastic) garde $\mathbf F^\text{trial}$ tel quel et choisit sa contrainte avec [`model`](api:genesis.engine.materials.MPM.elastic.Elastic.model) :
+
+- **`"corotation"` :** corotationnel fixe, $\psi = \mu\lVert \mathbf F - \mathbf R\rVert_F^2 + \tfrac{\lambda}{2}(J-1)^2$ avec la rotation $\mathbf R = \mathbf U \mathbf V^\top$. L'énergie mesure la distance à la rotation la plus proche : un corps qui tourne sans se déformer ne porte donc aucune contrainte.
+- **`"neohooken"` :** Neo-Hookéen, $\psi = \tfrac{\mu}{2}(\operatorname{tr}(\mathbf F^\top \mathbf F) - 3) - \mu \ln J + \tfrac{\lambda}{2}(\ln J)^2$. Il ne lit que $\mathbf F$ et $J$ et n'a besoin d'aucune décomposition en valeurs singulières : il coûte donc moins par particule. Son énergie croît sans borne quand $J \to 0$, ce qui résiste à une forte compression, et elle n'est pas définie pour une particule retournée.
+
+Les contraintes de Kirchhoff qu'évalue le solveur sont :
+
+$$
+\boldsymbol\tau_\text{corot} = 2\mu(\mathbf F - \mathbf R)\mathbf F^\top + \lambda J(J-1)\,\mathbf I,
+\qquad
+\boldsymbol\tau_\text{NH} = \mu\,\mathbf F \mathbf F^\top + (\lambda \ln J - \mu)\,\mathbf I.
+$$
+
+Un corps élastique n'a pas d'amortissement dans son modèle : un bloc lâché continue donc de rebondir et de vibrer, comme dans la figure.
+
+### Élasto-plastique {/* #elasto-plastic */}
+
+[`gs.materials.MPM.ElastoPlastic`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic) applique un retour radial aux valeurs singulières de $\mathbf F^\text{trial}$, puis la contrainte corotationnelle fixe du $\mathbf F$ projeté, dont le terme volumique garde le $J$ de $\mathbf F^\text{trial}$. [`use_von_mises`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic.use_von_mises) choisit le critère de plasticité :
+
+- **von Mises** (`use_von_mises=True`) : le retour radial lit la déformation de Hencky $\boldsymbol\varepsilon = \ln \boldsymbol\Sigma$, chaque valeur singulière étant minorée par 0,05, et sa partie déviatorique $\hat{\boldsymbol\varepsilon} = \boldsymbol\varepsilon - \tfrac{1}{3}\operatorname{tr}(\boldsymbol\varepsilon)$. Dès que $\Delta\gamma = \lVert\hat{\boldsymbol\varepsilon}\rVert - \tau_Y / (2\mu)$ est positif, où $\tau_Y$ est [`von_mises_yield_stress`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic.von_mises_yield_stress), il ramène la déformation sur la surface de charge, $\boldsymbol\varepsilon \leftarrow \boldsymbol\varepsilon - \Delta\gamma\, \hat{\boldsymbol\varepsilon} / \lVert\hat{\boldsymbol\varepsilon}\rVert$. La projection ne change que la forme : le volume reste élastique, et le corps se bosselle comme de l'argile ou du métal.
+- **Valeurs singulières bornées** (`use_von_mises=False`) : chaque valeur singulière est bornée à $[1 - \texttt{yield\_lower},\ 1 + \texttt{yield\_higher}]$, ce qui plafonne la compression et l'étirement élastiques. Toute déformation au-delà de ces bornes devient permanente.
+
+### Sable {/* #sand */}
+
+[`gs.materials.MPM.Sand`](api:genesis.engine.materials.MPM.sand.Sand) est un modèle de Drucker-Prager pour les milieux granulaires sans cohésion. Sa contrainte est celle de St. Venant-Kirchhoff dans la déformation de Hencky, $\boldsymbol\tau = \mathbf U\,\big(2\mu \ln\boldsymbol\Sigma + \lambda \operatorname{tr}(\ln\boldsymbol\Sigma)\,\mathbf I\big)\,\mathbf U^\top$. Le retour radial additionne la déformation volumique $\operatorname{tr}\boldsymbol\varepsilon$ et le volume que la particule a gagné aux sous-pas précédents, stocké dans $J^P$ :
+
+- **Dilatation** (la somme est positive) : la particule se sépare de ses voisines. Ses valeurs singulières reviennent à 1, elle ne porte donc aucune contrainte, et $J^P$ stocke le volume gagné.
+- **Compression :** la particule résiste au cisaillement jusqu'à un cône dont la pente croît avec la pression. Le solveur projette la déformation sur le cône avec $\Delta\gamma = \lVert\hat{\boldsymbol\varepsilon}\rVert + \tfrac{3\lambda + 2\mu}{2\mu}\, \operatorname{tr}(\boldsymbol\varepsilon)\, \alpha$, et $J^P$ revient à zéro.
+
+La pente $\alpha = \sqrt{2/3}\; 2\sin\phi / (3 - \sin\phi)$ découle de l'angle de frottement [`friction_angle`](api:genesis.engine.materials.MPM.sand.Sand.friction_angle) $\phi$, en degrés. Un angle plus grand donne un tas plus pentu, et un petit angle laisse le sable s'écouler presque comme un liquide.
+
+### Neige {/* #snow */}
+
+[`gs.materials.MPM.Snow`](api:genesis.engine.materials.MPM.snow.Snow) est le matériau élasto-plastique à valeurs singulières bornées, qui durcit en se tassant. La borne multiplie $J^P$ par le volume qu'elle retire, $J^P \leftarrow J^P \prod_k \sigma_k / \hat\sigma_k$ où $\hat\sigma_k$ sont les valeurs singulières bornées, et la contrainte multiplie $\mu$ et $\lambda$ par
+
+$$h = e^{10(1 - J^P)}.$$
+
+Une particule comprimée a $J^P < 1$ et devient plus raide : la neige se tasse donc en un solide qui garde sa forme, tandis que la neige étirée s'assouplit et s'effrite. `Snow(use_von_mises=True)` lève une erreur.
+
+### Liquide {/* #liquid */}
+
+[`gs.materials.MPM.Liquid`](api:genesis.engine.materials.MPM.liquid.Liquid) est faiblement compressible. Son retour radial écarte la partie de forme de $\mathbf F$ et garde le volume, $\mathbf F \leftarrow J^{1/3}\, \mathbf I$, si bien qu'aucun cisaillement ne s'accumule d'un sous-pas au suivant. La pression vient de $\lambda J(J-1)$ : `E` et `nu` fixent donc à quel point le liquide se comprime sous son propre poids, et un liquide plus raide se comprime moins mais demande un sous-pas plus court.
+
+[`viscous`](api:genesis.engine.materials.MPM.liquid.Liquid.viscous) choisit le terme de cisaillement. Avec `viscous=False`, la valeur par défaut, le matériau fixe $\mu = 0$. Avec `viscous=True`, il garde le terme corotationnel $2\mu(\mathbf F^\text{trial} - \mathbf R)\mathbf F^{\text{trial}\top}$ de la déformation au sein d'un sous-pas. Ce terme résiste à la vitesse de cisaillement comme une viscosité, et le liquide s'écoule plus lentement.
+
+### Muscle {/* #muscle */}
+
+[`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle) ajoute à une contrainte élastique une contrainte active selon la direction de fibre $\mathbf m$ de chaque particule, la contrainte élastique étant choisie par [`model`](api:genesis.engine.materials.MPM.muscle.Muscle.model) comme pour `Elastic` :
+
+$$\boldsymbol\tau = \boldsymbol\tau_\text{elastic} + E\, a\, \mathbf F \mathbf m \mathbf m^\top \mathbf F^\top,$$
+
+où $a$ est l'activation de la particule, que vous fixez à chaque pas pour chacun des [`n_groups`](api:genesis.engine.materials.MPM.muscle.Muscle.n_groups) groupes de fibres. [Actionnement musculaire](../../../guides/physics/muscle-actuation.mdx) couvre la boucle de commande.
+
+## Options du solveur {/* #solver-options */}
+
+Les options de [`gs.options.MPMOptions`](api:gs.options.MPMOptions) fixent la résolution, l'étendue et le couplage de la grille. Passez-les à la scène sous le nom `mpm_options` :
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=1e-2, substeps=32),
+    mpm_options=gs.options.MPMOptions(
+        lower_bound=(-0.5, -0.5, 0.0),  # meters
+        upper_bound=(0.5, 0.5, 1.0),
+    ),
+)
+```
+
+### Densité de grille et taille des particules {/* #grid-density-and-particle-size */}
+
+[`grid_density`](api:gs.options.MPMOptions.grid_density) est le nombre de cellules par mètre, si bien que $\Delta x = 1/\texttt{grid\_density}$. [`particle_size`](api:gs.options.MPMOptions.particle_size) vaut par défaut $0.01 \cdot 64 / \texttt{grid\_density}$ m, ce qui garde environ 1,6 particule par cellule selon chaque axe : des particules de 1 cm dans des cellules de 1,56 cm à la densité par défaut de 64. Une grille plus fine résout des détails plus minces et un contact plus net. Elle multiplie aussi le nombre de cellules et le nombre de particules par le cube du raffinement, et elle raccourcit le sous-pas stable.
+
+### Domaine {/* #domain */}
+
+[`lower_bound`](api:gs.options.MPMOptions.lower_bound) et [`upper_bound`](api:gs.options.MPMOptions.upper_bound) délimitent la boîte que couvre la grille, en mètres, arrondie à des cellules entières. Les particules restent à trois cellules à l'intérieur, là où le stencil d'une particule est encore dans la grille : les parois que rencontrent les particules sont donc légèrement à l'intérieur des bornes que vous donnez. La grille occupe de la mémoire pour toute la boîte, et la mise à jour de la grille visite chacune de ses cellules à chaque sous-pas : gardez donc la boîte aussi serrée que le mouvement le permet. Une grille de plus de $10^9$ cellules lève une erreur.
+
+### Sous-pas {/* #substep */}
+
+MPM intègre la contrainte de façon explicite : le sous-pas doit donc être plus court que le temps que met une onde élastique à traverser une cellule. À la construction, le solveur avertit quand le sous-pas dépasse $2\times10^{-2}\,\Delta x$ s, soit 0,31 ms à la densité de grille par défaut. Le `dt` par défaut de 10 ms demande alors 32 sous-pas, comme dans l'exemple ci-dessus. Un matériau plus raide, un `nu` plus grand ou une neige qui a durci demandent un sous-pas encore plus court, et un sous-pas trop long fait diverger les vitesses en quelques pas, comme dans la figure.
+
+Le sous-pas vaut [`dt`](api:gs.options.SimOptions.dt) divisé par [`substeps`](api:gs.options.SimOptions.substeps) de [`gs.options.SimOptions`](api:gs.options.SimOptions). [`MPMOptions.dt`](api:gs.options.MPMOptions.dt) le fixe directement pour le solveur MPM, et doit alors diviser le pas un nombre entier de fois. [Réglage des paramètres de simulation](../../../guides/physics/tuning.mdx) explique comment choisir les deux.
+
+### CPIC {/* #cpic */}
+
+Une geom rigide plus mince qu'une cellule, comme une lame de couteau, laisse la quantité de mouvement de la grille la traverser : les nœuds des deux côtés de la lame reçoivent de la quantité de mouvement des mêmes particules. [`enable_CPIC`](api:gs.options.MPMOptions.enable_CPIC) active la méthode particule-dans-cellule compatible (compatible particle-in-cell, CPIC), qui les sépare. Chaque particule mémorise de quel côté de chaque geom couplée elle se trouve. Un nœud situé de l'autre côté d'une geom ne reçoit pas de quantité de mouvement de cette particule et ne lui donne pas de vitesse. La particule prend à la place sa vitesse de collision avec la geom, et le segment reçoit la réaction. CPIC coûte une requête de distance signée par nœud de chaque stencil et par geom couplée, et une scène avec CPIC n'est pas différentiable : [`requires_grad=True`](api:gs.options.SimOptions.requires_grad) avec `enable_CPIC=True` lève une erreur.
+
+## Pour aller plus loin {/* #further-reading */}
+
+Le livre gratuit [Physics-Based Simulation](https://phys-sim-book.github.io/) établit la méthode pas à pas :
+
+- [Spatial and temporal discretization](https://phys-sim-book.github.io/material-point-method/spatial-and-temporal-discretization/mpm_disc.html) : les particules, la grille, les transferts et la mise à jour du gradient de déformation.
+- [Beyond elasticity: plasticity and viscosity](https://phys-sim-book.github.io/material-point-method/beyond-elasticity-plasticity-and-viscosity/mpm_plasticity.html) : le retour radial et les conditions de plasticité.
+- [Drucker-Prager elastoplasticity](https://phys-sim-book.github.io/material-point-method/case-study-plastic-material-models/drucker_prager.html) : le modèle de sable, avec du code.
+
+## Références {/* #references */}
+
+- Stomakhin, A. et al. "A Material Point Method for Snow Simulation." SIGGRAPH 2013.
+- Jiang, C. et al. "The Affine Particle-In-Cell Method." SIGGRAPH 2015.
+- Klár, G. et al. "Drucker-Prager Elastoplasticity for Sand Animation." SIGGRAPH 2016.
+- Hu, Y. et al. "A Moving Least Squares Material Point Method with Displacement Discontinuity and Two-Way Rigid Body Coupling." SIGGRAPH 2018.
+
+## Voir aussi {/* #see-also */}
+
+- [Déformables et fluides](../../../guides/physics/deformables-and-fluids.mdx) : construire et exécuter une scène avec des entités MPM, l'étape suivante.
+- [Couplage](../../../guides/physics/coupling/index.mdx) : comment MPM échange des forces avec le solveur de corps rigides et les autres solveurs de corps mous (soft bodies).
+- [MPMSolver](../../../api/engine/solvers/mpm-solver.mdx) : la référence de `MPMOptions`.

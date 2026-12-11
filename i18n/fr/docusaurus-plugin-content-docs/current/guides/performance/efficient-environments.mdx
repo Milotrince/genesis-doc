@@ -1,0 +1,135 @@
+---
+sidebar_position: 1
+source_hash: e5bf53968d0c
+---
+
+# Écrire un environnement RL efficace
+
+Avec des milliers d'environnements sur un GPU, le débit d'une boucle d'entraînement dépend moins de ce que calcule `env.step()` que de la fréquence à laquelle il fait attendre le CPU après le GPU. Le code de votre environnement s'exécute en Python sur le CPU et met du travail en file sur le GPU : `scene.step()` et chaque opération sur des tenseurs rendent la main avant que le GPU ne les ait exécutés. Un pas qui ne fait que mettre en file du travail en lot garde le GPU occupé, et la première opération qui a besoin d'une valeur sur le CPU bloque tout le pipeline :
+
+<Diagram id="gpu-sync" />
+
+La référence de toute cette page est l'environnement de locomotion quadrupède, [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py). Il construit `n_envs` copies d'un robot Go2 (voir [Simulation parallèle](../get-started/parallel-simulation.mdx)), et son `step` ne se synchronise jamais avec l'hôte.
+
+## Modèle de performances {/* #performance-model */}
+
+Trois habitudes coûtent un débit qu'une physique plus rapide ne peut pas regagner :
+
+- **Synchronisation hôte-périphérique :** toute opération qui a besoin de la valeur d'un tenseur sur le CPU bloque jusqu'à ce que le GPU vide sa file. Cela comprend `.item()`, `.cpu()`, `.tolist()`, `bool(t)`, `print(t)` et `.nonzero()`, dont la taille de sortie dépend des données. Une seule par pas, sur des milliers de pas, domine le temps réel.
+- **Allocation :** un tenseur créé dans la boucle, par `torch.zeros()`, `torch.tensor()` ou une opération hors place, passe par l'allocateur à cache de CUDA, qui peut se synchroniser quand il doit trouver ou libérer de la mémoire.
+- **Boucles Python sur les environnements :** une boucle `for` sur les environnements lance `n_envs` fois les noyaux d'une opération en lot, et le coût fixe de chaque lancement domine l'arithmétique.
+
+Le remède est le même pour les trois : opérez sur des tenseurs entiers de forme `([n_envs,] ...)`, gardez-les sur le périphérique, et ne relisez jamais une valeur vers l'hôte dans la boucle de pas.
+
+## Garder les tenseurs sur le périphérique {/* #keep-tensors-on-the-device */}
+
+Allouez chaque tampon sur le périphérique de Genesis World et avec ses dtypes, pour que rien ne soit déplacé ni converti plus tard. `gs.device` est le périphérique du backend actif, et `gs.tc_float`, `gs.tc_int` et `gs.tc_bool` sont les dtypes torch qui correspondent à la précision fixée dans `gs.init()` :
+
+```python title="examples/locomotion/go2_env.py"
+self.base_lin_vel = torch.empty((self.num_envs, 3), dtype=gs.tc_float, device=gs.device)
+# ...
+self.reset_buf = torch.ones((self.num_envs,), dtype=gs.tc_bool, device=gs.device)
+self.episode_length_buf = torch.empty((self.num_envs,), dtype=gs.tc_int, device=gs.device)
+```
+
+Lisez l'état des entités (entity) par les getters en lot, qui renvoient des tenseurs sur le périphérique, directement utilisables par l'opération suivante. Ici, `base_pos` a la forme `(n_envs, 3)`, et `dof_pos` et `dof_vel` ont la forme `(n_envs, n_motors)` :
+
+```python title="examples/locomotion/go2_env.py"
+self.base_pos = self.robot.get_pos()
+# ...
+self.dof_pos = self.robot.get_dofs_position(self.motors_dof_idx)
+self.dof_vel = self.robot.get_dofs_velocity(self.motors_dof_idx)
+```
+
+Les getters d'entité rigide que lit habituellement un pas sont `get_pos` et `get_quat` (pose de la base, repère du monde), `get_vel` et `get_ang` (vitesses linéaire et angulaire de la base), et `get_dofs_position` et `get_dofs_velocity`. Pour lire de nombreux capteurs, appelez une seule fois `scene.read_sensors()` ou `entity.read_sensors()`, qui renvoie un tenseur en lot par classe de capteur, plutôt que `sensor.read()` pour chaque capteur (voir [Capteurs](../sensing/index.mdx)).
+
+## Préallouer les tampons et écrire en place {/* #preallocate-buffers-and-write-in-place */}
+
+Allouez une seule fois, dans `__init__`, chaque tenseur qu'écrivent `step` et `reset`, à sa forme et à son dtype définitifs. Utilisez `torch.empty()` pour un tampon que chaque pas écrase, car le remettre à zéro est du travail perdu, et `torch.zeros()` là où la valeur initiale compte, comme pour un accumulateur.
+
+Écrivez ensuite dans le stockage existant. Une écriture en place n'alloue rien et conserve l'identité du tenseur, ce qui compte quand un journaliseur, un enregistreur ou un constructeur d'observations en détient une vue :
+
+| Opération | Écrit |
+|---|---|
+| `buf.zero_()`, `buf.fill_(x)` | le tampon entier |
+| `dst.copy_(src)` | `src` dans `dst` |
+| `buf.masked_fill_(mask, x)` | `x` là où un masque booléen est vrai |
+| `torch.where(mask, a, b, out=dst)` | `a` là où le masque est vrai et `b` ailleurs, dans `dst` |
+
+La récompense de l'environnement Go2 suit ce schéma : `rew_buf` est remis à zéro en place, puis chaque terme s'y ajoute. La boucle porte sur la poignée de termes de récompense, et chaque terme est une seule opération en lot sur tous les environnements :
+
+```python title="examples/locomotion/go2_env.py"
+self.rew_buf.zero_()
+for name, reward_func in self.reward_functions.items():
+    rew = reward_func() * self.reward_scales[name]
+    self.rew_buf += rew
+    self.episode_sums[name] += rew
+```
+
+## Sélectionner les environnements avec des masques booléens {/* #select-environments-with-boolean-masks */}
+
+La terminaison est l'endroit où une synchronisation se glisse le plus souvent : `condition.nonzero()` doit apprendre sur l'hôte combien d'indices il renvoie. Gardez la sélection sous forme de masque booléen de forme `(n_envs,)` du début à la fin. Construisez-le par des comparaisons en lot, combinez les conditions avec `|=`, et passez-le comme `envs_idx`, que chaque setter de Genesis World accepte sous forme de masque :
+
+```python title="examples/locomotion/go2_env.py"
+self.reset_buf = self.episode_length_buf > self.max_episode_length
+self.reset_buf |= torch.abs(self.base_euler[:, 1]) > self.env_cfg["termination_if_pitch_greater_than"]
+self.reset_buf |= torch.abs(self.base_euler[:, 0]) > self.env_cfg["termination_if_roll_greater_than"]
+self.reset_buf |= self.scene.get_error_envs_mask()
+```
+
+La dernière ligne intègre les défaillances numériques. [`scene.get_error_envs_mask()`](api:genesis.engine.scene.Scene.get_error_envs_mask) renvoie les environnements où un solveur a signalé une erreur, comme un NaN ou un débordement de contacts, depuis leur dernière réinitialisation. Une erreur signalée lève une exception au début du pas suivant, jusqu'à ce que l'environnement soit réinitialisé ou que [`scene.clear_errno(envs_idx)`](api:genesis.engine.scene.Scene.clear_errno) l'efface. Réinitialiser ces environnements en même temps que ceux dont l'épisode s'est terminé évite qu'un seul environnement divergent ne fasse planter tout le lot.
+
+## Réinitialiser sans synchronisation {/* #reset-without-synchronizing */}
+
+Une réinitialisation écrit l'état initial dans les environnements sélectionnés. Passez au setter le masque booléen et un tenseur source préalloué :
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_qpos(self.init_qpos, envs_idx=envs_idx, zero_velocity=True)
+```
+
+[`zero_velocity=True`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_qpos) efface les vitesses dans la même écriture, ce qui économise un second appel de setter. Distinguez une seule fois une réinitialisation complète d'une réinitialisation partielle. Pour réinitialiser tous les environnements, passez `envs_idx=None`, qui prend le chemin d'écrasement complet du setter et vous permet d'effacer vos propres tampons avec `zero_()` et `fill_()` au lieu d'écritures masquées :
+
+```python title="examples/locomotion/go2_env.py"
+if envs_idx is None:
+    # ...
+    self.actions.zero_()
+    # ...
+    self.episode_length_buf.zero_()
+    self.reset_buf.fill_(True)
+else:
+    # ...
+    self.actions.masked_fill_(envs_idx[:, None], 0.0)
+    # ...
+    self.episode_length_buf.masked_fill_(envs_idx, 0)
+    self.reset_buf.masked_fill_(envs_idx, True)
+```
+
+Pour restaurer un état sauvegardé dans certains environnements, appelez `scene.reset(state, envs_idx=mask)`.
+
+## Appliquer des commandes {/* #apply-commands */}
+
+La politique du Go2 produit une action par articulation actionnée, que l'environnement met à l'échelle et décale de la pose par défaut pour obtenir des consignes de position :
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+Le deuxième argument, `dofs_idx_local`, sélectionne les degrés de liberté (degree of freedom, dof) à piloter. Une `slice` désigne une plage contiguë, sans tenseur d'indices à parcourir. Les 12 degrés de liberté actionnés du Go2 suivent ses 6 degrés de liberté de base. L'environnement calcule donc une fois à l'initialisation `actions_dof_idx = torch.argsort(self.motors_dof_idx)`, et réordonne la sortie de la politique, qui suit les noms des articulations, dans l'ordre des degrés de liberté de la `slice`.
+
+Une expression comme `a * scale + b` alloue son résultat. Là où l'identité d'un tampon doit être conservée, construisez la consigne dans un tenseur préalloué avec des arguments `out=`. Une opération qui change les formes, comme `torch.concatenate` qui assemble une observation, doit allouer : laissez-la telle quelle.
+
+Les commandes d'entité rigide sont `control_dofs_position`, `control_dofs_velocity` et `control_dofs_force` pour les consignes PD et les forces, et `set_dofs_position`, `set_dofs_velocity` et `set_qpos` pour écrire directement l'état.
+
+## Mode performance {/* #performance-mode */}
+
+Une fois l'environnement finalisé, initialisez avec `gs.init(performance_mode=True)`. Genesis World compile alors les noyaux pour les formes de tenseurs fixes de la scène, ce qui accélère les pas, et les recompile chaque fois que la scène change. Activez-le pour les longs entraînements et laissez-le désactivé pendant le développement, comme l'explique [Initialisation et backends](../using-the-api/initialization.mdx).
+
+## Vérifier avec le profileur {/* #verifying-with-the-profiler */}
+
+Mesurez où se trouvent les synchronisations au lieu de les deviner. Une trace de quelques pas les montre sous forme de trous entre les lancements de noyaux, là où le GPU attend le CPU. [Profilage](./profiling.mdx#timing-gpu-kernels-with-the-pytorch-profiler) met en place la trace et explique comment la lire.
+
+## Voir aussi {/* #see-also */}
+
+- [Randomisation de domaine](../policy-training/domain-randomization.mdx) (domain randomization) : faire varier la physique entre les environnements sans perdre le pas sans synchronisation.
+- [Entraîner une politique de locomotion par RL](../policy-training/examples/locomotion.mdx) : l'environnement Go2 dans un pipeline d'entraînement complet.

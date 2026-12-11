@@ -1,0 +1,112 @@
+---
+sidebar_position: 3
+source_hash: 202da234d9f4
+---
+
+# 命名与索引
+
+Genesis World 用两套相互独立的体系给事物编号。**标识符**（`name`、`uid`）说明你指的是哪个实体（entity），**索引**（`*_idx_local`、`*_idx`）说明一次调用读写的是求解器数组中的哪个条目。两者都是整数或字符串，放在哪里看起来都合法，因此把其中一个传到本该传另一个的地方，程序不会报错，却会访问到错误的数据。
+
+<Diagram id="naming-indexing" />
+
+## 识别实体 {/* #identify-an-entity */}
+
+每个实体都有三个标识属性：
+
+| 属性 | 类型 | 由谁分配 | 用途 |
+|---|---|---|---|
+| `name` | `str` | 由你指定，或根据 morph 类型和 uid 自动生成 | 在场景中查找该实体 |
+| `uid` | UID 对象 | Genesis World，在创建时分配 | 通过 `uid.short()` 把实体与日志对应起来 |
+| `idx` | `int` | Genesis World，按实体的添加顺序分配 | 在 Genesis World 内部访问该实体的数据 |
+
+向 `scene.add_entity` 传入 `name` 即可指定名称。名称在场景内唯一，因此自己选定的名称是之后找回该实体最易读的方式。日志打印的是 uid 的简短形式，即前 7 个字符，所以要查找日志消息中提到的实体，请使用 uid。命名教程 [`examples/tutorials/entity_name.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/entity_name.py) 展示了全部三种属性：
+
+```python title="examples/tutorials/entity_name.py"
+box = scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(0, 0, 0.5),
+        size=(0.2, 0.2, 0.2),
+    ),
+)
+# ...
+ground = scene.add_entity(
+    morph=gs.morphs.Plane(),
+    name="ground",
+)
+# ...
+# Lookup by name
+retrieved = scene.get_entity(name="ground")
+# ...
+# Lookup by short UID (7-character prefix shown in terminal)
+short_uid = box.uid.short()
+retrieved = scene.get_entity(uid=short_uid)
+# ...
+# List all entity names
+print(f"All entity names: {scene.entity_names}")
+```
+
+没有匹配的实体时，[`scene.get_entity`](api:gs.Scene.get_entity) 会抛出异常。在刚体实体内部，连杆和关节也有名称，可以用 [`entity.get_link(name=...)`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_link) 和 [`entity.get_joint(name=...)`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_joint) 查找。
+
+## API 中的局部索引与全局索引 {/* #local-and-global-indices-in-the-api */}
+
+[局部索引与全局索引](../../concepts/index.mdx#local-and-global-indexing)解释了为什么每个实体的条目都有一套局部编号，它相对于所属求解器的全局编号有一个偏移量。对于刚体实体，自由度（dof）的偏移量是 `dof_start`，连杆的是 `link_start`，位置坐标的是 `q_start`。关节的两个索引属性展示了这种偏移：
+
+```python
+joint.dofs_idx  # range(joint.dof_start, joint.dof_end): global
+joint.dofs_idx_local  # the same range minus entity.dof_start: local
+```
+
+参数名说明了它期望哪种编号：
+
+- **实体的方法接收局部索引**，参数名为 `dofs_idx_local`、`links_idx_local` 和 `qs_idx_local`。`None` 选择该实体的所有条目。
+- **求解器的方法接收全局索引**，参数名为 `dofs_idx`、`links_idx` 等。要在一次调用中作用于多个实体，就使用这些方法。
+- **`envs_idx` 只有一套编号。** 它在整个场景范围内选择环境，对实体方法和求解器方法都一样。参见[并行仿真](../get-started/parallel-simulation.mdx)。
+
+```python
+franka.set_dofs_position(position, dofs_idx_local=motors_dof_idx)
+franka.get_links_pos(links_idx_local=[0, 1])
+scene.rigid_solver.get_dofs_position(dofs_idx=[franka.dof_start + 2])
+```
+
+:::note
+
+不带 `_local` 后缀的索引属性是全局索引：关节的 `dof_start`、连杆的 `idx`、实体的 `idx`。
+
+:::
+
+[约定](../../concepts/conventions.mdx#index-arguments)列出了索引参数接受的形式：整数、range、slice、序列、数组、张量或布尔掩码。
+
+## 求解器源码中的命名 {/* #naming-in-the-solver-source */}
+
+本页其余部分对照说明阅读 [`genesis/engine/solvers/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/solvers) 下的求解器时会遇到的名称。使用公开 API 时，这些内容都不需要。
+
+**数据结构**按条目种类和数据角色对求解器的数组进行分组。类名为 `<Items><Role>`，条目种类用复数：`DofsState`、`LinksInfo`、`GeomsInfo`。刚体求解器把它们汇总在 `dyn_state` 和 `dyn_info` 中，因此每个自由度的速度是 `dyn_state.dofs.vel`，每个自由度的阻尼是 `dyn_info.dofs.damping`。每个数组都声明了自己的角色：
+
+| 角色 | 存放内容 | 示例 |
+|---|---|---|
+| `STATE` | 下一步的起点：位置、速度、指令 | `dyn_state.dofs.ctrl_mode` |
+| `INFO` | 由 setter 写入的模型参数：质量、摩擦、增益、限位 | `dyn_info.dofs.damping` |
+| `DERIVED` | 每一步根据状态和模型重新计算的值：连杆位姿、接触 | `dyn_state.links.pos` |
+| `CONSTANT` | 在构建时计算一次的值 | 碰撞器的支撑表 |
+| `SCRATCH` | 每一步先写后读的临时数组 | SPH 求解器中的 `particles_reordered` |
+
+kernel 中的**循环变量**命名为 `i_<字母>`，字母取自它所索引的条目。它们都是全局索引：
+
+| 变量 | 索引对象 |
+|---|---|
+| `i_b` | 环境（批次） |
+| `i_e` | 实体 |
+| `i_l` | 连杆 |
+| `i_j` | 关节 |
+| `i_d` | 自由度 |
+| `i_g` | geom，碰撞对中的两个 geom 分别为 `i_ga` 和 `i_gb` |
+| `i_v` | 顶点 |
+| `i_p` | 粒子 |
+
+可以从 [`rigid_solver.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/solvers/rigid/rigid_solver.py)、它在 [`rigid/data.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/solvers/rigid/data.py) 中的数据结构，以及 [`genesis/engine/entities/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/entities) 下的实体类开始阅读。
+
+## 另请参阅 {/* #see-also */}
+
+- [约定](../../concepts/conventions.mdx)：坐标轴、旋转、单位和张量形状。
+- [控制你的机器人](../get-started/control-your-robot.mdx)：在控制循环中使用局部自由度索引。
+- [RigidEntity](../../api/engine/entity/rigid-entity/rigid-entity-class.mdx) 和 [RigidJoint](../../api/engine/entity/rigid-entity/rigid-joint.mdx)：`*_idx_local` 方法和各个索引属性。

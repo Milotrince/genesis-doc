@@ -1,0 +1,97 @@
+---
+sidebar_position: 10
+---
+
+# Extending Genesis World
+
+A package built on Genesis World often holds resources of its own, such as GPU buffers, a renderer, or a background service, that depend on the backend Genesis World runs on. Register a pair of callbacks, and Genesis World creates your resources when it initializes and releases them when it is destroyed.
+
+## Registering a module
+
+`gs.register_external_module(init_fun, destroy_fun)` takes two callables without arguments:
+
+```python
+import genesis as gs
+
+
+def my_init():
+    ...  # allocate resources that depend on the backend and the device
+
+
+def my_destroy():
+    ...  # release them
+
+
+gs.register_external_module(my_init, my_destroy)
+
+gs.init(backend=gs.gpu)  # runs my_init() after the core initialization
+# ... use Genesis World and your package ...
+gs.destroy()  # runs my_destroy()
+```
+
+Genesis World calls `init_fun` at the end of every `gs.init()` until you unregister it, and right away if it is already initialized when you register. It calls `destroy_fun` from `gs.destroy()`, which it also runs at the normal exit of the interpreter, so your teardown runs even if you never call `gs.destroy()`. Register before `gs.init()` where you can, so that your setup runs in order as part of one initialization.
+
+`gs.unregister_external_module(init_fun, destroy_fun)` removes the pair. The registry identifies a registration by the two function objects, so pass named functions, or keep the references, rather than lambdas you cannot name again:
+
+```python
+gs.unregister_external_module(my_init, my_destroy)
+```
+
+## Writing a custom recorder
+
+The built-in [recorders](./sensing/recorders.mdx) write files and draw plots. To capture data any other way, subclass `genesis.recorders.base_recorder.Recorder`, define a `RecorderOptions` subclass for it, and register the pair with `@register_recording(MyRecorderOptions)`. `scene.add_recorder(data_func, MyRecorderOptions(...))` then picks your recorder by the type of its options.
+
+The scene drives a recorder through its lifecycle, so you implement these methods and never call them yourself:
+
+| Method | Called |
+|---|---|
+| `__init__(manager, options, data_func)` | once, by `scene.add_recorder()`; keep this signature |
+| `build()` | once, during `scene.build()`, to open files or create widgets |
+| `process(data, cur_time)` | for each sample, with `data` converted to NumPy arrays and `cur_time` the simulated time in seconds |
+| `cleanup()` | when `scene.stop_recording()` stops the recording, to close what `build()` opened |
+| `reset(envs_idx=None)` | when `scene.reset()` resets the environments `envs_idx`, all of them when `None` |
+
+The recorder also defines the `run_in_thread` property: `True` processes samples in a background thread, which requires the recorder to be thread-safe on every platform, and `False` processes them on the stepping thread.
+
+```python
+import genesis as gs
+from genesis.recorders import register_recording
+from genesis.recorders.base_recorder import Recorder
+
+
+class MyRecorderOptions(gs.recorders.RecorderOptions):
+    pass
+
+
+@register_recording(MyRecorderOptions)
+class MyRecorder(Recorder):
+    def __init__(self, manager, options, data_func):
+        super().__init__(manager, options, data_func)
+        self.data_buffer = []
+
+    @property
+    def run_in_thread(self):
+        return False
+
+    def build(self):
+        super().build()
+        self.data_buffer = []
+
+    def process(self, data, cur_time):
+        self.data_buffer.append({"time": cur_time, "data": data})
+
+    def cleanup(self):
+        print(f"Recorded {len(self.data_buffer)} samples")
+        self.data_buffer = []
+
+    def reset(self, envs_idx=None):
+        super().reset(envs_idx)
+        self.data_buffer = []
+```
+
+`RecorderOptions` already carries the sampling rate, `hz`, which the base class turns into a whole number of steps between samples.
+
+## See also
+
+- [Custom sensors](./sensing/custom-sensors/index.mdx): adding a sensor type, another extension point.
+- [Recorder](../api/recording/recorder.mdx): the reference of the `Recorder` base class.

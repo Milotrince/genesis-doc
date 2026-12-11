@@ -1,0 +1,136 @@
+{
+  "width": 720,
+  "height": 154,
+  "alt": {
+    "en": "The four parts of a Genesis World program: gs.init() picks the backend, gs.Scene() takes the entities, scene.build() compiles and allocates n_envs copies, and a loop applies the controls and calls scene.step().",
+    "ja": "Genesis World のプログラムの 4 つの部分。gs.init() がバックエンドを選び、gs.Scene() に entity を追加し、scene.build() がコンパイルして n_envs 個のコピーを確保し、ループで制御してから scene.step() を呼びます。",
+    "ko": "Genesis World 프로그램의 네 부분입니다. gs.init()이 백엔드를 고르고, gs.Scene()이 entity를 받고, scene.build()가 컴파일하고 n_envs개 사본을 할당하며, 루프가 제어를 적용하고 scene.step()을 호출합니다.",
+    "fr": "Les quatre parties d'un programme Genesis World : gs.init() choisit le backend, gs.Scene() reçoit les entities, scene.build() compile et alloue n_envs copies, et une boucle applique les commandes et appelle scene.step().",
+    "zh-Hans": "Genesis World 程序的四个部分：gs.init() 选择后端，gs.Scene() 添加 entity，scene.build() 编译并分配 n_envs 份副本，循环中先控制，然后调用 scene.step()。"
+  },
+  "nodes": [
+    {
+      "id": "init",
+      "href": "/guides/get-started/hello-genesis-world/#initialize",
+      "x": 90,
+      "y": 63,
+      "w": 160,
+      "tone": "accent",
+      "label": {
+        "en": "Initialize",
+        "ja": "初期化",
+        "ko": "초기화",
+        "fr": "Initialiser",
+        "zh-Hans": "初始化"
+      },
+      "detail": {
+        "en": "pick the\nbackend",
+        "ja": "バックエンドを\n選ぶ",
+        "ko": "백엔드\n선택",
+        "fr": "choisir le\nbackend",
+        "zh-Hans": "选择\n后端"
+      },
+      "code": "gs.init()"
+    },
+    {
+      "id": "scene",
+      "href": "/guides/get-started/hello-genesis-world/#describe-the-scene",
+      "x": 262,
+      "y": 63,
+      "w": 160,
+      "label": {
+        "en": "Scene",
+        "ja": "シーン",
+        "ko": "씬",
+        "fr": "Scène",
+        "zh-Hans": "场景"
+      },
+      "detail": {
+        "en": "add\nentities",
+        "ja": "entity を\n追加する",
+        "ko": "entity\n추가",
+        "fr": "ajouter les\nentities",
+        "zh-Hans": "添加\nentity"
+      },
+      "code": "gs.Scene()"
+    },
+    {
+      "id": "build",
+      "href": "/guides/get-started/parallel-simulation/",
+      "x": 434,
+      "y": 63,
+      "w": 160,
+      "label": {
+        "en": "Build",
+        "ja": "ビルド",
+        "ko": "빌드",
+        "fr": "Build",
+        "zh-Hans": "构建"
+      },
+      "detail": {
+        "en": "compile, allocate\nn_envs copies",
+        "ja": "コンパイルし、\nn_envs 個分を確保",
+        "ko": "컴파일, n_envs개\n사본 할당",
+        "fr": "compiler, allouer\nn_envs copies",
+        "zh-Hans": "编译，分配\nn_envs 份副本"
+      },
+      "code": "scene.build()"
+    },
+    {
+      "id": "loop",
+      "href": "/guides/get-started/control-your-robot/",
+      "x": 606,
+      "y": 63,
+      "w": 160,
+      "label": {
+        "en": "Loop",
+        "ja": "ループ",
+        "ko": "루프",
+        "fr": "Boucle",
+        "zh-Hans": "循环"
+      },
+      "detail": {
+        "en": "control,\nthen step",
+        "ja": "制御して\nから step",
+        "ko": "제어 후\n스텝",
+        "fr": "commander,\npuis pas",
+        "zh-Hans": "控制，\n然后 step"
+      },
+      "code": "scene.step()"
+    }
+  ],
+  "edges": [
+    {
+      "from": "init",
+      "to": "scene"
+    },
+    {
+      "from": "scene",
+      "to": "build"
+    },
+    {
+      "from": "build",
+      "to": "loop"
+    },
+    {
+      "from": "loop",
+      "to": "loop",
+      "fromSide": "bottom",
+      "toSide": "right",
+      "via": [
+        [
+          606,
+          132
+        ],
+        [
+          704,
+          132
+        ],
+        [
+          704,
+          63
+        ]
+      ]
+    }
+  ]
+}

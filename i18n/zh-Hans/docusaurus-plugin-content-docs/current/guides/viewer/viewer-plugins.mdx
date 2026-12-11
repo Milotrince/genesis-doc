@@ -1,0 +1,180 @@
+---
+sidebar_position: 3
+source_hash: 0c06a6aaf8af
+---
+
+# 查看器交互与插件
+
+<Video src="/media/videos/viewer_plugin_mouse_spring.mp4" label="通过 MouseInteractionPlugin 在查看器中用鼠标拖动盒子" />
+
+查看器支持两类扩展。**按键绑定**在按键按下、按住或松开时调用一个函数。**查看器插件**接收窗口的鼠标和键盘事件，在每个仿真步运行，并在每一帧绘制。在网格上拾取点、用鼠标拖动物体等工具都是插件。示例位于 [`examples/viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin)。
+
+## 最小示例 {/* #minimal-example */}
+
+这个场景添加了内置的 `MouseInteractionPlugin`，让你可以拖动盒子，并把 `Esc` 绑定为退出：
+
+```python
+import genesis as gs
+from genesis.vis.keybindings import Key, KeyAction, Keybind
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(show_viewer=True)
+scene.add_entity(gs.morphs.Plane())
+scene.add_entity(gs.morphs.Box(pos=(0, 0, 0.5), size=(0.2, 0.2, 0.2)))
+scene.viewer.add_plugin(gs.vis.viewer_plugins.MouseInteractionPlugin())
+scene.build()
+
+is_running = True
+
+
+def stop():
+    global is_running
+    is_running = False
+
+
+scene.viewer.register_keybinds(
+    Keybind("quit", Key.ESCAPE, KeyAction.RELEASE, callback=stop),
+)
+
+while is_running:
+    scene.step()
+```
+
+`scene.viewer.add_plugin()` 在 `scene.build()` 之前和之后都可以调用。`register_keybinds()` 需要已构建的场景，在 `scene.build()` 之前调用会抛出异常。
+
+## 按键绑定 {/* #keybindings */}
+
+[`scene.viewer.register_keybinds()`](api:genesis.vis.viewer.Viewer.register_keybinds) 接受一个或多个来自 `genesis.vis.keybindings` 的 `Keybind` 对象：
+
+```python
+from genesis.vis.keybindings import Key, KeyAction, Keybind, KeyMod
+
+scene.viewer.register_keybinds(
+    Keybind("greeting", Key.G, KeyAction.PRESS, callback=lambda: print("Hello!")),
+    Keybind("reset", Key.T, KeyAction.PRESS, key_mods=(KeyMod.CTRL,), callback=scene.reset),  # Ctrl+T
+)
+```
+
+`Keybind` 接受唯一的 `name`、来自 `Key` 枚举的 `key`，以及 `key_action`（默认为 `KeyAction.RELEASE`）：
+
+| `key_action` | 触发时机 |
+|---|---|
+| `KeyAction.PRESS` | 按键按下时触发一次 |
+| `KeyAction.HOLD` | 按键按住期间反复触发 |
+| `KeyAction.RELEASE` | 按键松开时触发一次 |
+
+`key_mods` 指定需要同时按下的修饰键，`args` 和 `kwargs` 会传给回调函数。名称已被使用，或者同一按键已绑定到同一动作时，会抛出异常，除非传入 `overwrite=True`。`scene.viewer.remap_keybind()` 把已有的按键绑定移到另一个按键上。
+
+<Figure src="/media/images/keybindings_instructions.png" alt="查看器叠加层列出的键盘操作说明，包括自定义按键绑定" />
+
+查看器的帮助文本列出所有按键绑定，包括你自己添加的，因此用户无需阅读代码就能找到操作方式。要隐藏帮助文本，或去掉默认的相机和录制快捷键，设置相应的 [`ViewerOptions`](api:genesis.options.vis.ViewerOptions) 字段：
+
+```python
+scene = gs.Scene(
+    viewer_options=gs.options.ViewerOptions(
+        enable_help_text=False,
+        enable_default_keybinds=False,
+    ),
+    show_viewer=True,
+)
+```
+
+## 查看器插件 {/* #viewer-plugins */}
+
+查看器把每个窗口事件（鼠标、键盘、调整大小）传给其插件，并在每个仿真步和每一渲染帧各调用每个插件一次。因此插件可以维护自己的状态、响应输入并绘制调试几何体，而无需改动渲染循环。场景构建完成后，查看器调用插件的 `build()` 钩子一次。如果把插件添加到已构建的场景，则立即调用。
+
+Genesis World 自带 `MouseInteractionPlugin`，`ViewerOptions(enable_gui=True)` 的 [GUI 面板](./interactive-debugging.mdx#interactive-gui-panel)也是一个插件。要编写其他插件，继承 `genesis.vis.viewer_plugins.ViewerPlugin` 并重写所需的钩子：
+
+| 钩子 | 调用时机 |
+|---|---|
+| `build(viewer, camera, scene)` | 场景构建后调用一次；先调用 `super().build(...)` |
+| `on_mouse_motion(x, y, dx, dy)` | 鼠标移动时 |
+| `on_mouse_drag(x, y, dx, dy, buttons, modifiers)` | 按住按键移动鼠标时 |
+| `on_mouse_press(x, y, button, modifiers)` | 鼠标按键按下时 |
+| `on_mouse_release(x, y, button, modifiers)` | 鼠标按键松开时 |
+| `on_mouse_scroll(x, y, dx, dy)` | 滚轮滚动时 |
+| `on_key_press(symbol, modifiers)` | 按键按下时 |
+| `on_key_release(symbol, modifiers)` | 按键松开时 |
+| `on_resize(width, height)` | 窗口大小改变时 |
+| `update_on_sim_step()` | 每次 `scene.step()` 时 |
+| `on_draw()` | 每一渲染帧，用于调试绘制 |
+| `on_close()` | 查看器关闭时调用一次 |
+
+事件钩子返回 `EVENT_HANDLED`（`True`）表示消费该事件，此后的插件和查看器默认控制都不会收到它；返回 `None` 则把事件继续传递下去。插件正是这样独占左键点击，同时让滚轮仍能移动相机。`build()` 之后，`self.viewer`、`self.camera` 和 `self.scene` 已设置好，因此钩子可以读取实体（entity）状态或在场景中绘制：
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLE_STATE, EVENT_HANDLED, ViewerPlugin
+
+
+class MyPlugin(ViewerPlugin):
+    def on_key_press(self, symbol: int, modifiers: int) -> EVENT_HANDLE_STATE:
+        if symbol == ord("x"):
+            # ... handle the key ...
+            return EVENT_HANDLED  # the viewer does not act on "x"
+        return None
+
+    def on_draw(self) -> None:
+        self.scene.clear_debug_objects()  # markers persist, so clear the previous frame first
+        self.scene.draw_debug_sphere((0.0, 0.0, 1.0), radius=0.05)
+```
+
+用 `register_keybinds()` 注册插件使用的按键，使它们与默认按键一起出现在帮助文本中。
+
+### 拖动物体 {/* #dragging-bodies */}
+
+`gs.vis.viewer_plugins.MouseInteractionPlugin` 用鼠标拖动刚体。设置 `use_force=True` 时，它用弹簧力把物体拉向光标；设置 `use_force=False` 时，则直接设置物体的位置。完整脚本见 [`examples/viewer_plugin/mouse_interaction.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mouse_interaction.py)，其中带有 `--use-force` 参数和批量构建：
+
+```python title="examples/viewer_plugin/mouse_interaction.py"
+scene.viewer.add_plugin(
+    gs.vis.viewer_plugins.MouseInteractionPlugin(
+        use_force=args.use_force,
+        color=(0.1, 0.6, 0.8, 0.6),
+        use_visual_geom=args.use_visual_geom,
+    )
+)
+```
+
+`color` 是拖动标记的 RGBA，`spring_slack` 设置 `use_force=True` 时物体悬在光标下方的距离，单位为米。`use_visual_geom` 选择光标拾取的几何体，与[拾取插件](#picking-with-screen-to-world-rays)相同。
+
+### 用屏幕到世界的射线进行拾取 {/* #picking-with-screen-to-world-rays */}
+
+<Video src="/media/videos/viewer_plugin_mesh_point.mp4" label="在刚性网格上点击选点，MeshPointSelectorPlugin 用球体标记这些点" />
+
+点击物体和在 3D 空间中拖动都需要一条从相机穿过光标的射线。改为继承 `RaycasterViewerPlugin` 而不是 `ViewerPlugin`。它在场景的刚体碰撞几何体上构建一个射线投射器，并在 `update_on_sim_step()` 中随物体运动保持同步。它的 `_screen_position_to_ray(x, y)` 返回一个 `Ray`（世界坐标系下的起点和方向）。`self._raycaster.cast(*ray)` 返回一个 `RayHit`，其中包含世界坐标系下的 `distance`、`position` 和 `normal`，以及被击中的 `geom`，其 `geom.link` 是拥有它的连杆：
+
+```python
+from genesis.vis.viewer_plugins import EVENT_HANDLED, RaycasterViewerPlugin
+
+
+class PickerPlugin(RaycasterViewerPlugin):
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if button != 1:  # left button only
+            return None
+        ray = self._screen_position_to_ray(x, y)
+        hit = self._raycaster.cast(*ray)
+        if hit is not None and hit.geom is not None:
+            link = hit.geom.link
+            world_pos = hit.position  # shape (3,), world frame
+            # ... use the hit ...
+            return EVENT_HANDLED
+        return None
+```
+
+传入 `use_visual_geom=True` 则改为对视觉网格投射射线，这样拾取结果与画面一致，也能选中只有视觉几何体的实体。此时命中结果持有一个 `RigidVisGeom`。这会在每一步重新扫描所有视觉三角形，对于精细的几何体，开销比碰撞网格更大。它只能看到 spec 中设置了 `use_visual_raycasting=True` 的实体，例如 `gs.entities.Rigid(..., use_visual_raycasting=True)`，这与[射线投射传感器](../sensing/raycaster.mdx)的启用方式相同。
+
+[`examples/viewer_plugin/mesh_point_selector.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/viewer_plugin/mesh_point_selector.py) 用这种方式构建了一个完整的插件。脚本中定义的 `MeshPointSelectorPlugin` 在每次点击时选取刚性网格上的点，并在 `on_draw()` 中把它们绘制为球体。查看器关闭时，它以连杆坐标把这些点写入 CSV 文件，由此得到安装传感器的局部位置。它把每个命中点转换到连杆的坐标系中，因此选中的点会随物体一起运动：
+
+```python title="examples/viewer_plugin/mesh_point_selector.py"
+link_pos = tensor_to_array(link.get_pos())
+link_quat = tensor_to_array(link.get_quat())
+
+local_pos = gu.inv_transform_by_trans_quat(world_pos, link_pos, link_quat)
+```
+
+`link.get_pos()` 是连杆的世界坐标位置，`link.get_quat()` 是它的朝向，为 `(w, x, y, z)`，标量在前。
+
+## 另请参阅 {/* #see-also */}
+
+- [交互式 GUI 与调试](./interactive-debugging.mdx)：GUI 面板和调试绘制。
+- [射线投射传感器](../sensing/raycaster.mdx)：以传感器形式提供的同一射线投射功能。

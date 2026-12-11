@@ -1,0 +1,139 @@
+---
+sidebar_position: 1
+source_hash: bfefa0a4b042
+---
+
+# 可视化
+
+**查看器**是在 Genesis World 场景运行时显示它的交互式窗口，`gs` 命令则无需脚本就能在查看器中打开一个资产。二者都用于在有显示器的机器上进行开发。要在屏幕外渲染图像或录制视频，使用[相机](../rendering/cameras.mdx)。
+
+每个场景拥有一个可视化器 `scene.visualizer`，它驱动查看器和所有通过 `scene.add_camera()` 添加的相机。每次 `scene.step()` 都把新的状态交给它：
+
+<Diagram id="visualizer-step" />
+
+## 打开查看器 {/* #opening-the-viewer */}
+
+向场景传入 `show_viewer=True`。`viewer_options` 配置窗口，`vis_options` 配置查看器和所有相机绘制的内容，例如坐标系标记、光照和反射：
+
+```python title="examples/tutorials/visualization.py"
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(
+        show_world_frame=True,
+        world_frame_size=1.0,
+        show_cameras=False,
+        plane_reflection=True,
+        ambient_light=(0.1, 0.1, 0.1),
+    ),
+    viewer_options=gs.options.ViewerOptions(
+        res=(1280, 960) if "PYTEST_VERSION" not in os.environ else (64, 64),
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    renderer=gs.renderers.Rasterizer(),
+    show_viewer=True,
+)
+```
+
+以上节选自 [`examples/tutorials/visualization.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/visualization.py)。[`res`](api:genesis.options.vis.ViewerOptions.res) 是窗口的像素尺寸，`camera_pos` 和 `camera_lookat` 以米为单位、位于世界坐标系，`camera_fov` 是垂直视场角，单位为度。`show_world_frame` 在原点绘制世界坐标轴，轴长为 `world_frame_size` 米。无论场景中的相机使用哪种[渲染器](../rendering/cameras.mdx#rendering-backends)，查看器始终用光栅化器渲染。它在后台线程中运行，macOS 除外，在 macOS 上由步进循环在主线程中驱动它。
+
+场景构建之后，`scene.viewer` 可以读取和设置视点：
+
+```python
+pose = scene.viewer.camera_pose  # 4x4 transform
+scene.viewer.set_camera_pose(pos=(3.5, 0.0, 2.5), lookat=(0, 0, 0.5))
+```
+
+## 节奏与刷新 {/* #pacing-and-refresh */}
+
+[`ViewerOptions.realtime_factor`](api:genesis.options.vis.ViewerOptions.realtime_factor) 设置仿真的节奏：每秒挂钟时间内经过多少秒仿真时间，1.0 为实时，2.0 为两倍速。查看器显示期间，Genesis World 会限制每一步以匹配这个节奏；跟不上时则让仿真落后。设为 `None` 则全速运行。`scene.viewer.realtime_factor` 可在场景运行时修改它。同一个值也决定[相机](../rendering/cameras.mdx#recording-a-video)所录视频的播放速度，无论是否打开查看器。
+
+[`refresh_rate`](api:genesis.options.vis.ViewerOptions.refresh_rate) 限制窗口每秒重绘的最高帧数，与时间步长无关。
+
+Genesis World 只对步进控制节奏。[`update_on_setters`](api:genesis.options.vis.ViewerOptions.update_on_setters) 决定查看器是否立即显示 `entity.set_qpos()` 等 setter 造成的变化，无需步进。将其设为 `False` 会把这些变化推迟到下一次刷新，从而加快每步都调用 setter 的循环。`scene.reset()` 会立即重绘查看器。从查看器暂停仿真时，步进循环改为等待查看器刷新。
+
+`scene.step(update_visualizer=False)` 不更新查看器，也跳过节奏控制。在这样的一步之后调用 `scene.visualizer.update(force=False)`，可以像其他步一样显示并控制节奏；调用 `scene.visualizer.update()` 则立即重绘所有内容。
+
+## 调试视图 {/* #debug-view */}
+
+调试视图按仿真所见而非外观显示场景：刚性实体（entity）的碰撞几何体，MPM、SPH 或 PBD 实体的粒子，以及 FEM 实体的四面体。用它检查碰撞网格是否与视觉网格一致（见[网格处理](../assets/mesh-processing.mdx)），或查看可变形实体的离散化方式。用 `VisOptions(debug=True)` 启用，或勾选 [GUI 面板](./interactive-debugging.mdx#interactive-gui-panel)中的 "Debug View" 复选框。
+
+```python
+scene = gs.Scene(
+    vis_options=gs.options.VisOptions(debug=True),
+)
+```
+
+用 `scene.add_camera(debug=True)` 添加的相机显示与查看器相同的内容，包括调试视图，因此可以无头录制调试视图。
+
+要只检查少数几个实体、其余保持原有外观，用 [`gs.options.EntityVisOptions`](api:genesis.options.vis.EntityVisOptions) 在每个实体的 spec 上设置 `vis`。设置 `debug=True` 后，无论 `VisOptions.debug` 如何，该实体都显示其调试表示：
+
+```python
+duck = scene.add_entity(
+    spec=gs.entities.Rigid(
+        morph=gs.morphs.Mesh(file="meshes/duck/duck.obj", scale=0.05),
+        vis=gs.options.EntityVisOptions(debug=True),
+    ),
+)
+```
+
+### 求解器标记 {/* #solver-markers */}
+
+每个求解器通过自己的选项，配置它在查看器和调试相机中叠加在场景上的标记。[`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) 绘制连杆坐标系和接触力箭头，每个粒子求解器绘制包围其计算域的边框，例如 MPM 的 [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions)。把它们作为求解器选项的 `vis` 传入：
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        vis=gs.options.RigidVisOptions(link_frames=True),
+    ),
+    mpm_options=gs.options.MPMOptions(
+        vis=gs.options.MPMVisOptions(boundary=True),
+    ),
+)
+```
+
+`RigidVisOptions` 还会在调试视图中为连杆着色，让你观察[接触岛（contact island）](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands)的形成与休眠（hibernation）。设置 `islands=True` 时，求解器一起求解的连杆使用同一种色调。设置 `hibernation=True` 时，休眠的连杆逐渐褪为灰色，这需要 `use_hibernation=True`。GUI 面板中的 "Islands" 和 "Hibernation" 复选框可在运行时切换同样的着色。
+
+```python
+scene = gs.Scene(
+    rigid_options=gs.options.RigidOptions(
+        use_hibernation=True,
+        vis=gs.options.RigidVisOptions(
+            islands=True,
+            hibernation=True,
+        ),
+    ),
+    vis_options=gs.options.VisOptions(debug=True),
+)
+```
+
+## 命令行工具 {/* #command-line-tools */}
+
+安装 Genesis World 会添加一个 `gs` 命令，无需脚本即可打开查看器。单独运行 `gs` 会列出其子命令。所有子命令默认在 CPU 上运行，编译更快，适合少量环境。传入 `-b gpu`、`cuda`、`amdgpu` 或 `metal` 可在 GPU 上更快地仿真大量环境，其中 `gpu` 选择第一个可用的 GPU 后端，没有时回退到 CPU。
+
+| 命令 | 功能 | 参数 |
+|---|---|---|
+| `gs launch [file]` | 在查看器中以暂停状态打开资产，并提供 [GUI 面板](./interactive-debugging.mdx#interactive-gui-panel)，包含逐关节滑块以及播放、暂停、单步和重置 | `-c` 碰撞几何体，`-r` 旋转，`-s SCALE`，`-l` 连杆坐标系 |
+| `gs play [file]` | 打开资产并进行仿真，使其在重力和接触作用下运动 | `-c`，`-s SCALE` |
+| `gs replay file.gstraj` | 在查看器中循环回放录制的轨迹 | `-e` 要绘制的环境索引 |
+| `gs animate 'pattern'` | 把所有匹配 glob 的图像合成为 `video.mp4` | `--fps` |
+
+`gs launch` 接受 Mesh、URDF、MJCF 或 USD 文件，并加载 USD stage 中的所有刚性实体。它也能打开由 `scene.export` 写出的 `.gscene` 文件，包含导出场景的所有实体和物理选项（见[检查点与仿真状态](../using-the-api/checkpoints.mdx)）。不带文件时，它打开一个空场景，可通过 GUI 面板向其中添加实体。`gs play` 不带文件时加载地面上的一台 Franka 机械臂。
+
+```bash
+gs launch xml/franka_emika_panda/panda.xml
+```
+
+`gs replay` 打开录制轨迹时所用的场景，并按仿真本应运行的节奏回放，遵循 `realtime_factor`。用 `-e` 只绘制少数几个环境，可以更快地回放包含大量环境的录制：
+
+```bash
+gs replay run.gstraj -b gpu -e 0 3
+```
+
+`gs view` 是 `gs launch` 的已弃用别名。
+
+## 另请参阅 {/* #see-also */}
+
+- [交互式 GUI 与调试](./interactive-debugging.mdx)：检查对象、绘制调试几何体和 GUI 面板。
+- [查看器交互与插件](./viewer-plugins.mdx)：按键绑定和查看器插件。
+- [相机](../rendering/cameras.mdx)：屏幕外图像、视频、光照和渲染器。

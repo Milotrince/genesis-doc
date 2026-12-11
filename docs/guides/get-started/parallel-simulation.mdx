@@ -1,0 +1,79 @@
+---
+sidebar_position: 4
+---
+
+# Parallel simulation
+
+<Figure src="/media/images/parallel_sim.png" alt="A grid of Franka arms, each one a separate simulated environment running in parallel." />
+
+This tutorial runs 20 copies of the Franka scene and steps them all with one `scene.step()` call. The runnable script is [`examples/tutorials/parallel_simulation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/parallel_simulation.py).
+
+Training a policy takes millions of interaction steps. A GPU has thousands of cores, and stepping one Franka arm leaves almost all of them idle, so Genesis World steps many identical copies of a scene in the same pass of its physics kernels. We call one copy an **environment** (**env**), and `n_envs` counts them.
+
+## Build parallel environments
+
+Initialize on a GPU backend, so the environments have cores to run on. The script initializes on the CPU instead, so that it runs on any machine:
+
+```python
+gs.init(backend=gs.gpu)
+```
+
+Describe the plane and the arm exactly as in [Hello, Genesis World](./hello-genesis-world.mdx). The entities are the same in every environment, so you choose the number of copies when you build the scene:
+
+```python
+# create 20 parallel environments
+B = 20
+scene.build(n_envs=B, env_spacing=(1.0, 1.0))
+```
+
+[`n_envs`](api:gs.Scene.build) is the number of environments. With `n_envs=0`, the scene has no batch dimension at all. `env_spacing` lays the environments out on a grid in the viewer, in meters along x and y. It changes only what you see: every environment simulates at the same world position, from the same initial state.
+
+The environments are independent. Each one has its own copy of the state of every entity, and `scene.step()` advances all of them together.
+
+## Batched tensor shapes
+
+Once the scene has `n_envs > 0`, every per-environment value gains a leading batch dimension. These pages write shapes as `([n_envs,] ...)`, where the bracketed dimension is present only when the scene is batched:
+
+```python
+q = franka.get_dofs_position()  # shape ([n_envs,] n_dofs) -> (20, 9) here
+```
+
+Select dofs and environments below to see which values a getter reads and the shape it returns:
+
+<BatchShapes />
+
+Commands follow the same rule. [`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) takes a target of shape `([n_envs,] n_dofs)`, so to send all 20 arms to one configuration, tile a single 9-dof pose across the batch:
+
+```python
+# control all the robots
+franka.control_dofs_position(
+    torch.tile(torch.tensor([0, 0, 0, -1.0, 0, 1.0, 0, 0.02, 0.02], device=gs.device), (B, 1)),
+)
+```
+
+`gs.device` is the PyTorch device that `gs.init()` selected. Create your tensors on it, because Genesis World copies a NumPy array or a tensor on another device to the GPU on every call, and that copy dominates the cost of a step at large batch sizes.
+
+## Control a subset of environments
+
+Pass `envs_idx` to act on some environments only. The batch dimension of the command then matches the number of selected environments, and the other environments keep their previous target:
+
+```python
+franka.control_dofs_position(
+    torch.zeros(3, 9, device=gs.device),
+    envs_idx=torch.tensor([1, 5, 7], device=gs.device),
+)
+```
+
+Every `get_dofs_*`, `set_dofs_*`, and `control_dofs_*` method takes `envs_idx`. During training, environments finish their episodes at different times, and `envs_idx` is how you reset only the ones that finished.
+
+## Scale up
+
+Close the viewer and raise `n_envs` for throughput: a single GPU runs tens of thousands of environments. Memory grows with `n_envs`, so lower it if the GPU runs out of memory. To measure throughput on your hardware, run the scripts in [`examples/speed_benchmark`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) and read [Profiling simulation performance](../performance/profiling.mdx).
+
+Genesis World logs the simulation speed in steps per second (FPS), summed over the environments and per environment. To silence it, pass `profiling_options=gs.options.ProfilingOptions(show_FPS=False)` to `gs.Scene`.
+
+## See also
+
+- [Troubleshooting](./troubleshooting.mdx): the errors a first scene runs into, and how to report a bug.
+- [Efficient environments](../performance/efficient-environments.mdx): keep a training loop on the GPU.
+- [Policy training](../policy-training/index.mdx): train a policy on parallel environments.

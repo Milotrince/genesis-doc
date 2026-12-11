@@ -1,0 +1,146 @@
+---
+sidebar_position: 4
+source_hash: d2668edfd8ff
+---
+
+# SPH
+
+SPH ソルバーは、平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）により、粒子だけで液体をシミュレーションします。粒子における各量は、密度をはじめとして、一定の距離内にある近傍粒子の重み付き和です。Genesis World は発散なし SPH（divergence-free SPH、DFSPH）で液体を非圧縮に保ちます。DFSPH は、各粒子を静止密度に保つ圧力を解きます。エンティティ（entity）にマテリアル [`gs.materials.SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid) を与えるとこのソルバーに加わり、[`gs.options.SPHOptions`](api:gs.options.SPHOptions) がソルバーを設定します。1 つのサブステップは次の段階を実行します。
+
+<Diagram id="sph-substep" />
+
+2 つのソルブは粒子の速度を補正し、位置はそのままにします。そのため、サブステップは粒子をハッシュグリッドに 1 回だけ並べ替え、後続の段階はすべて同じセルをたどります。カプラーは密度ソルブと移流の間に実行されます。移流は、補正された速度で各粒子を動かします。[変形体と流体](../../../guides/physics/deformables-and-fluids.mdx#sph-free-surface-liquids)では、SPH シーンを構築して実行します。
+
+## カーネルとサポート半径 {/* #kernel-and-support-radius */}
+
+**カーネル** $W$ は近傍粒子を距離 $r$ で重み付けし、**サポート半径** $h$ でゼロになります。Genesis World は $h$ を [`particle_size`](api:genesis.options.solvers.SPHOptions.particle_size) の 2 倍に設定します。カーネルは 3 次スプラインで、$q = r/h$ とすると次のとおりです。
+
+$$
+W(r) = \frac{8}{\pi h^3}
+\begin{cases}
+6q^3 - 6q^2 + 1 & 0 \le q \le \tfrac12 \\
+2(1-q)^3 & \tfrac12 < q \le 1 \\
+0 & q > 1 .
+\end{cases}
+$$
+
+マテリアルのサンプラーは、`particle_size` の立方体ごとに粒子を 1 つ配置します。そのため各粒子は静止体積 $V = \texttt{particle\_size}^3$ を表し、質量 $V \rho_0$ を持ちます。$\rho_0$ は静止密度 [`rho`](api:genesis.engine.materials.SPH.liquid.Liquid.rho) です。この格子上でカーネルの和は 1 になります。静止した液体の奥にある粒子は 26 個の近傍粒子を数え、静止密度にあります。[`SPH.Liquid`](api:genesis.engine.materials.SPH.liquid.Liquid.sampler) のデフォルトは `"regular"` サンプラーで、粒子をこの格子上に配置します。`particle_size` を小さくすると、より薄い液膜や小さな液滴を解像できます。ただし、半分にするたびに粒子数は 8 倍になります。
+
+## 密度 {/* #density */}
+
+粒子 $i$ の密度は、近傍粒子 $j$ についてカーネルを足し合わせたものです。粒子自身も $W(0)$ を通じて含まれます。
+
+$$
+\rho_i = \rho_0 \Big( V\,W(0) + \sum_j V\,W(\lVert \mathbf x_i - \mathbf x_j \rVert) + V_i^{\text{wall}} \Big).
+$$
+
+各近傍粒子は静止体積 $V$ で数えられるため、$\rho_i / \rho_0$ は相対密度です。1 を超えると、$i$ の周りの液体は圧縮されています。領域の壁の近くにある粒子は近傍粒子が少なく、補正がなければ密度が低く読まれるため、液体が壁に詰まってしまいます。項 $V_i^{\text{wall}}$ は、壁を**ゴースト粒子**として加えます。ゴースト粒子は、各壁の向こうへ延長した格子上に静止している液体で、[壁と移動境界](#walls-and-moving-boundaries)で説明します。
+
+近傍粒子をたどる同じ処理で、**カラー勾配** $\mathbf n_i = \sum_j V\,\nabla W_{ij}$ に壁の項の勾配を加えたものも得られます。カラー勾配は液体の内部ではほぼゼロで、自由表面では液体の内側を向きます。表面張力はこの自由表面に働きます。
+
+## 圧力: 発散なし SPH {/* #pressure-divergence-free-sph */}
+
+DFSPH はサブステップごとに 2 つのソルブを実行します。どちらも、速度に対するヤコビ反復の列です。
+
+- **発散ソルブ:** 他の力が働く前に、各粒子の密度が増える速さ $\dot\rho_i = \sum_j V\,(\mathbf v_i - \mathbf v_j)\cdot\nabla W_{ij}$ を打ち消します。液体は自由に膨張できるため、正の速さだけを補正します。壁から離れていて近傍粒子が 20 個未満の粒子（飛沫の中の粒子など）は除外します。
+- **密度ソルブ:** 重力、粘性、表面張力が速度を更新した後、粒子がサブステップの終わりに達する密度誤差 $\rho_i/\rho_0 + \Delta t\,\dot\rho_i - 1$ を打ち消します。
+
+どちらのソルブも、各粒子の誤差を**剛性** $\kappa_i$ に変換します。その係数は、サブステップごとに 1 回、カーネル勾配から計算します。
+
+$$
+\alpha_i = \frac{-1}{\big\lVert \sum_j V\,\nabla W_{ij} \big\rVert^2 + \sum_j \big\lVert V\,\nabla W_{ij} \big\rVert^2},
+\qquad
+\Delta \mathbf v_i = \sum_j (\kappa_i + \kappa_j)\, V\,\nabla W_{ij} .
+$$
+
+発散ソルブは $\Delta\mathbf v_i$ を直接適用します。密度ソルブはそれを $\Delta t$ 倍してサブステップにわたって適用し、$\alpha_i$ を $\Delta t^2$ で割ります。密度ソルブの各反復は、剛性を $\alpha_i$ と誤差の積の半分だけ動かします。完全なステップでは、粒子ごとに交互に変わるモードが減衰せずに残り、液体が急に圧縮されるとそのステップはオーバーシュートします。反復にわたって足し合わせた剛性に $-\rho_0$ を掛けたものが圧力 $p_i$ です。Genesis World はこれをゼロ以上にクランプするため、圧力は粒子を押し離すだけです。圧力を受けている粒子は膨張も誤差として数え、反復は圧力を戻すことでそれを補正します。圧力のない粒子は圧縮だけを数えます。
+
+密度ソルブは、前のサブステップの圧力の半分から始めます。これは反復を節約する**ウォームスタート**です。ウォームスタートの後は、一部の粒子がオーバーシュートしていても平均誤差が許容値を満たすことがあります。そのため、ソルブはウォームスタートの後に少なくとも 1 回反復します。その後、各環境はそれぞれ独立に停止します。
+
+- **密度ソルブ:** アクティブな粒子で平均した密度誤差が $\rho_0$ の [`max_density_error_percent`](api:genesis.options.solvers.SPHOptions.max_density_error_percent) パーセントまで下がったとき、または [`max_density_solver_iterations`](api:genesis.options.solvers.SPHOptions.max_density_solver_iterations) 回の反復の後。
+- **発散ソルブ:** 平均の速さがサブステップあたり $\rho_0$ の [`max_divergence_error`](api:genesis.options.solvers.SPHOptions.max_divergence_error) パーセントまで下がったとき、または [`max_divergence_solver_iterations`](api:genesis.options.solvers.SPHOptions.max_divergence_solver_iterations) 回の反復の後。すでにこの許容値を満たす速度場では、ソルブを省略します。
+
+DFSPH は SPH ソルバー唯一の圧力ソルバーなので、液体には調整すべき剛性定数も音速もありません。許容値が、液体の非圧縮性の度合いを決めます。許容値を厳しくすると、液体は非圧縮に近づき、圧力もサブステップ間で安定しますが、反復が増えます。緩くすると反復は減りますが、圧力がサブステップ間で揺れ、静止した液体やそこに浮かぶ物体を揺らすことがあります。Genesis World が決定的アルゴリズムで実行されるときは、誤差を固定の順序で足し合わせます。そのため、ソルブは毎回同じ回数だけ反復します。
+
+液体は単相で、衝撃を和らげる空気がありません。そのため、液体がぶつかる壁に与える圧力は測定値を上回ります。`SPHOptions` のリファレンスに、ダムブレイクでの数値と対処法があります。壁の圧力と力は、対象とする時間スケールで平均して読み取ってください。
+
+## 粘性と表面張力 {/* #viscosity-and-surface-tension */}
+
+重力、粘性、表面張力、およびシーンの[力場](../../../guides/physics/force-fields.mdx)が、密度ソルブが補正する加速度を構成します。重力は `SPHOptions` の [`gravity`](api:genesis.options.solvers.SPHOptions.gravity) で、未設定の場合は [`SimOptions`](api:gs.options.SimOptions) の重力です。
+
+粘性は、オフセット $\mathbf x_{ij} = \mathbf x_i - \mathbf x_j$ にある各近傍粒子 $j$ について次を加えます。
+
+$$
+\mathbf a_i \mathrel{+}= 2(d+2)\, \bar\mu_{ij}\, \frac{V \rho_0}{\bar\rho_{ij}}\, \frac{\mathbf v_{ij}\cdot\mathbf x_{ij}}{\lVert\mathbf x_{ij}\rVert^2 + 0.01\,h^2}\, \nabla W_{ij},
+$$
+
+ここで $d = 3$ は次元、$\bar\mu_{ij}$ と $\bar\rho_{ij}$ はペアの粘性と密度の平均です。ペアは両側で同じ平均をとるため、2 つの粒子間の力は打ち消し合い、粘性は運動量を保存します。この項は加速度なので、[`mu`](api:genesis.engine.materials.SPH.liquid.Liquid.mu) は m²/s 単位の動粘性係数です。デフォルトの 0.005 m²/s は、水の 1e-6 m²/s よりはるかに大きい値です。粘性は陽的に扱われ、サブステップ $\Delta t$ と最大の `mu` が $\Delta t\,\mu > 0.01\,h^2$ となると、ビルド時に警告が出ます。この限界を超えると、粘性はエネルギーを取り除く代わりに加えることがあります。サブステップか `mu` を小さくするか、`particle_size` を大きくしてください。
+
+表面張力は連続体表面力です。$\lVert\mathbf n\rVert > 0.2/h$ のとき粒子は自由表面にあります。そのような粒子について、同じく表面にある近傍粒子で足し合わせた表面の曲率と、それが与える加速度は次のとおりです。
+
+$$
+C_i = -\sum_j \frac{m_j}{\rho_j}\,(\hat{\mathbf n}_j - \hat{\mathbf n}_i)\cdot\nabla W_{ij},
+\qquad
+\mathbf a_i \mathrel{+}= \frac{\sigma\,C_i}{\rho_i}\,\mathbf n_i ,
+$$
+
+ここで $\hat{\mathbf n} = \mathbf n / \lVert\mathbf n\rVert$、$m_j = V\rho_0$、$\sigma$ は N/m 単位の [`surface_tension`](api:genesis.engine.materials.SPH.liquid.Liquid.surface_tension) です。最初の 2 層より深い粒子は除外されます。そのカラー勾配はノイズで、その向きが曲率を損なうためです。この力は曲がった自由表面をその曲率中心へ引き寄せるため、液滴は丸くなり、噴流は液滴に分かれます。デフォルトの 0.0728 N/m は、20 °C の水の表面張力です。値を大きくすると液体はよりしっかりまとまりますが、小さな液滴の安定なタイムステップが小さくなります。0 にすると表面張力はなくなります。
+
+## 近傍探索 {/* #neighbor-search */}
+
+ソルバーは、空間ハッシュグリッドで各粒子の近傍粒子を探します。各サブステップの始めに、粒子を所属するセルで並べ替え、1 つのセルの粒子がメモリ上で連続するようにします。その後、各粒子は自分のセルを囲む 3 × 3 × 3 のセルのブロックを訪れ、サポート半径より遠いセルは飛ばします。
+
+セルの辺は [`hash_grid_cell_size`](api:genesis.options.solvers.SPHOptions.hash_grid_cell_size) で、デフォルトはサポート半径です。それより小さいと、Genesis World は例外を送出します。グリッドは空間内で繰り返します。グリッドのセル数は、領域をセルの辺で割った値を軸あたり 150 セルで頭打ちにしたもの、または [`hash_grid_res`](api:genesis.options.solvers.SPHOptions.hash_grid_res)（メートル単位）をセルの辺で割った値です。上限を超えると、領域の離れた部分が同じセルを共有します。その場合、粒子が訪れるセルで時間がかかりますが、誤った近傍粒子は生じません。ソルバーが各近傍粒子までの距離を確認するためです。
+
+## 壁と移動境界 {/* #walls-and-moving-boundaries */}
+
+液体は、[`lower_bound`](api:genesis.options.solvers.SPHOptions.lower_bound) から [`upper_bound`](api:genesis.options.solvers.SPHOptions.upper_bound) までの箱の中にとどまります。この箱の壁は、[密度](#density)のゴースト粒子として密度に入り、ソルブにも入ります。ソルブでは、ゴースト粒子は各粒子の周りの液体の剛性をカーネルで重み付けして受け取り、ウォームスタートではさらにその間の重力による静水圧を受け取ります。壁から `particle_size` の 4 分の 1 以内にある粒子は壁への接近を止め、移流は粒子を箱の中にクランプします。
+
+剛体エンティティと有限要素法（finite element method、FEM）のエンティティの表面は、液体の移動境界です。[レガシーカプラー](api:genesis.options.solvers.LegacyCouplerOptions)はそれらを三角形に分割し、各三角形の背後にある固体のカーネル体積を、壁と同じ方法で密度とソルブに加えます。物体は、液体に与えた力積の反作用を受けます。カップリングされた物体の内部、またはその表面から粒子サイズの半分以内にサンプリングされた液体は、シーンのビルド時に取り除かれます。フラグ [`rigid_sph`](api:genesis.options.solvers.LegacyCouplerOptions.rigid_sph) と [`fem_sph`](api:genesis.options.solvers.LegacyCouplerOptions.fem_sph) がそれぞれのペアを有効にします。カプラーについては[カップリング](../../../guides/physics/coupling/index.mdx)で説明しています。
+
+## オプションとタイムステップ {/* #options-and-timestep */}
+
+| オプション | 効果 |
+|---|---|
+| [`particle_size`](api:genesis.options.solvers.SPHOptions.particle_size) | 粒子の間隔（メートル単位）で、サポート半径の半分。最も細かいディテールとコストを決めます。 |
+| `lower_bound`、`upper_bound` | 領域の壁（メートル単位）。箱を小さくすると、ハッシュグリッドも上限以下に収まります。 |
+| `max_density_error_percent` | 密度ソルブが達する非圧縮性。値を小さくすると反復が増えます。 |
+| `max_density_solver_iterations` | その反復回数の上限。激しい衝撃では、許容値より先にこの上限に達することがあります。 |
+| `max_divergence_error`、`max_divergence_solver_iterations` | 発散ソルブについての同じ組。 |
+| `hash_grid_cell_size`、`hash_grid_res` | 近傍グリッド。[近傍探索](#neighbor-search)で説明しています。 |
+
+ソルバーは [`SimOptions`](api:genesis.options.solvers.SimOptions.dt) のサブステップ `dt / substeps`、または自身の [`dt`](api:genesis.options.solvers.SPHOptions.dt) で進み、流れに合わせて何も適応させません。最速の粒子がサブステップあたり `particle_size` の数分の 1 だけ動くように、[`substeps`](api:genesis.options.solvers.SimOptions.substeps) を選びます。1 m から落下する液体は約 4.4 m/s に達するため、0.5 ms のサブステップでは 2.2 mm 動きます。これは下の例の `particle_size` 0.01 m の 5 分の 1 です。
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=4e-3, substeps=8),  # 0.5 ms per substep
+    sph_options=gs.options.SPHOptions(
+        particle_size=0.01,  # meters
+        lower_bound=(-0.5, -0.5, 0.0),
+        upper_bound=(0.5, 0.5, 1.0),
+        max_density_error_percent=0.05,
+    ),
+)
+liquid = scene.add_entity(
+    material=gs.materials.SPH.Liquid(mu=0.002, surface_tension=0.0728),
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.3), size=(0.3, 0.3, 0.3)),
+)
+```
+
+下の図は、同じモデルを 2D で実行します。2 次元で正規化したカーネル、ゴースト粒子としての壁、DFSPH の 2 つのソルブ、粘性、表面張力です。`mu` を大きくすると液体は早く落ち着き、飛沫も低くなります。警告の限界を大きく超えると、液体は乱れ続けて飛び散ります。密度の許容値を厳しくすると、密度ソルブはそれに達するまでより多く反復します。緩い許容値では、ウォームスタートの後の 1 回の反復で終わります。この粒子サイズでは水の表面張力は弱すぎて見えず、その 100 倍の値では、柱の角をおよそ重力と同じ強さで引きます。
+
+<SphDamBreak />
+
+## 参考文献 {/* #further-reading */}
+
+- [Physics-Based Simulation](https://phys-sim-book.github.io/) は無料の書籍です。位置ベース流体の章の [Density Constraints](https://phys-sim-book.github.io/position-based-simulations/case-study-position-based-fluids/density_constraints.html) で同じカーネル密度推定を組み立て、線形システムの章の [Basic Iterative Methods](https://phys-sim-book.github.io/special-topics/linear-system/basic_iterative_methods.html) でソルブに使うヤコビ法を扱っています。
+- Bender, J., Koschier, D. "Divergence-Free Smoothed Particle Hydrodynamics." SCA 2015.
+- Bender, J., Koschier, D. "Divergence-Free SPH for Incompressible and Viscous Fluids." IEEE TVCG 2017.
+- Koschier, D., Bender, J., Solenthaler, B., Teschner, M. "Smoothed Particle Hydrodynamics Techniques for the Physics Based Simulation of Fluids and Solids." Eurographics 2019 Tutorials.
+- Brackbill, J. U., Kothe, D. B., Zemach, C. "A Continuum Method for Modeling Surface Tension." Journal of Computational Physics, 1992.
+
+## 関連項目 {/* #see-also */}
+
+- [変形体と流体](../../../guides/physics/deformables-and-fluids.mdx#sph-free-surface-liquids): セットアップから粒子位置の読み取りまでを含む SPH シーン。
+- [粒子エミッター](../../../guides/physics/emitters.mdx): 実行中のシーンに SPH 液体を流し込む方法。
+- [軟体ソルバー](./index.mdx): 変形または流動するマテリアルのための、ほかのソルバー。

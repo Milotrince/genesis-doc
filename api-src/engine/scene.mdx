@@ -1,0 +1,23 @@
+---
+sidebar_position: 1
+---
+
+# Scene
+
+The `Scene` is the top-level container for a simulation: add entities to it, build it, then step it. It is assembled from a bundle of options passed to `gs.Scene(...)`, each documented with the component it configures: `sim_options` (the [Simulator](./simulator.mdx)), the per-solver options (with each [solver](./solvers/index.mdx)), `coupler_options` (the [coupler](./couplers/index.mdx)), `viewer_options` and `vis_options` (the [viewer](../visualization/viewer.mdx)), `renderer` (the [renderer](../visualization/renderers/index.mdx)), and `profiling_options` below. Every option a scene is created with is held as one `SceneOptions` object, reachable as `scene.options` and documented below. For a worked example, see [Hello, Genesis World](../../guides/get-started/hello-genesis-world.mdx).
+
+<ApiObject target="genesis.engine.scene.Scene" members undocMembers showInheritance />
+
+## Checkpoints
+
+A `SceneCheckpoint` is the state `scene.__getstate__()` returns and `scene.__setstate__()` restores. See [Checkpoints and simulation state](../../guides/using-the-api/checkpoints.mdx) for saving and restoring a scene.
+
+<ApiObject target="genesis.engine.scene.SceneCheckpoint" members />
+
+## Scene options
+
+<ApiObject target="genesis.options.scene.SceneOptions" />
+
+## Profiling options
+
+<ApiObject target="genesis.options.profiling.ProfilingOptions" />

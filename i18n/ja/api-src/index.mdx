@@ -1,0 +1,28 @@
+---
+sidebar_position: 0
+sidebar_label: 概要
+pagination_label: "API リファレンス"
+source_hash: 67235f8eb30e
+---
+
+# API リファレンス
+
+:::note
+
+API リファレンスのページは Genesis World の docstring から生成されるため、ほとんどが英語のままです。
+
+:::
+
+リファレンスは Genesis World の docstring から生成され、`genesis` のサブパッケージごとに 1 つのセクションがあります。
+
+- **[Options](./options/index.mdx)** (`genesis.options`): すべてのオプションクラスの索引です。ビルドされたオブジェクトのページを持たないオプションクラスもここで扱います。
+- **[Engine](./engine/index.mdx)** (`genesis.engine`): シミュレーションを構成するシーン、シミュレーター、ソルバー、カプラー、エンティティ、マテリアル、状態、センサー。
+- **[Visualization](./visualization/index.mdx)** (`genesis.vis`): ビューアー、カメラ、レンダラーのバックエンド、ライト。
+- **[Recording](./recording/index.mdx)** (`genesis.recorders`): シミュレーションデータをファイルやライブプロットに記録するレコーダー。
+- **[Utilities](./utilities/index.mdx)** (`genesis.utils`): ジオメトリ、メッシュ、テンソル、デバイスのヘルパー。
+
+## オプションとビルドされたオブジェクト {/* #options-and-built-objects */}
+
+ほとんどのコンポーネントは 2 つの部分からなります。設定する**オプション**クラスと、シーンのビルド時にエンジンがそこから構築する**ビルドされたオブジェクト**です。たとえば `gs.options.RigidOptions` は `RigidSolver` を、`gs.sensors.IMU` は `IMUSensor` を、`gs.renderers.Rasterizer` はラスタライザーのバックエンドをビルドします。
+
+リファレンスのページは、まずオプションクラスを設定項目とともに説明し、その下にビルドされたオブジェクトを、シーンの実行中に呼び出したり読み取ったりする項目とともに説明します。morph、マテリアル、サーフェス、テクスチャはビルドされたオブジェクトを持たないため、単独で掲載されます。ビルドされたオブジェクトにページがない少数のオプションは [Options](./options/index.mdx) ページにあります。

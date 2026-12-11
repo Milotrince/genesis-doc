@@ -1,0 +1,51 @@
+---
+sidebar_position: 2
+---
+
+# Soft solvers
+
+Besides the [rigid solver](../rigid-solver/index.mdx), Genesis World has four solvers for materials that deform or flow: MPM, FEM, PBD, and SPH. The material you give an entity selects both the solver that advances it and its **constitutive model**, the rule that turns deformation into stress. The MPM and FEM materials derive forces from the deformation, while PBD and SPH enforce constraints on particle positions and densities.
+
+## Solvers
+
+| Solver | Models | Representation |
+|---|---|---|
+| [**MPM**](./mpm.mdx) (Material Point Method) | Elastic solids, plastics, sand, snow, liquids | Particles carry the state, and a background grid resolves the forces. |
+| [**FEM**](./fem.mdx) (Finite Element Method) | Stiff elastic solids, volumetric muscles, thin shells | A tetrahedral mesh. |
+| [**PBD**](./pbd.mdx) (Position-Based Dynamics) | Cloth, ropes, deformables that keep their topology | Particles linked by constraints. |
+| [**SPH**](./sph.mdx) (Smoothed-Particle Hydrodynamics) | Liquids with a free surface | Particles. |
+
+The simulator activates a solver only when that solver holds at least one entity. A fifth material, [`gs.materials.Kinematic`](api:gs.materials.Kinematic), gives an entity that is drawn and takes no part in the physics. To push or stir a soft body with a driven tool, use a rigid entity instead, which the [legacy coupler](api:genesis.options.solvers.LegacyCouplerOptions) couples to MPM, SPH, PBD, and FEM entities.
+
+## Deformation and stress
+
+Every continuum material tracks the **deformation gradient** $\mathbf F$, the local map from the rest shape of a small neighborhood to its deformed shape. Its determinant $J = \det \mathbf F$ is the local ratio of volumes: $J = 1$ keeps the volume, $J < 1$ compresses, and $J > 1$ expands. A constitutive model turns $\mathbf F$ into a stress, usually through a strain energy density $\psi(\mathbf F)$ whose derivative gives the force.
+
+Most solids take three parameters:
+
+- **`E`:** Young's modulus, in Pa. A larger `E` makes a stiffer body, and a stiffer system that needs shorter substeps.
+- **`nu`:** Poisson's ratio. A value near `0.5` makes the material nearly incompressible.
+- **`rho`:** density, in kg/m³, or in kg/m² for PBD cloth.
+
+Genesis World derives the Lamé coefficients from them, $\mu$ for the resistance to shear and $\lambda$ for the resistance to a change of volume:
+
+$$\mu = \frac{E}{2(1+\nu)}, \qquad \lambda = \frac{E\,\nu}{(1+\nu)(1-2\nu)}.$$
+
+Several models factor $\mathbf F$ first. The polar decomposition $\mathbf F = \mathbf R \mathbf S$ splits it into a rotation and a symmetric stretch. The singular value decomposition $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$ puts the principal stretches on the diagonal of $\boldsymbol\Sigma$, which is where the plastic models act.
+
+## Choosing a model
+
+| Behavior | Material | Main parameters |
+|---|---|---|
+| Returns to its shape | `MPM.Elastic`, `FEM.Elastic`, `PBD.Elastic` | `model`, or the compliances for PBD |
+| Dents and keeps the dent | `MPM.ElastoPlastic` | `use_von_mises`, `von_mises_yield_stress` |
+| Flows like grains | `MPM.Sand` | `friction_angle` |
+| Compacts like snow | `MPM.Snow` | `yield_lower`, `yield_higher` |
+| Flows like a liquid | `MPM.Liquid`, `SPH.Liquid`, `PBD.Liquid` | `viscous` for MPM, `mu` and `surface_tension` for SPH |
+| Contracts on command | `MPM.Muscle`, `FEM.Muscle` | `n_groups` |
+| Cloth and shells | `PBD.Cloth`, `FEM.Cloth` | the compliances, or `thickness` for FEM |
+
+## See also
+
+- [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx): building and running a scene with each of these solvers.
+- [Coupling](../../../guides/physics/coupling/index.mdx): how forces cross from one solver to another.

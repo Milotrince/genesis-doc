@@ -1,0 +1,81 @@
+---
+sidebar_position: 5
+source_hash: 51d7a2f17b9a
+---
+
+# 故障排查
+
+如果渲染很慢或无法启动，请参阅 [OpenGL 平台](../rendering/cameras.mdx#opengl-platform)。
+
+## 仿真抛出错误 {/* #the-simulation-raises-an-error */}
+
+求解器在某一步中检测到错误时，会标记对应的环境，下一次 `scene.step()` 会抛出一个说明原因的 `gs.GenesisException`。下表列出刚体求解器的错误消息以及需要修改的地方：
+
+| 消息 | 解决方法 |
+|---|---|
+| `Invalid constraint forces causing 'nan'`，或 `Invalid accelerations causing 'nan' or 'inf'` | 积分不稳定。在 [`SimOptions`](api:gs.options.SimOptions) 中减小 `dt` 或增大 `substeps`，并检查发送给各自由度（dof）的指令。[调节仿真参数](../physics/tuning.mdx)说明了如何选取这些值。 |
+| `Exceeding max number of broad phase candidate contact pairs` | 增大 [`RigidOptions`](api:gs.options.RigidOptions) 中的 `multiplier_collision_broad_phase`。 |
+| `Exceeding max number of candidate contact points` | 增大 `RigidOptions` 中的 `max_collision_pairs`。 |
+| `Exceeding max number of post-pruning contact points` | 增大 `RigidOptions` 中的 `max_contacts`。 |
+| `Collision between a non-convex geom and a terrain is not supported` | 在 morph 上设置 `convexify=True`，或用 `contype` 和 `conaffinity` 排除这对碰撞。 |
+| `Collision detection reported a contact whose position, normal or penetration is not finite` | 这是求解器内部错误。请捕获这次运行并报告。 |
+
+## 物体相互穿透或抖动 {/* #objects-pass-through-each-other-or-jitter */}
+
+- **薄的或快速运动的物体发生穿透。** 减小 `dt` 或增大 `substeps`，让物体在一个子步内移动的距离小于它自身的厚度。
+- **静止的物体抖动或缓慢蠕动。** 先检查碰撞几何体和时间步长。然后尝试在 `RigidOptions` 中设置 `friction_cone=gs.friction_cone.elliptic`。[刚体](../physics/rigid-bodies.mdx)讲解了摩擦相关选项。
+- **机器人静止时与自身发生碰撞。** 运行 `gs launch robot.urdf -c`，在查看器中显示它的碰撞几何体。
+
+## 第一次构建耗时较长 {/* #the-first-build-takes-longer */}
+
+Genesis World 在场景第一次构建时编译 kernel，并把它们缓存起来。新场景的第一次 `scene.build()` 耗时较长，之后构建同一场景时会复用缓存，构建更快。[初始化与后端](../using-the-api/initialization.mdx)列出了影响编译时间的选项。
+
+## 捕获出错的运行 {/* #capture-a-failing-run */}
+
+附上能复现问题的脚本，以及一个保存了场景及其状态的 `.gstraj` 文件。`.gstraj` 文件支持所有求解器，以及除增量势接触（incremental potential contact，IPC）耦合器以外的所有耦合器（coupler），因此使用 IPC 耦合的场景只需附上脚本。[检查点与仿真状态](../using-the-api/checkpoints.mdx)列出了该文件包含的内容。
+
+### 保存检查点 {/* #save-a-checkpoint */}
+
+在运行出错的那一刻保存状态，例如在步进循环外包一层：
+
+```python
+try:
+    for i in range(10_000):
+        scene.step()
+except gs.GenesisException:
+    scene.save_checkpoint("failing.gstraj")
+    raise
+```
+
+如果问题是经过多步逐渐积累出来的，请改为录制一段轨迹，让文件包含导致失败的那些步。在 `scene.build()` 之前开始录制：
+
+```python
+scene.start_recording(gs.recorders.TrajectoryFile(filename="run.gstraj"))
+scene.build()
+for _ in range(1000):
+    scene.step()
+scene.stop_recording()
+```
+
+### 检查录制结果 {/* #inspect-the-recording */}
+
+在查看器中回放录制的各步：
+
+```bash
+gs replay run.gstraj
+```
+
+回放按录制时的样子重现这次运行。要测试求解器设置、几何形状或控制方面的改动，请带着该改动重新运行复现脚本。
+
+该文件不包含传感器、相机和步前回调，Genesis World 会记录一条警告列出它们。从文件加载的场景已经构建完成，因此不能再向其中添加传感器。如果你的控制器需要读取传感器，请改用原始脚本复现问题。
+
+## 报告 bug {/* #report-the-bug */}
+
+请先阅读[贡献指南](https://github.com/Genesis-Embodied-AI/genesis-world?tab=contributing-ov-file)。然后使用 [bug 报告模板](https://github.com/Genesis-Embodied-AI/genesis-world/issues/new/choose)创建 issue，并附上：
+
+- 能复现问题的最小脚本，以及它用到的模型文件或其链接。
+- 场景支持时，附上 `.gstraj` 文件。
+- 完整日志，日志开头记录了 Genesis World 版本和后端。
+- 你期望发生什么，以及实际发生了什么。
+
+捕获日志时，向 `gs.init()` 传入 `debug=True`。它会开启调试日志和 kernel 中的越界检查，并在未指定后端时选择 CPU 后端。

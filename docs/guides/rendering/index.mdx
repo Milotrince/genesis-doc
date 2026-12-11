@@ -1,0 +1,12 @@
+# Rendering
+
+Choose the interface by what you need the pixels for, then the renderer behind it.
+
+| Task | Interface | Guide |
+|---|---|---|
+| Watch and interact with a running scene | `gs.Scene(show_viewer=True)` | [Visualization](../viewer/visualization.mdx) |
+| Render RGB, depth, segmentation or normals on demand, or record a video | `scene.add_camera(...)`, then `render()` or `start_recording()` | [Cameras](./cameras.mdx) |
+| Read RGB images through the sensor pipeline, for example from a robot-mounted camera | `scene.add_sensor(...)`, then `read()` | [Camera sensors](../sensing/camera-sensors.mdx) |
+| Render photorealistic frames | `scene.add_sensor(NyxCameraOptions(...))`, then `read()` | [Nyx renderer](./nyx-renderer.mdx) |
+
+[Cameras](./cameras.mdx) also covers the scene-wide renderers: the rasterizer, the batch renderer, and the Luisa ray tracer.

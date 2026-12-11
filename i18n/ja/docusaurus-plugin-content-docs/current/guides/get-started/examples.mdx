@@ -1,0 +1,47 @@
+---
+sidebar_position: 4.5
+source_hash: 547aa740c3cb
+---
+
+# サンプル
+
+genesis-world リポジトリの [`examples/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples) ディレクトリには、機能ごとに単独で動くスクリプトがあります。[ホームページ](/#examples)では、その録画を再生しています。
+
+## サンプルの実行 {/* #running-an-example */}
+
+サンプルはリポジトリのルートから実行します。
+
+```bash
+python examples/tutorials/hello_genesis.py
+```
+
+サンプルはデフォルトで CPU 上で動作するため、どのマシンでも動きます。GPU を使えるサンプルは `-g/--gpu` を受け付けます。数千の環境を使う学習やバッチレンダラーのように GPU を必要とするスクリプトは、自分で GPU を選択し、バックエンドのフラグは受け付けません。ほとんどのチュートリアルはフラグを受け付けず、それ以外のスクリプトは共通のフラグセットのうち、該当するものだけを受け付けます。
+
+| フラグ | 動作 |
+|---|---|
+| `-v/--vis` | ビューアーを開く |
+| `-b/--num-envs` | 並列環境の数を設定する |
+| `-s/--steps`, `-t/--seconds` | 実行の長さを制限する |
+| `-r/--record` | 動画を保存する |
+| `-o/--output-dir` | 出力先を変更する |
+
+スクリプトは、起動したディレクトリからの相対パスで `out/` の下に出力を書き出します。学習スクリプトはチェックポイントを `logs/<exp-name>/` の下に保存し、対応する評価スクリプトがそこから読み込みます。
+
+## ディレクトリ {/* #directories */}
+
+| ディレクトリ | 内容 |
+|---|---|
+| [`tutorials/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/tutorials) | はじめにとウォークスルーのスクリプト：最初のシーン、可視化、制御、並列シミュレーション、逆運動学（inverse kinematics）、ソフトボディ（soft body）、ハイブリッドロボット |
+| [`rigid/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rigid) | 剛体の制御、把持、逆運動学、ドメインランダム化（domain randomization）、地形、マルチ GPU、衝突ジオメトリ |
+| [`sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors) | IMU、接触と触覚、ジョイントトルク、LiDAR、深度カメラと魚眼カメラ、表面距離、温度 |
+| [`deformable/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/deformable) | 有限要素法（finite element method、FEM）と位置ベース動力学（position-based dynamics、PBD）のソフトボディ単独：弾性メッシュ、頂点拘束、液体、微分可能なロールアウト |
+| [`coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling), [`sap_coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sap_coupling), [`ipc/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc) | 剛体、布、流体、変形体の間の双方向カップリング（レガシー、SAP、IPC の各カプラー） |
+| [`collision/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/collision) | 接触の多い積み重ね、geom ごとの接触フィルタリング |
+| [`kinematic/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/kinematic) | 指令姿勢を示す運動学的エンティティ（entity）と、それに追従するロボット |
+| [`rendering/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rendering) | レンダラーとサーフェス、移動カメラと追従カメラ、動的テクスチャ、レンダリング速度 |
+| [`drone/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/drone) | クアッドローターの飛行、PID コントローラー、キーボード操作、強化学習（reinforcement learning）で学習したホバリング方策 |
+| [`locomotion/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/locomotion), [`manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation) | 歩行する Go2 と把持する Franka の強化学習パイプライン（後者は行動クローニングも含む） |
+| [`usd/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/usd) | USD のインポート：単一のアセットからキッチンまで |
+| [`viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin) | マウスでの物体のドラッグ、メッシュ上の点の選択、キーボード操作のためのビューアープラグイン |
+| [`gui/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/gui) | 再生コントロール、ジョイントスライダー、エンティティブラウザー、カスタムパネルを備えた GUI パネル |
+| [`speed_benchmark/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) | スループットのベンチマーク |

@@ -1,0 +1,166 @@
+---
+sidebar_position: 2
+source_hash: 00d448fb5c1b
+---
+
+# Manipulation avec entraînement en deux étapes
+
+<Video src="/media/videos/manipulation_rl.mp4" label="Un bras Franka qui aligne sa pince au-dessus de boîtes placées au hasard, puis les saisit et les soulève" />
+
+Cet exemple entraîne un bras Franka à amener sa pince dans une pose de saisie au-dessus d'une boîte placée au hasard, puis ferme la pince et soulève la boîte par un mouvement scripté. Il suit une recette en deux étapes courante en manipulation. Une politique **enseignante** apprend par apprentissage par renforcement (reinforcement learning, RL) à partir d'un état privilégié que seul un simulateur connaît. Une politique **élève** apprend ensuite à imiter l'enseignante à partir d'images d'une caméra stéréo, dont dispose un robot réel.
+
+<Diagram id="teacher-student" />
+
+L'enseignante apprend vite parce qu'elle voit les poses exactes. L'élève ne lit jamais la récompense : elle reproduit les actions de l'enseignante à partir des pixels, et c'est la politique que vous déployez. Le code se trouve dans [`examples/manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation) :
+
+- [`grasp_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_env.py) : l'environnement, partagé par les deux étapes.
+- [`grasp_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_train.py) : la configuration, et l'entraînement des deux étapes.
+- [`behavior_cloning.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/behavior_cloning.py) : le réseau élève et sa boucle d'entraînement.
+- [`grasp_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/manipulation/grasp_eval.py) : l'exécution de l'une ou l'autre politique.
+
+## Environnement {/* #environment */}
+
+`GraspEnv` a la même forme que les environnements de [locomotion](./locomotion.mdx) et de [drone](./drone-hover.mdx) : `reset()` renvoie les observations, et `step(actions)` renvoie les observations, les récompenses, les réinitialisations et des informations supplémentaires. La scène contient un plan au sol, un bras Franka à 7 **degrés de liberté** (degree of freedom, dof) muni d'une pince à mors parallèles, et une boîte rouge. Chaque réinitialisation tire une nouvelle position pour la boîte dans une zone devant le robot, et perturbe son lacet, de sorte que la politique ne peut pas mémoriser une seule cible. Les positions sont en mètres et le lacet en radians :
+
+```python title="examples/manipulation/grasp_env.py"
+random_x = torch.rand(self.num_envs, device=self.device) * 0.4 + 0.2
+random_y = (torch.rand(self.num_envs, device=self.device) - 0.5) * 0.5
+# ...
+random_yaw = (torch.rand(self.num_envs, device=self.device) * 2 * math.pi - math.pi) * 0.25
+```
+
+### Observations privilégiées {/* #privileged-observations */}
+
+L'enseignante observe 14 valeurs d'état exact, sous la clé `"policy"`. Ce sont la position de la pince par rapport à la boîte (3) et l'orientation de la pince (4), puis la position (3) et l'orientation (4) de la boîte, qui est la cible de la saisie :
+
+```python title="examples/manipulation/grasp_env.py"
+obs_components = [
+    finger_pos - obj_pos,  # 3D position difference
+    finger_quat,  # current orientation (w, x, y, z)
+    obj_pos,  # goal position
+    obj_quat,  # goal orientation (w, x, y, z)
+]
+```
+
+### Observations visuelles {/* #vision-observations */}
+
+L'élève lit deux [capteurs caméra](../../sensing/camera-sensors.mdx) RGB, à gauche et à droite de l'espace de travail. `get_stereo_rgb_images()` empile leurs images le long de l'axe des canaux et les ramène à `[0, 1]` :
+
+```python
+rgb = env.get_stereo_rgb_images(normalize=True)  # shape (n_envs, 6, 64, 64), left then right
+```
+
+Avec le paquet facultatif gs-madrona sur un backend CUDA, les caméras utilisent le [moteur de rendu par lot](../../rendering/cameras.mdx#batch-rendering-with-gs-madrona) et effectuent le rendu de tous les environnements en une passe. Sinon, elles se rabattent sur le rastériseur :
+
+```python title="examples/manipulation/grasp_env.py"
+if _ENABLE_MADRONA and gs.backend == gs.cuda:
+    CameraOptions = BatchRendererCameraOptions
+    cam_kwargs = dict(use_rasterizer=True)
+else:
+    CameraOptions = RasterizerCameraOptions
+    cam_kwargs = {}
+```
+
+### Actions et commande {/* #actions-and-control */}
+
+Une action est un vecteur de dimension 6 : une variation de position et d'orientation de l'effecteur terminal, chacune mise à l'échelle par 0,05 par pas. Une cinématique inverse (inverse kinematics) par moindres carrés amortis la transforme en consignes articulaires, que suit la commande en position :
+
+```python title="examples/manipulation/grasp_env.py"
+q_pos = self._dls_ik(action)
+# ...
+q_pos[:, self._fingers_dof] = self._gripper_open_dof
+# ...
+self._robot_entity.control_dofs_position(position=q_pos)
+```
+
+La pince reste ouverte pendant que la politique agit. La politique ne fait qu'aligner la pince au-dessus de la boîte, et `grasp_and_lift_demo()` scripte ensuite la saisie et le soulèvement.
+
+### Récompense {/* #reward */}
+
+Un seul terme pilote l'apprentissage. L'environnement attache un ensemble de points clés à la pince et le même ensemble à la boîte, et la récompense augmente à mesure que les deux ensembles coïncident, de 0 vers 1 quand ils sont alignés :
+
+```python title="examples/manipulation/grasp_env.py"
+def _reward_keypoints(self) -> torch.Tensor:
+    # ... keypoints of the gripper and of the box, in the world frame ...
+    dist = torch.norm(finger_pos_keypoints - object_pos_keypoints, p=2, dim=-1).sum(-1)
+    return torch.exp(-dist)
+```
+
+Aligner des points clés contraint à la fois la position et l'orientation : la tâche n'a donc besoin d'aucun autre terme de façonnage.
+
+## Étape 1 : entraîner l'enseignante {/* #stage-1-training-the-teacher */}
+
+L'enseignante s'entraîne avec Proximal Policy Optimization (PPO) de [rsl-rl](https://github.com/leggedrobotics/rsl_rl), comme les autres exemples. Son acteur et son critique sont des MLP à couches cachées `[256, 256, 128]` et activations ReLU. Installez les dépendances :
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+Puis lancez l'entraînement :
+
+```bash
+python examples/manipulation/grasp_train.py --stage=rl
+```
+
+Par défaut, il fait tourner 2 048 environnements (`-b/--num-envs`) pendant 300 itérations (`--max-iterations`) sur le GPU, et écrit des checkpoints `model_<iter>.pt` dans `logs/grasp_rl/`. Davantage d'environnements donnent à PPO plus d'échantillons par mise à jour, dans la limite de la mémoire de votre GPU. Suivez l'entraînement dans TensorBoard :
+
+```bash
+tensorboard --logdir=logs
+```
+
+<Figure src="/media/images/manipulation_curve.png" alt="Courbe de récompense TensorBoard de la politique enseignante qui monte puis se stabilise au fil des itérations d'entraînement" />
+
+## Étape 2 : entraîner l'élève {/* #stage-2-training-the-student */}
+
+L'élève est le réseau `Policy` de `behavior_cloning.py`, en trois parties :
+
+- **Encodeur stéréo :** un CNN appliqué aux deux images, dont une couche linéaire fusionne les caractéristiques. Partager les poids entre les vues garde l'encodeur petit.
+- **Tête d'action :** un MLP qui prédit l'action de dimension 6 à partir des caractéristiques fusionnées et de la pose de dimension 7 de l'effecteur terminal.
+- **Tête de pose :** un MLP qui prédit la pose de la boîte à partir des images, position et quaternion. Elle ne sert qu'à l'entraînement, pour que l'encodeur représente la géométrie de la boîte.
+
+La perte additionne l'erreur sur les actions, mesurée par rapport à celles de l'enseignante, et l'erreur sur les poses prédites, une erreur de position plus une distance entre quaternions :
+
+```python title="examples/manipulation/behavior_cloning.py"
+action_loss = F.mse_loss(pred_action, batch["actions"])
+# ...
+pose_loss = pose_left_loss + pose_right_loss
+# ...
+total_loss = action_loss + pose_loss
+```
+
+L'élève apprend de l'enseignante en ligne, avec une protection de type DAgger contre l'accumulation des erreurs. À chaque pas, l'environnement exécute l'action de l'élève quand elle est proche de celle de l'enseignante, et l'action de l'enseignante sinon. Les rollouts restent donc près d'états que l'enseignante gère bien, tout en montrant à l'élève les conséquences de ses propres erreurs :
+
+```python title="examples/manipulation/behavior_cloning.py"
+action_diff = torch.norm(student_action - teacher_action, dim=-1)
+condition = (action_diff < 1.0).unsqueeze(-1).expand_as(student_action)
+action = torch.where(condition, student_action, teacher_action)
+```
+
+Entraînez l'élève une fois qu'un checkpoint de l'enseignante existe, car cette étape charge le plus récent depuis `logs/grasp_rl/` :
+
+```bash
+python examples/manipulation/grasp_train.py --stage=bc
+```
+
+Elle fait tourner 10 environnements, car dans cette étape c'est le rendu des caméras, et non leur simulation, qui limite la vitesse, et écrit ses pertes et ses fichiers `checkpoint_<iter>.pt` dans `logs/grasp_bc/`.
+
+## Évaluation {/* #evaluation */}
+
+`grasp_eval.py` exécute l'une ou l'autre politique dans la visionneuse, puis la saisie et le soulèvement scriptés. Il recharge la configuration de l'entraînement (`logs/grasp_<stage>/cfgs.pkl`), pour que l'environnement corresponde à celui dans lequel la politique s'est entraînée. Il libère aussi la boîte, fixe pendant l'entraînement, pour que le bras puisse la soulever. Exécutez l'enseignante :
+
+```bash
+python examples/manipulation/grasp_eval.py --stage=rl
+```
+
+Exécutez l'élève, qui lit uniquement les caméras stéréo. `--record` enregistre la vue principale et les deux flux de caméra dans `out/grasp_bc/` sous les noms `video.mp4`, `left_cam.mp4` et `right_cam.mp4` :
+
+```bash
+python examples/manipulation/grasp_eval.py --stage=bc --record
+```
+
+<Video src="/media/videos/manipulation_stereo.mp4" label="Les vues de la caméra stéréo que lit la politique élève visuelle pendant qu'elle aligne la pince" />
+
+## Voir aussi {/* #see-also */}
+
+- [Capteurs caméra](../../sensing/camera-sensors.mdx) : les caméras derrière les observations stéréo.
+- [Cinématique inverse et planification de mouvement (motion planning)](../../robot-control/ik-and-motion-planning.mdx) : la cinématique inverse de Genesis World, que `GraspEnv` prend aussi en charge via `ik_method="gs_ik"`.

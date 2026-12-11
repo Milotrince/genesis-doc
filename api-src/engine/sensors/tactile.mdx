@@ -1,0 +1,57 @@
+---
+sidebar_position: 5
+---
+
+# Tactile sensors
+
+Tactile sensors turn a rigid link's surface into a grid of sensing points, or **taxels**, and report how that surface interacts with nearby geometry. They range from a per-probe contact flag to dense per-taxel force, torque, and elastomer-displacement fields that imitate a tactile skin. For the two contact-estimation families, probe layout, and the force models behind each estimate, see [the contact and tactile sensors guide](../../../guides/sensing/tactile.mdx).
+
+## ContactProbe
+
+Thresholds each probe's penetration depth into a per-probe boolean contact flag.
+
+<ApiObject target="genesis.options.sensors.tactile.ContactProbe" />
+
+<ApiObject target="genesis.engine.sensors.kinematic_tactile.ContactProbeSensor" members inheritedMembers undocMembers showInheritance />
+
+## ContactDepthProbe
+
+Reports the penetration depth at each probe, in meters.
+
+<ApiObject target="genesis.options.sensors.tactile.ContactDepthProbe" />
+
+<ApiObject target="genesis.engine.sensors.kinematic_tactile.ContactDepthProbeSensor" members inheritedMembers undocMembers showInheritance />
+
+## KinematicTaxel
+
+Adds a spring-damper force model on top of the depth query, estimating per-taxel force and torque from penetration and relative motion.
+
+<ApiObject target="genesis.options.sensors.tactile.KinematicTaxel" />
+
+<ApiObject target="genesis.engine.sensors.kinematic_tactile.KinematicTaxelSensor" members inheritedMembers undocMembers showInheritance />
+
+<ApiObject target="genesis.engine.sensors.kinematic_tactile.KinematicTaxelReturnType" members inheritedMembers undocMembers showInheritance />
+
+## ElastomerTaxel
+
+Models a soft tactile skin, reporting a 3D marker displacement per probe from indentation and shear against the tracked geometry.
+
+<ApiObject target="genesis.options.sensors.tactile.ElastomerTaxel" />
+
+<ApiObject target="genesis.engine.sensors.point_cloud_tactile.ElastomerTaxelSensor" members inheritedMembers undocMembers showInheritance />
+
+## ProximityTaxel
+
+Estimates per-taxel force and torque from a point cloud sampled on the tracked meshes within a spherical sensing volume around each taxel, capturing near-touch as well as touch.
+
+<ApiObject target="genesis.options.sensors.tactile.ProximityTaxel" />
+
+<ApiObject target="genesis.engine.sensors.point_cloud_tactile.ProximityTaxelSensor" members inheritedMembers undocMembers showInheritance />
+
+<ApiObject target="genesis.engine.sensors.point_cloud_tactile.ProximityTaxelReturnType" members inheritedMembers undocMembers showInheritance />
+
+## See also
+
+- [Sensors](./index.mdx): sensor overview.
+- [Tactile sensors](../../../guides/sensing/tactile.mdx): usage, probe layout, and force models.
+- [Contact sensors](./contact.mdx): solver-based contact and contact-force sensing.

@@ -1,0 +1,92 @@
+---
+sidebar_position: 10
+source_hash: 1558894365b4
+---
+
+# 力场
+
+力场在每个子步为场景中的粒子施加一个加速度，它是粒子位置、速度和仿真时间的函数。用力场可以让风把液体吹向一侧、让粒子卷成涡旋、增加阻力，或者用湍流搅动粒子。下面用一个绕 x 轴的涡旋卷动一块基于位置的动力学（position-based dynamics，PBD）粒子：
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=1e-2, substeps=2, gravity=(0.0, 0.0, 0.0)))
+particles = scene.add_entity(
+    morph=gs.morphs.Box(pos=(0.0, 1.0, 0.5), size=(0.05, 0.05, 0.05)),
+    material=gs.materials.PBD.Particle(),
+)
+vortex = scene.add_force_field(
+    gs.force_fields.Vortex(
+        direction=(1.0, 0.0, 0.0),  # axis of the vortex
+        center=(0.0, 1.0, 0.5),  # a point on the axis, meters
+        strength_perpendicular=10.0,  # swirl, counter-clockwise about the axis
+        strength_radial=3.0,  # pull toward the axis
+        falloff_max=0.5,  # no effect beyond 0.5 m from the axis
+    )
+)
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## 力场作用于什么 {/* #what-a-force-field-acts-on */}
+
+力场返回的是以 m/s² 为单位、与质量无关的**加速度**，而不是以牛顿为单位的力，因为力场在空间中每一点都有取值，而在一点上，力没有可以除以的密度。Genesis World 按 `vel += acc * substep_dt` 把它积分到每个受影响点的速度中。
+
+注册到场景上的每个力场都作用于 PBD 求解器和光滑粒子流体动力学（smoothed particle hydrodynamics，SPH）求解器的粒子，以及物质点法（material point method，MPM）求解器的背景网格。刚体实体（entity）和有限元法（finite element method，FEM）实体忽略力场；要推动刚体连杆，改用其实体上的 [`apply_links_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.apply_links_external_wrench)。用 `fix_particles` 固定住的 PBD 粒子同样忽略力场。
+
+每个力场根据四个参数计算加速度。`pos` 和 `vel` 是该点的位置和速度，单位为米和 m/s。`t` 是其所在环境的仿真时间，单位为秒，`scene.reset()` 会让它重新开始。`i` 是粒子在其求解器中的索引，MPM 网格节点的 `i` 为 `-1`。
+
+## 生命周期 {/* #lifecycle */}
+
+1. 从 `gs.force_fields` 创建力场。
+2. 在 `scene.build()` 之前用 [`scene.add_force_field`](api:genesis.engine.scene.Scene.add_force_field) 注册它，因为求解器在构建时把力场编译进它们的 kernel。该调用返回这个力场，在构建之后调用会报错。
+3. 步进场景。每个子步把生效的力场累加到每个受影响点的加速度中。
+
+力场在创建后即生效。构建之后的任何时候，调用 `field.deactivate()` 停止它的作用，调用 `field.activate()` 恢复，无需重新编译任何东西。`field.active` 读取当前状态。
+
+## 可用的力场 {/* #available-fields */}
+
+每个力场都是 [`gs.force_fields.ForceField`](api:genesis.engine.force_fields.ForceField) 的子类。向量遵循场景的右手、Z 轴向上坐标系，Genesis World 会把每个 `direction` 归一化，遇到零向量或非有限值时报错。
+
+| 力场 | 加速度 | 参数 |
+|---|---|---|
+| [`Constant`](api:genesis.engine.force_fields.Constant) | 处处为 `strength * direction` | `direction`、`strength`（m/s²） |
+| [`Wind`](api:genesis.engine.force_fields.Wind) | 在沿 `direction` 的无限长圆柱内为 `strength * direction`，圆柱外为零 | `direction`、`strength`（m/s²）、`radius`（m）、`center`（m） |
+| [`Point`](api:genesis.engine.force_fields.Point) | `strength` 为正时指向 `position`，为负时背离它，在距离 `r` 处按 `1 / (r + 1)^falloff_pow` 缩放 | `strength`（m/s²）、`position`（m）、`falloff_pow`、`flow` |
+| [`Drag`](api:genesis.engine.force_fields.Drag) | `-linear * vel - quadratic * \|vel\| * vel` | `linear`（1/s）、`quadratic`（1/m） |
+| [`Noise`](api:genesis.engine.force_fields.Noise) | 每个轴上 `[-strength, strength]` 内的随机值，每次求值时重新抽取 | `strength`（m/s²） |
+| [`Vortex`](api:genesis.engine.force_fields.Vortex) | 绕某轴的旋转加上指向该轴的拉力：距轴 `falloff_min` 以内为全强度，之外逐渐衰减，超过 `falloff_max` 为零，再减去 `damping * vel` | `direction`、`center`（m）、`strength_perpendicular`、`strength_radial`、`falloff_pow`、`falloff_min`（m）、`falloff_max`（m）、`damping` |
+| [`Turbulence`](api:genesis.engine.force_fields.Turbulence) | 以位置为输入的 3D Perlin 噪声，在空间中平滑变化 | `strength`（m/s²）、`frequency`、`flow`、`seed` |
+| [`Custom`](api:genesis.engine.force_fields.Custom) | `pos`、`vel`、`t` 和 `i` 的任意函数 | `func` |
+
+`Point` 和 `Turbulence` 接收一个 `flow` 系数，它向加速度中加入 `(acc - vel) * flow`，把每个点的速度拉向力场。`Vortex` 的 `strength_perpendicular` 为正时绕 `direction` 逆时针旋转，`strength_radial` 为正时向内拉。
+
+## 自定义力场 {/* #custom-fields */}
+
+`Custom` 接收一个 Quadrants 函数，即用 `@qd.func` 装饰的 Python 函数，签名为 `f(pos, vel, t, i)`，以三维向量的形式返回以 m/s² 为单位的加速度。下面这个函数让粒子沿 +x 方向加速，加速度随时间增大：
+
+```python
+import quadrants as qd
+
+@qd.func
+def acc_growing_with_time(pos, vel, t, i):
+    return qd.Vector([t, 0.0, 0.0], dt=gs.qd_float)  # m/s2
+
+scene.add_force_field(gs.force_fields.Custom(acc_growing_with_time))
+```
+
+要在自定义力场中使用相干噪声，构造一个 [`gs.force_fields.PerlinNoiseField`](api:genesis.engine.force_fields.PerlinNoiseField)，它就是 `Turbulence` 背后的 3D Perlin 噪声生成器。
+
+## 注意事项 {/* #notes */}
+
+- **力场会叠加。** `Constant` 偏移、`Drag` 项和 `Turbulence` 阵风会合成一个加速度，每个求解器在自身重力之外再施加这个总和。
+- **力场不会被导出。** [`scene.export`](../using-the-api/checkpoints.mdx) 不接受包含力场的场景，因为场景文件无法描述力场。
+
+## 另请参阅 {/* #see-also */}
+
+- [粒子发射器](./emitters.mdx)：供力场推动的粒子流。
+- [可变形体与流体](./deformables-and-fluids.mdx)：力场所作用的 PBD、SPH 和 MPM 求解器。
+- [力场 API](../../api/engine/force-field.mdx)：每个力场的参数和默认值。

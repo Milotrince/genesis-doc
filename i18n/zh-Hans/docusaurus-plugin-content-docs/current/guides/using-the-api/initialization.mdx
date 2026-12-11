@@ -1,0 +1,119 @@
+---
+sidebar_position: 1
+source_hash: b58606e06375
+---
+
+# 初始化与后端
+
+每个 Genesis World 程序都以一次 [`gs.init()`](api:gs.init) 调用开始。它选择计算后端，确定浮点精度，为随机数生成器设置种子，并创建日志器。之后创建的每个场景都依赖这一全局状态。请在创建 [`gs.Scene`](api:genesis.engine.scene.Scene) 或任何选项对象之前调用它，且只调用一次：
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+```
+
+这一行在有可用 GPU 时运行在 GPU 上，否则运行在 CPU 上。缺少这一行时，第一个 API 调用会抛出 ``Genesis hasn't been initialized. Did you call `gs.init()`?``。`gs.init()` 只接受关键字参数。
+
+## 选择后端 {/* #choosing-a-backend */}
+
+`backend` 参数选择运行物理计算的设备：
+
+| 后端 | 运行于 |
+|---|---|
+| `gs.gpu` | 本机上第一个成功初始化的 GPU 后端，或 CPU（见下文）。 |
+| `gs.cpu` | CPU。 |
+| `gs.cuda` | NVIDIA GPU，通过 CUDA。 |
+| `gs.amdgpu` | AMD GPU，通过 ROCm。 |
+| `gs.metal` | Apple Silicon GPU，通过 Metal。 |
+
+对于 `gs.gpu` 以及默认的 `backend=None`，Genesis World 依次尝试各个后端，并保留第一个成功初始化的后端：
+
+<Diagram id="backend-choice" />
+
+编写可移植的脚本时使用 `gs.gpu`：它可在任何机器上运行，回退到 CPU 时会记录一条警告。如果希望运行直接失败而不是回退，请指定具体的后端。持续集成和调试时使用 `gs.cpu`，这些场合确定性比速度更重要（见[可复现性](#reproducibility)）。
+
+初始化之后，`gs` 模块保存实际选定的后端，以及其张量所在的 PyTorch 设备：
+
+```python
+gs.init(backend=gs.gpu)
+print(gs.backend)  # the backend actually selected, such as gs.cuda
+print(gs.device)  # the torch.device that tensors are placed on
+```
+
+:::note
+
+`gs.init()` 在每个进程中只运行一次，第二次调用会抛出 `Genesis already initialized.`。请先调用 `gs.destroy()` 释放所有场景和后端，再重新初始化。
+
+:::
+
+## 精度 {/* #precision */}
+
+`precision` 设置整个仿真的浮点位宽：`"32"`（单精度，默认）或 `"64"`（双精度）。
+
+```python
+gs.init(backend=gs.gpu, precision="64")
+```
+
+单精度运行更快，内存占用减半。双精度运行较慢，为刚性或病态的场景提供更大的数值余量。
+
+- **整数保持 32 位。** 只有浮点值随 `precision` 变化。
+- **Metal 不支持双精度。** 在 Metal 后端上使用 `precision="64"` 会报错。
+- **PyTorch 的默认设置保持不变。** `gs.init()` 既不设置 PyTorch 的默认 dtype，也不设置其默认设备，因此请用 `dtype=gs.tc_float` 和 `device=gs.device` 创建自己的张量，以与仿真保持一致。
+
+[约定](../../concepts/conventions.mdx)列出了 API 返回的 dtype。
+
+## 可复现性 {/* #reproducibility */}
+
+传入 `seed` 使运行可重复。它同时为 Python、NumPy、PyTorch 和 [Quadrants](https://github.com/Genesis-Embodied-AI/quadrants) 编译器设置种子：
+
+```python
+gs.init(backend=gs.gpu, seed=0)
+```
+
+种子加上默认开启的[确定性模式](#deterministic-mode)，可使同一脚本的两次运行结果一致。如需借助逐位一致的运行追查 bug，请在 CPU 上加上 `debug=True`：
+
+```python
+gs.init(backend=gs.cpu, seed=0, debug=True)
+```
+
+`debug=True` 会开启 PyTorch 的确定性算法，禁用 cuDNN 自动调优，关闭快速数学运算，在 kernel 中启用越界检查，并把日志级别降到 `DEBUG`。确定性 kernel 和检查会让运行慢得多，因此只在复现 bug 或验证结果时使用调试模式。GPU 后端仅部分支持该模式，Genesis World 会在这些后端上记录一条警告。
+
+## 确定性模式 {/* #deterministic-mode */}
+
+设置 `use_deterministic_algorithms=True` 后，场景可以完全一致地重放一段 rollout：重置场景，用相同的输入驱动它，每一步都会在同一台机器上逐位复现上一次运行。
+
+```python
+gs.init(backend=gs.gpu, use_deterministic_algorithms=True)
+```
+
+不开启该模式时，Genesis World 可能在运行时从同一计算的多种实现中选择一种，而这些实现只在舍入误差范围内一致；它也可能以任意顺序累加各 GPU 线程的贡献，因此两次运行会逐渐偏离。该模式会降低吞吐量并增加内存占用，在各环境彼此发散时尤其明显。默认值 `None` 会启用该模式，除非 kernel 使用静态数组，即设置了 `performance_mode=True` 或环境变量 `GS_ENABLE_NDARRAY=0` 的情况。传入 `True` 或 `False` 可覆盖这一选择。
+
+在最看重吞吐量的策略训练中，请先用 `use_deterministic_algorithms=False` 测量你的场景，再决定是否保留该模式。比较两次运行或查找它们从何处开始偏离时，请保持开启。
+
+## 日志 {/* #logging */}
+
+`gs.init()` 创建日志器，并以 `gs.logger` 的形式提供。`logging_level` 设置其详细程度，默认为 `"info"`，在 `debug=True` 时为 `"debug"`：
+
+```python
+gs.init(backend=gs.gpu, logging_level="warning")  # warnings and errors only
+```
+
+`theme` 选择日志行的输出样式。`"dark"`（默认）和 `"light"` 为相应背景色的终端着色，`"raw"` 输出不带颜色和装饰的紧凑纯文本行，适用于日志文件、持续集成和编程智能体。`logger_verbose_time=True` 在每行标注日期和精确到毫秒的时间，而不只是一天中的时刻。
+
+## 性能模式 {/* #performance-mode */}
+
+设置 `performance_mode=True` 后，编译器会把场景的张量形状作为常量固化到 kernel 中。kernel 运行更快，但 Genesis World 会为每个新场景重新编译它们，这可能需要几分钟。该模式还会默认关闭[确定性模式](#deterministic-mode)，并禁用交互式查看器中的场景编辑。请在固定场景上的策略训练和基准测试中启用它，在研究、调试和交互式工作中保持关闭：
+
+```python
+gs.init(backend=gs.gpu, performance_mode=True)
+```
+
+`examples/locomotion` 和 `examples/manipulation` 中的训练脚本都以这种方式初始化。
+
+## 另请参阅 {/* #see-also */}
+
+- [安装](../get-started/installation.mdx)：安装 Genesis World 以及各后端所需的驱动。
+- [选项系统](./options-system.mdx)：Genesis World 初始化后如何配置场景。
+- [约定](../../concepts/conventions.mdx)：API 的坐标、单位、张量形状和 dtype 约定。
+- [你好，Genesis World](../get-started/hello-genesis-world.mdx)：最小的端到端场景。

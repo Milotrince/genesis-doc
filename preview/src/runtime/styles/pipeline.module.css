@@ -1,0 +1,13 @@
+.css { --preview-class: 1; }
+.track { --preview-class: 1; }
+.row { --preview-class: 1; }
+.substep { --preview-class: 1; }
+.substepTag { --preview-class: 1; }
+.substepStages { --preview-class: 1; }
+.stageCell { --preview-class: 1; }
+.arrow { --preview-class: 1; }
+.stageButton { --preview-class: 1; }
+.done { --preview-class: 1; }
+.active { --preview-class: 1; }
+.detail { --preview-class: 1; }
+.play { --preview-class: 1; }

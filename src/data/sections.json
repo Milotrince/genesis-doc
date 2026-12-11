@@ -1,0 +1,35 @@
+[
+  {
+    "dir": "concepts",
+    "sidebar": "concepts",
+    "label": {
+      "en": "Concepts",
+      "zh-Hans": "核心概念",
+      "ja": "コンセプト",
+      "ko": "개념",
+      "fr": "Concepts"
+    }
+  },
+  {
+    "dir": "guides",
+    "sidebar": "guides",
+    "label": {
+      "en": "Guides",
+      "zh-Hans": "指南",
+      "ja": "ガイド",
+      "ko": "가이드",
+      "fr": "Guides"
+    }
+  },
+  {
+    "dir": "api",
+    "sidebar": "api",
+    "label": {
+      "en": "API",
+      "zh-Hans": "API",
+      "ja": "API",
+      "ko": "API",
+      "fr": "API"
+    }
+  }
+]

@@ -1,0 +1,16 @@
+---
+source_hash: d477822e913e
+---
+
+# レンダリング
+
+まずピクセルを何に使うかでインターフェースを選び、次にその背後のレンダラーを選びます。
+
+| タスク | インターフェース | ガイド |
+|---|---|---|
+| 実行中のシーンを見て操作する | `gs.Scene(show_viewer=True)` | [可視化](../viewer/visualization.mdx) |
+| RGB、深度、セグメンテーション、法線を必要なときにレンダリングする、または動画を録画する | `scene.add_camera(...)` の後に `render()` または `start_recording()` | [カメラ](./cameras.mdx) |
+| ロボットに取り付けたカメラなどから、センサーパイプラインを通して RGB 画像を読む | `scene.add_sensor(...)` の後に `read()` | [カメラセンサー](../sensing/camera-sensors.mdx) |
+| フォトリアルなフレームをレンダリングする | `scene.add_sensor(NyxCameraOptions(...))` の後に `read()` | [Nyx レンダラー](./nyx-renderer.mdx) |
+
+[カメラ](./cameras.mdx)は、シーン全体のレンダラー（ラスタライザー、バッチレンダラー、Luisa レイトレーサー）も扱います。

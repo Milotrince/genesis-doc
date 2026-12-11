@@ -1,0 +1,47 @@
+---
+sidebar_position: 4.5
+source_hash: 547aa740c3cb
+---
+
+# 示例
+
+genesis-world 仓库的 [`examples/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples) 目录为每项功能提供了一个独立的脚本。[首页](/#examples)播放这些脚本的录像。
+
+## 运行示例 {/* #running-an-example */}
+
+请在仓库根目录下运行示例：
+
+```bash
+python examples/tutorials/hello_genesis.py
+```
+
+示例默认在 CPU 上运行，因此在任何机器上都能工作，能够使用 GPU 的示例接受 `-g/--gpu` 参数。需要 GPU 的脚本，例如使用数千个环境的训练或批量渲染器，会自行选择 GPU，不接受后端参数。大多数教程不接受任何参数，其他脚本共用一组参数，每个脚本只接受适用于它的那些：
+
+| 参数 | 作用 |
+|---|---|
+| `-v/--vis` | 打开查看器 |
+| `-b/--num-envs` | 设置并行环境的数量 |
+| `-s/--steps`, `-t/--seconds` | 限制运行的长度 |
+| `-r/--record` | 保存视频 |
+| `-o/--output-dir` | 更改输出位置 |
+
+脚本把输出写到 `out/` 下，路径相对于你启动脚本时所在的目录。训练脚本把检查点保存在 `logs/<exp-name>/` 下，对应的评估脚本从那里读回检查点。
+
+## 目录 {/* #directories */}
+
+| 目录 | 内容 |
+|---|---|
+| [`tutorials/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/tutorials) | 快速上手和各篇讲解中的脚本：第一个场景、可视化、控制、并行仿真、逆运动学（inverse kinematics）、软体（soft body）和混合机器人 |
+| [`rigid/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rigid) | 刚体控制、抓取、逆运动学、域随机化（domain randomization）、地形、多 GPU 和碰撞几何体 |
+| [`sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors) | IMU、接触与触觉、关节力矩、LiDAR、深度相机与鱼眼相机、表面距离和温度 |
+| [`deformable/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/deformable) | 单独使用有限元法（finite element method，FEM）和基于位置的动力学（position-based dynamics，PBD）的软体：弹性网格、顶点约束、液体，以及一次可微分的仿真推演 |
+| [`coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/coupling)、[`sap_coupling/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sap_coupling)、[`ipc/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/ipc) | 刚体、布料、流体和可变形体之间的双向耦合，分别使用旧版耦合器（coupler）、SAP 耦合器和 IPC 耦合器 |
+| [`collision/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/collision) | 接触密集的堆叠，以及按 geom 过滤接触 |
+| [`kinematic/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/kinematic) | 用一个运动学实体（entity）显示指令位姿，旁边是跟踪该位姿的机器人 |
+| [`rendering/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/rendering) | 各种渲染器与表面、移动相机与跟随相机、动态纹理以及渲染速度 |
+| [`drone/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/drone) | 四旋翼飞行、PID 控制器、键盘控制，以及用强化学习（reinforcement learning）训练的悬停策略 |
+| [`locomotion/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/locomotion)、[`manipulation/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/manipulation) | 行走的 Go2 和抓取的 Franka 的强化学习流程，后者还使用了行为克隆 |
+| [`usd/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/usd) | USD 导入，从单个资产到整个厨房 |
+| [`viewer_plugin/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/viewer_plugin) | 查看器插件：用鼠标拖动物体、在网格上拾取点，以及键盘控制 |
+| [`gui/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/gui) | GUI 面板，包括回放控制、关节滑块、实体浏览器和自定义面板 |
+| [`speed_benchmark/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) | 吞吐量基准测试 |

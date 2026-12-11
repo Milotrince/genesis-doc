@@ -1,0 +1,28 @@
+---
+sidebar_position: 0
+sidebar_label: 概览
+pagination_label: "API 参考"
+source_hash: 67235f8eb30e
+---
+
+# API 参考
+
+:::note
+
+API 参考的页面由 Genesis World 的 docstring 生成，因此大多保持英文。
+
+:::
+
+参考文档由 Genesis World 的 docstring 生成，每个 `genesis` 子包对应一个章节：
+
+- **[Options](./options/index.mdx)**（`genesis.options`）：所有选项类的索引，也收录构建对象没有页面的选项类。
+- **[Engine](./engine/index.mdx)**（`genesis.engine`）：构成仿真的场景、仿真器、求解器、耦合器、实体、材料、状态和传感器。
+- **[Visualization](./visualization/index.mdx)**（`genesis.vis`）：查看器、相机、渲染器后端和灯光。
+- **[Recording](./recording/index.mdx)**（`genesis.recorders`）：将仿真数据记录到文件或实时图表的记录器。
+- **[Utilities](./utilities/index.mdx)**（`genesis.utils`）：几何、网格、张量和设备辅助工具。
+
+## 选项与构建对象 {/* #options-and-built-objects */}
+
+大多数组件由两部分组成：你配置的**选项**类，以及构建场景时引擎据此创建的**构建对象**。例如，`gs.options.RigidOptions` 构建 `RigidSolver`，`gs.sensors.IMU` 构建 `IMUSensor`，`gs.renderers.Rasterizer` 构建光栅化器后端。
+
+参考页面先介绍选项类及其设置项，再在下方介绍构建对象，以及场景运行时可以调用和读取的内容。morph、材料、表面和纹理没有构建对象，单独列出。少数选项的构建对象没有页面，这些选项列在 [Options](./options/index.mdx) 页面上。

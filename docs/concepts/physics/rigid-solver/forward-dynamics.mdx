@@ -1,0 +1,66 @@
+---
+sidebar_position: 1
+---
+
+# Forward dynamics
+
+Forward dynamics is the first layer of a rigid substep: it places the links, builds the mass matrix, and solves $M(q)\,\ddot q = \tau$ for the acceleration the bodies would take with no contact or constraint acting. [Collision detection](./collision-detection.mdx) and the [constraint solve](./constraints.mdx) then correct that acceleration, and the integration at the end of the substep advances the state with it.
+
+<Diagram id="rigid-substep" />
+
+## Kinematics
+
+The state of a rigid entity is its joint positions `qpos` and velocities `qvel`, and the link poses follow from them. Forward kinematics walks each kinematic tree from its root outward, composing the pose of each parent link with the transform of the joint to place every link, geom, and attached frame in the world. A second pass propagates the velocities the same way.
+
+Collision detection reads the geom poses, the constraint solver reads the Jacobians built from them, and sensors and rendering read the link frames. Both passes run again at the end of every substep, so a getter called between steps reads the state that the step produced.
+
+## Mass matrix
+
+The solver assembles $M$ with the composite-rigid-body algorithm: it folds the inertias from the leaves to the root, so that each link carries the spatial inertia of its whole subtree. It factorizes $M$ once per substep, and every later stage that maps forces to accelerations reuses that factorization, each iteration of the constraint solver included.
+
+## Forces before contact
+
+$\tau$ collects the forces that do not depend on contact:
+
+- **Actuation**, from the control mode of each degree of freedom (dof): a PD target, a velocity target, or a direct force.
+- **Passive joint forces**, from the damping and the stiffness of each dof.
+- **Gravity**, scaled per entity by `gravity_compensation`.
+- **Coriolis and centrifugal** terms.
+- **External forces** applied through the API since the last step.
+
+Solving $M\,\ddot q = \tau$ with the factorized $M$ gives the unconstrained acceleration.
+
+## Integration
+
+The solver updates the velocity first, then the position from the new velocity. This semi-implicit order is more stable than updating both from the old velocity:
+
+$$
+\dot q_{k+1} = \dot q_k + \ddot q_k\,\Delta t
+\qquad\text{then}\qquad
+q_{k+1} = q_k + \dot q_{k+1}\,\Delta t .
+$$
+
+Damping needs more care. A damping force computed from the old velocity removes $\Delta t\, b / m$ of that velocity in one substep, so once $\Delta t\, b / m$ exceeds 1 the update overshoots past zero, and past 2 it diverges. Every integrator of the rigid solver therefore treats joint damping implicitly: it solves $(M + \Delta t\, D)\,\ddot q' = M\,\ddot q$, with $D$ the diagonal of joint damping. This update decays for any timestep. The figure below computes both updates for one dof, from these two formulas:
+
+<DampingStability />
+
+The integrators differ in what they treat implicitly beyond damping. Select one with [`integrator`](api:genesis.options.solvers.RigidOptions.integrator) on [`RigidOptions`](api:gs.options.RigidOptions):
+
+| `integrator` | Beyond implicit damping | Cost |
+|---|---|---|
+| `gs.integrator.Euler` | Nothing. Free bodies take the update above. | One factorization per substep. |
+| `gs.integrator.implicitfast` | The velocity gain of a position- or velocity-controlled dof joins the damping, and standalone free bodies advance by the implicit midpoint rule. | Two factorizations per substep. |
+| `gs.integrator.approximate_implicitfast` | The same, with the damping folded into the mass matrix from the start, so that the constraint and external-force accelerations are damped too. | One factorization per substep. The correction is a first-order approximation. |
+
+The default is `approximate_implicitfast`, because it saves the second factorization. Its correction is approximate, so choose `implicitfast` when a scene is stiff enough that the difference shows in the trajectory. Under `Euler`, an undamped dof takes exactly `qvel += dt * qacc`.
+
+## Timestep and substeps
+
+[`dt`](api:genesis.options.solvers.SimOptions.dt) on [`SimOptions`](api:gs.options.SimOptions) is the time one `scene.step()` advances, and it sets the rate of your control loop. [`substeps`](api:genesis.options.solvers.SimOptions.substeps) splits each step into that many passes through all three layers, each over `dt / substeps`. The state is exposed only at step boundaries, so the physics runs at a finer interval than the controller. The cost grows linearly with the number of substeps.
+
+A substep too long for the scene drives the state out of range. A NaN in the forces or the accelerations flags the environment, and the next step raises rather than propagating it. [Tuning simulation parameters](../../../guides/physics/tuning.mdx) explains how to choose `dt` and `substeps`.
+
+## See also
+
+- [Constraint model](./constraints.mdx): the solve that corrects this acceleration.
+- [RigidSolver](../../../api/engine/solvers/rigid-solver.mdx): `RigidOptions` and the `integrator` values.

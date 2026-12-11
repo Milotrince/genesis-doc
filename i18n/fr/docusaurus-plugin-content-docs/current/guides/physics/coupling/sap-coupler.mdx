@@ -1,0 +1,109 @@
+---
+sidebar_position: 1
+source_hash: 8a580287e8ae
+---
+
+# Coupleur SAP
+
+Le coupleur (coupler) Semi-Analytic Primal (SAP) résout le contact entre corps rigides et corps mous (soft body) simulés par la méthode des éléments finis (finite element method, FEM), avec le solveur de contact convexe de [Drake](https://drake.mit.edu/) ([article](https://arxiv.org/abs/2110.10107)). Utilisez-le lorsqu'un robot rigide saisit, presse ou soulève un objet volumique modérément déformable et que les forces de contact doivent rester stables sous une charge soutenue.
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu, precision="64")  # SAP also runs in 32-bit
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=1 / 60, substeps=2),
+    fem_options=gs.options.FEMOptions(use_implicit_solver=True),  # SAP requires the implicit FEM solver
+    coupler_options=gs.options.SAPCouplerOptions(),
+)
+```
+
+Passez [`SAPCouplerOptions`](api:genesis.options.solvers.SAPCouplerOptions) dans `coupler_options` pour choisir le coupleur, et réglez `use_implicit_solver=True` dans [`FEMOptions`](api:genesis.options.solvers.FEMOptions) : sinon, la construction lève une exception. Le script complet est [`examples/sap_coupling/fem_sphere_and_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/fem_sphere_and_cube.py), qui fait tomber un cube FEM sur une sphère FEM posée au sol :
+
+```python title="examples/sap_coupling/fem_sphere_and_cube.py"
+scene.add_entity(
+    gs.morphs.Plane(),
+)
+sphere = scene.add_entity(
+    morph=gs.morphs.Sphere(
+        pos=(0.0, 0.0, 0.1),
+        radius=0.1,
+    ),
+    material=gs.materials.FEM.Elastic(
+        E=1e5,
+        nu=0.4,
+        model="linear_corotated",
+    ),
+)
+```
+
+## Ce que résout SAP {/* #what-sap-solves */}
+
+SAP prend en charge tous les contacts et toutes les contraintes des solveurs rigide et FEM, et les résout ensemble, une fois par sous-pas, comme un seul problème convexe.
+
+Le solveur de corps rigides saute sa propre résolution des contraintes sous SAP : les contacts rigide-rigide et les [contraintes d'égalité](../equality-constraints.mdx) de la scène passent donc aussi par SAP. SAP ne couple que les solveurs rigide et FEM : les entités (entity) MPM, SPH et PBD n'ont donc aucun contact avec eux. La simulation différentiable (differentiable simulation) est indisponible sous SAP, et une scène avec `requires_grad=True` lève une exception à la construction. Utilisez le [coupleur historique](./index.mdx) dans l'un ou l'autre cas, et le [coupleur IPC](./ipc-coupler.mdx) pour les tissus et les grandes déformations.
+
+SAP modélise le contact comme souple : la pression de contact croît avec la profondeur d'interpénétration. Pour la calculer, Genesis World maille en tétraèdres, à la construction, chaque geom rigide qui peut toucher une autre geom rigide. `hydroelastic_stiffness` et `sap_beta` fixent la raideur de ces contacts.
+
+## Sol et frottement {/* #floor-and-friction */}
+
+Le sol est le plan de sol rigide de la scène, ajouté avec `gs.morphs.Plane()`. SAP prend en charge un seul plan fixe orienté vers le haut, et lève une exception à la construction sur un terrain, un second plan, ou un plan incliné ou mobile. Une scène sans plan de sol n'a aucun contact avec le sol.
+
+Chaque type de contact lit son coefficient de frottement dans les matériaux des deux côtés :
+
+| Contact | Coefficient |
+|---|---|
+| FEM - sol | `friction_mu` du matériau FEM |
+| FEM - FEM | moyenne géométrique des deux `friction_mu` |
+| Rigide - sol | `coup_friction` du matériau rigide |
+| Rigide - FEM | moyenne géométrique de `coup_friction` et `friction_mu` |
+| Rigide - rigide | moyenne géométrique des deux `friction` |
+
+## Précision et convergence {/* #precision-and-convergence */}
+
+SAP fonctionne dans les deux précisions. Chaque sous-pas exécute des itérations de Newton. Un gradient conjugué préconditionné (preconditioned conjugate gradient, PCG) résout chaque itération, et une recherche linéaire l'affine. Chaque boucle s'arrête dès qu'elle converge : les nombres d'itérations ci-dessous sont donc des plafonds plutôt que des coûts fixes. La valeur par défaut de la tolérance [`sap_convergence_rtol`](api:genesis.options.solvers.SAPCouplerOptions.sap_convergence_rtol) dépend de la précision. La simple précision avec sa valeur par défaut est la plus rapide, et la double précision résout les contacts plus exactement, au prix de davantage d'itérations de Newton.
+
+Abaissez `sap_convergence_rtol` lorsque des contacts au repos glissent ou qu'une prise dérive. Les autres options de la résolution agissent ainsi :
+
+- [`sap_beta`](api:genesis.options.solvers.SAPCouplerOptions.sap_beta) fixe la raideur des contacts entre corps rigides. Abaissez-le lorsque des corps s'enfoncent l'un dans l'autre ou basculent sous une poussée, et augmentez-le lorsque la résolution demande trop d'itérations.
+- [`enable_lagged_friction`](api:genesis.options.solvers.SAPCouplerOptions.enable_lagged_friction) maintient les corps qui glissent sur la surface sur laquelle ils glissent, et laisse fluer les contacts adhérents sous charge. Abaissez [`stiction_tolerance`](api:genesis.options.solvers.SAPCouplerOptions.stiction_tolerance) lorsqu'un objet tenu flue, au prix de davantage d'itérations de Newton.
+- [`sap_convergence_atol`](api:genesis.options.solvers.SAPCouplerOptions.sap_convergence_atol) ajoute une tolérance absolue à la tolérance relative, ce qui arrête plus tôt les résolutions des scènes qui bougent lentement, au détriment de la précision près du repos.
+- [`n_sap_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_sap_iterations), [`n_pcg_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_pcg_iterations) et [`n_linesearch_iterations`](api:genesis.options.solvers.SAPCouplerOptions.n_linesearch_iterations) plafonnent les trois boucles. N'abaissez un plafond que pour borner le coût d'un sous-pas, car une résolution interrompue trop tôt laisse les contacts insatisfaits.
+
+[`SAPCouplerOptions`](api:genesis.options.solvers.SAPCouplerOptions) documente le reste, notamment `pcg_threshold`, les tolérances de la recherche linéaire, `sap_taud` et `sap_sigma`.
+
+## Capacité de contact et auto-collision {/* #contact-capacity-and-self-collision */}
+
+SAP préalloue ses tampons de contact. [`max_collision_pairs`](api:genesis.options.solvers.SAPCouplerOptions.max_collision_pairs) et [`max_contacts`](api:genesis.options.solvers.SAPCouplerOptions.max_contacts) plafonnent les paires de collision et les points de contact de chaque type de contact, par environnement. Dépasser l'un ou l'autre à l'exécution arrête la simulation avec une erreur qui nomme l'option. Augmentez-la pour des zones de contact grandes ou finement maillées, au prix d'une mémoire proportionnelle à la valeur et au nombre d'environnements.
+
+[`enable_fem_self_collision`](api:genesis.options.solvers.SAPCouplerOptions.enable_fem_self_collision) permet à des parties éloignées d'une même entité FEM d'entrer en collision, comme un long corps qui se replie sur lui-même, tandis que des entités FEM distinctes entrent toujours en collision. Désactivez-la lorsqu'aucune entité FEM ne se replie sur elle-même, pour éviter cette recherche de contacts. Activer [`enable_fem_neutral_collision`](api:genesis.options.solvers.SAPCouplerOptions.enable_fem_neutral_collision) fait aussi entrer en collision des parties adjacentes dans la forme au repos, pour des corps minces dont les faces sont pressées l'une contre l'autre. Elle multiplie les paires de collision des maillages fins, et demande donc en général un `max_collision_pairs` bien plus grand.
+
+## Saisir un objet déformable {/* #grasping-a-deformable-object */}
+
+Dans [`examples/sap_coupling/franka_grasp_fem_sphere.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/franka_grasp_fem_sphere.py), un bras Franka saisit et soulève une sphère FEM, avec les tolérances par défaut. La scène désactive l'auto-collision du bras pour que les doigts puissent se fermer complètement :
+
+```python title="examples/sap_coupling/franka_grasp_fem_sphere.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=1.0 / 60,
+        substeps=2,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        enable_self_collision=False,
+    ),
+    fem_options=gs.options.FEMOptions(
+        use_implicit_solver=True,
+    ),
+    coupler_options=gs.options.SAPCouplerOptions(),
+    # ...
+)
+```
+
+[`franka_grasp_rigid_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/franka_grasp_rigid_cube.py) saisit à la place un cube rigide, par le contact rigide-rigide de SAP. Pour maintenir des sommets FEM à des positions cibles, [`fem_fixed_constraint.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sap_coupling/fem_fixed_constraint.py) appelle [`set_vertex_constraints`](api:genesis.engine.entities.fem_entity.FEMEntity.set_vertex_constraints). [`FEMOptions.max_vertex_constraints`](api:genesis.options.solvers.FEMOptions.max_vertex_constraints) plafonne le nombre de sommets contraints par environnement, et contraindre un sommet de plus lève une exception.
+
+## Voir aussi {/* #see-also */}
+
+- [Coupleur IPC](./ipc-coupler.mdx) : un contact à base de barrière (barrier) pour les tissus et les corps très déformables.
+- [Couplage](./index.mdx) : comment choisir entre les coupleurs historique, SAP et IPC.
+- [Options du solveur FEM](../../../api/engine/solvers/fem-solver.mdx) et [matériau élastique FEM](../../../api/engine/material/fem/elastic.mdx) : configurer les corps déformables que couple SAP.

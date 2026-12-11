@@ -1,0 +1,176 @@
+{
+  "width": 610,
+  "height": 418,
+  "alt": {
+    "en": "Identifiers say which entity: a name such as 'ground', or the 7-character uid.short(). get_entity(name=...) or get_entity(uid=...) returns the entity. Indices say which item of a solver array: dofs_idx_local=[2] counts within the entity, and adding dof_start gives the global dof index, counted across the solver.",
+    "ja": "識別子はどの entity かを示します。'ground' のような name、または 7 文字の uid.short() です。get_entity(name=...) または get_entity(uid=...) が entity を返します。インデックスはソルバー配列のどの項目かを示します。dofs_idx_local=[2] は entity 内で数え、dof_start を足すとソルバー全体で数えるグローバル dof になります。",
+    "ko": "식별자는 어떤 entity인지를 나타냅니다. 'ground' 같은 이름이나 7자리 uid.short()이며, get_entity(name=...) 또는 get_entity(uid=...)가 그 entity를 반환합니다. 인덱스는 솔버 배열의 어떤 항목인지를 나타냅니다. dofs_idx_local=[2]는 entity 안에서 세며, dof_start를 더하면 솔버 전체에서 센 전역 dof 인덱스가 됩니다.",
+    "fr": "Les identifiants disent quelle entity : un nom comme 'ground', ou l'uid.short() de 7 caractères. get_entity(name=...) ou get_entity(uid=...) renvoie l'entity. Les indices disent quel élément d'un tableau du solveur : dofs_idx_local=[2] compte dans l'entity, et ajouter dof_start donne l'indice global du dof, compté sur tout le solveur.",
+    "zh-Hans": "标识符说明是哪个 entity：如 'ground' 这样的 name，或 7 个字符的 uid.short()。get_entity(name=...) 或 get_entity(uid=...) 返回该 entity。索引说明是求解器数组中的哪个条目：dofs_idx_local=[2] 在 entity 内部计数，加上 dof_start 得到跨求解器计数的全局 dof。"
+  },
+  "groups": [
+    {
+      "label": {
+        "en": "Identifiers: which entity",
+        "ja": "識別子：どの entity か",
+        "ko": "식별자: 어떤 entity",
+        "fr": "Identifiants : quelle entity",
+        "zh-Hans": "标识符：哪个 entity"
+      },
+      "x": 24,
+      "y": 14,
+      "w": 562,
+      "h": 127
+    },
+    {
+      "label": {
+        "en": "Indices: which item of a solver array",
+        "ja": "インデックス：ソルバー配列のどの項目か",
+        "ko": "인덱스: 솔버 배열의 어떤 항목",
+        "fr": "Indices : quel élément d'un tableau du solveur",
+        "zh-Hans": "索引：求解器数组中的哪个条目"
+      },
+      "x": 24,
+      "y": 277,
+      "w": 562,
+      "h": 127
+    }
+  ],
+  "nodes": [
+    {
+      "id": "name",
+      "x": 150,
+      "y": 86.5,
+      "w": 210,
+      "label": {
+        "en": "Name",
+        "ja": "名前",
+        "ko": "이름",
+        "fr": "Nom",
+        "zh-Hans": "名称"
+      },
+      "detail": {
+        "en": "for example 'ground'",
+        "ja": "例: 'ground'",
+        "ko": "예: 'ground'",
+        "fr": "par exemple 'ground'",
+        "zh-Hans": "例如 'ground'"
+      },
+      "code": "name"
+    },
+    {
+      "id": "uid",
+      "x": 460,
+      "y": 86.5,
+      "w": 210,
+      "label": {
+        "en": "Short UID",
+        "ja": "短い UID",
+        "ko": "짧은 UID",
+        "fr": "UID court",
+        "zh-Hans": "短 UID"
+      },
+      "detail": {
+        "en": "7 characters",
+        "ja": "7 文字",
+        "ko": "7자리",
+        "fr": "7 caractères",
+        "zh-Hans": "7 个字符"
+      },
+      "code": "uid.short()"
+    },
+    {
+      "id": "entity",
+      "x": 460,
+      "y": 215,
+      "w": 160,
+      "tone": "accent",
+      "label": {
+        "en": "Entity",
+        "ja": "entity",
+        "ko": "Entity",
+        "fr": "Entity",
+        "zh-Hans": "entity"
+      },
+      "href": "/concepts/#scenes-and-entities"
+    },
+    {
+      "id": "local",
+      "x": 460,
+      "y": 349.5,
+      "w": 232,
+      "label": {
+        "en": "Local index",
+        "ja": "ローカルインデックス",
+        "ko": "로컬 인덱스",
+        "fr": "Indice local",
+        "zh-Hans": "局部索引"
+      },
+      "detail": {
+        "en": "counted within the entity",
+        "ja": "entity 内で数える",
+        "ko": "entity 안에서 셈",
+        "fr": "compté dans l'entity",
+        "zh-Hans": "在 entity 内部计数"
+      },
+      "code": "dofs_idx_local=[2]",
+      "href": "/concepts/#local-and-global-indexing"
+    },
+    {
+      "id": "global",
+      "x": 150,
+      "y": 349.5,
+      "w": 232,
+      "label": {
+        "en": "Global dof",
+        "ja": "グローバル dof",
+        "ko": "전역 dof",
+        "fr": "Dof global",
+        "zh-Hans": "全局 dof"
+      },
+      "detail": {
+        "en": "counted across the solver",
+        "ja": "ソルバー全体で数える",
+        "ko": "솔버 전체에서 셈",
+        "fr": "compté sur tout le solveur",
+        "zh-Hans": "跨求解器计数"
+      },
+      "code": "2 + dof_start",
+      "href": "/concepts/#local-and-global-indexing"
+    }
+  ],
+  "edges": [
+    {
+      "from": "name",
+      "to": "entity",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "label": {
+        "en": "get_entity(name=...)",
+        "ja": "get_entity(name=...)",
+        "ko": "get_entity(name=...)",
+        "fr": "get_entity(name=...)",
+        "zh-Hans": "get_entity(name=...)"
+      }
+    },
+    {
+      "from": "uid",
+      "to": "entity",
+      "label": {
+        "en": "get_entity(uid=...)",
+        "ja": "get_entity(uid=...)",
+        "ko": "get_entity(uid=...)",
+        "fr": "get_entity(uid=...)",
+        "zh-Hans": "get_entity(uid=...)"
+      }
+    },
+    {
+      "from": "entity",
+      "to": "local"
+    },
+    {
+      "from": "local",
+      "to": "global"
+    }
+  ]
+}

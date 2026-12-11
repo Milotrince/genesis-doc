@@ -1,0 +1,53 @@
+{
+  "name": "genesis-doc-content",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "apigen": "cd scripts/apigen && uv run python -m apigen",
+    "check": "node scripts/preview.mjs check",
+    "i18n-status": "node scripts/i18n/status.mjs",
+    "start": "node scripts/preview.mjs start",
+    "build": "node scripts/preview.mjs build",
+    "typecheck": "node scripts/preview.mjs typecheck"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "@mdx-js/react": "^3.1.0",
+    "katex": "^0.16.47",
+    "prism-react-renderer": "^2.4.1",
+    "prismjs": "^1.30.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0",
+    "unist-util-visit": "^5.0.0"
+  },
+  "devDependencies": {
+    "@docusaurus/module-type-aliases": "3.10.2",
+    "@docusaurus/tsconfig": "3.10.2",
+    "@docusaurus/types": "3.10.2",
+    "@docusaurus/utils": "3.10.2",
+    "@mdx-js/mdx": "^3.1.1",
+    "@types/react": "^19.2.0",
+    "github-slugger": "^1.5.0",
+    "remark-directive": "^3.0.1",
+    "remark-gfm": "^4.0.1",
+    "typescript": "~5.9.3"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "browserslist": {
+    "production": [
+      ">0.5%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 3 chrome version",
+      "last 3 firefox version",
+      "last 5 safari version"
+    ]
+  }
+}

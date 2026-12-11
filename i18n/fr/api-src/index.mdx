@@ -1,0 +1,28 @@
+---
+sidebar_position: 0
+sidebar_label: Vue d'ensemble
+pagination_label: "Référence de l'API"
+source_hash: 67235f8eb30e
+---
+
+# Référence de l'API
+
+:::note
+
+Les pages de la référence de l'API sont générées à partir des docstrings de Genesis World : la plupart restent donc en anglais.
+
+:::
+
+La référence est générée à partir des docstrings de Genesis World, avec une section par sous-paquet de `genesis` :
+
+- **[Options](./options/index.mdx)** (`genesis.options`) : l'index de toutes les classes d'options, et la page des options dont l'objet construit n'a pas de page.
+- **[Engine](./engine/index.mdx)** (`genesis.engine`) : la scène, le simulateur, les solveurs, le coupleur, les entités, les matériaux, les états et les capteurs qui composent une simulation.
+- **[Visualization](./visualization/index.mdx)** (`genesis.vis`) : la visionneuse, les caméras, les moteurs de rendu et les éclairages.
+- **[Recording](./recording/index.mdx)** (`genesis.recorders`) : les enregistreurs qui écrivent les données de simulation dans des fichiers ou des graphiques en direct.
+- **[Utilities](./utilities/index.mdx)** (`genesis.utils`) : les utilitaires de géométrie, de maillage, de tenseurs et de périphériques.
+
+## Options et objets construits {/* #options-and-built-objects */}
+
+La plupart des composants se présentent en deux moitiés : une classe d'**options** que vous configurez, et l'**objet construit** que le moteur en tire lors de la construction de la scène. Par exemple, `gs.options.RigidOptions` construit un `RigidSolver`, `gs.sensors.IMU` construit un `IMUSensor`, et `gs.renderers.Rasterizer` construit le moteur de rendu par rastérisation.
+
+Une page de référence documente d'abord la classe d'options, avec ce qu'il faut régler, puis l'objet construit, avec ce qu'il faut appeler et lire une fois la scène lancée. Les morphs, les matériaux, les surfaces et les textures n'ont pas d'objet construit et apparaissent seuls. Les quelques options dont l'objet construit n'a pas de page figurent sur la page [Options](./options/index.mdx).

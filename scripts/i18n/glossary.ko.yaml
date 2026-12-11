@@ -1,0 +1,98 @@
+# Terms of the Korean translation, used as guide.ko.md describes.
+# keep: specialist terms that stay in English, like identifiers, product names and acronyms.
+# terms: common words and loanwords, written without English after them.
+# specialist: specialist terms, written with the English in parentheses at their first use on a page.
+keep:
+  - Genesis World
+  - Genesis
+  - Nyx
+  - Quadrants
+  - geom
+  - morph
+  - armature
+  - taxel
+  - weld, connect and screw (equality constraint types)
+  - every API name, option name and code identifier
+
+terms:
+  scene: 씬
+  link: 링크
+  joint: 조인트
+  material: 재질
+  surface: 표면
+  solver: "솔버 (rigid solver: 강체 솔버, constraint solver: 구속 솔버)"
+  sensor: 센서
+  recorder: 레코더
+  viewer: 뷰어
+  visualizer: 시각화 도구
+  camera: 카메라
+  renderer: 렌더러
+  rasterizer: 래스터라이저
+  ray tracer: 레이 트레이서
+  environment (a parallel environment): 환경
+  options (an options class): 옵션
+  build (the scene): 빌드
+  step (the simulation): "스텝 (to step: 스텝을 진행합니다)"
+  timestep: 타임스텝
+  parallel simulation: 병렬 시뮬레이션
+  rigid body: 강체
+  actuator: 액추에이터
+  gain: 게인
+  damping: 감쇠
+  stiffness: 강성
+  contact: 접촉
+  friction: 마찰
+  constraint: 구속 조건
+  collision detection: 충돌 감지
+  deformable: "변형체 (adjective: 변형 가능한)"
+  fluid: 유체
+  particle: 입자
+  texture: 텍스처
+  mesh: 메시
+  asset: 에셋
+  quaternion: 쿼터니언
+  Euler angles: 오일러 각
+  gravity: 중력
+  tensor: 텐서
+  batch: 배치
+  policy: 정책
+  legacy: 레거시
+  conventions: 규약
+  see also: 참고 항목
+  measured value: 측정값
+  imperfections: 불완전성
+  waypoint: 경유점
+  pose: 자세
+  orientation: 방향
+  end-effector: 엔드 이펙터
+  Jacobian: 자코비안
+  hook: 훅
+  substep: 서브스텝
+
+specialist:
+  coupler: "커플러 (legacy coupler: 레거시 커플러, IPC coupler: IPC 커플러, SAP coupler: SAP 커플러)"
+  friction cone: 마찰 원뿔
+  mass matrix: 질량 행렬
+  forward kinematics: 순기구학
+  inverse kinematics: 역기구학
+  motion planning: 모션 플래닝
+  soft body: 연성체
+  elastomer: 엘라스토머
+  reinforcement learning: 강화 학습
+  domain randomization: 도메인 무작위화
+  differentiable simulation: 미분 가능 시뮬레이션
+  ground truth: 참값
+  entity: 엔티티
+  dof (degree of freedom): 자유도
+  configuration space: 형상 공간
+  broad phase: 광역 단계
+  narrow phase: 세부 단계
+  contact island: 접촉 섬
+  hibernation: 휴면
+  affine body: 아핀 바디
+  barrier (IPC): "배리어 (barrier distance: 배리어 거리)"
+  FEM (finite element method): 유한 요소법
+  MPM (material point method): 물질점법
+  SPH (smoothed particle hydrodynamics): 평활 입자 유체역학
+  PBD (position-based dynamics): 위치 기반 동역학
+  IPC (incremental potential contact): 증분 퍼텐셜 접촉

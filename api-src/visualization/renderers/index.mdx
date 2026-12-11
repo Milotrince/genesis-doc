@@ -1,0 +1,22 @@
+---
+sidebar_position: 4
+---
+
+# Renderers
+
+A renderer is the backend that the scene's cameras use to turn a scene into images. Select one per scene by passing an instance to `gs.Scene(renderer=...)`; the choice applies to every camera added with `scene.add_camera(...)` and does not affect the interactive viewer, which always rasterizes. For the task-oriented walkthrough, see [Cameras](../../../guides/rendering/cameras.mdx).
+
+| Renderer | Speed | Quality | Use it for |
+|---|---|---|---|
+| [Rasterizer](./rasterizer.mdx) | Fast | Good | real-time viewing, control loops, RL rollouts (the default) |
+| [RayTracer](./raytracer.mdx) | Slow | Photorealistic | high-quality stills (Luisa backend, deprecating in favor of Nyx) |
+| [BatchRenderer](./batch-renderer.mdx) | Very fast | Good | rendering many parallel environments on the GPU |
+
+Every renderer options class derives from `RendererOptions`:
+
+<ApiObject target="genesis.options.renderers.RendererOptions" />
+
+## See also
+
+- [Cameras](../../../guides/rendering/cameras.mdx): adding cameras, image types, video, and backends.
+- [Lights](../lights.mdx): lighting a rendered scene.

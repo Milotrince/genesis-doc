@@ -1,0 +1,92 @@
+---
+sidebar_position: 2
+---
+
+# Options system
+
+A scene is configured through **options objects**: small, typed groups of parameters under `gs.options.*`, one per component. We chose one object per component, rather than dozens of keyword arguments on `gs.Scene`, so that each group carries its own defaults and its own validation.
+
+## Compose a scene from options
+
+Construct the options objects you need and pass them to `gs.Scene`. Every object you omit takes its defaults:
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -9.81)),
+    rigid_options=gs.options.RigidOptions(enable_collision=True),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+The scene gathers its options into one [`SceneOptions`](api:gs.options.SceneOptions) object, `scene.options`, with one field per argument (`sim`, `rigid`, `viewer`, and so on). Pass it as `gs.Scene(options=...)` to create a scene with the same configuration as another one. `options` replaces the individual arguments, and passing both raises.
+
+| Options class | `gs.Scene` argument | Configures |
+|---|---|---|
+| [`gs.options.SimOptions`](api:gs.options.SimOptions) | `sim_options` | The step: timestep, substeps, gravity, differentiable mode. |
+| [`gs.options.RigidOptions`](api:gs.options.RigidOptions) | `rigid_options` | The rigid solver: collision, contacts, constraints, integrator. |
+| [`gs.options.MPMOptions`](api:gs.options.MPMOptions) | `mpm_options` | The Material Point Method (MPM) solver. |
+| [`gs.options.SPHOptions`](api:gs.options.SPHOptions) | `sph_options` | The Smoothed-Particle Hydrodynamics (SPH) solver. |
+| [`gs.options.FEMOptions`](api:gs.options.FEMOptions) | `fem_options` | The Finite Element Method (FEM) solver. |
+| [`gs.options.PBDOptions`](api:gs.options.PBDOptions) | `pbd_options` | The Position-Based Dynamics (PBD) solver. |
+| [`gs.options.KinematicOptions`](api:gs.options.KinematicOptions) | `kinematic_options` | Kinematic entities, which are drawn and never simulated. |
+| [`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions), [`SAPCouplerOptions`](api:gs.options.SAPCouplerOptions), [`IPCCouplerOptions`](api:gs.options.IPCCouplerOptions) | `coupler_options` | The coupler, and which pairs of solvers it couples. |
+| [`gs.options.VisOptions`](api:gs.options.VisOptions) | `vis_options` | What is drawn, for the viewer and the cameras alike. |
+| [`gs.options.ViewerOptions`](api:gs.options.ViewerOptions) | `viewer_options` | The interactive viewer: camera pose, resolution, refresh rate. |
+| [`gs.options.ProfilingOptions`](api:gs.options.ProfilingOptions) | `profiling_options` | Timing and the FPS log. |
+| [`gs.renderers.Rasterizer`](api:gs.renderers.Rasterizer), `RayTracer`, `BatchRenderer` | `renderer` | The renderer of the cameras. |
+
+The options of a solver apply only when the solver is active, which happens when you add an entity whose material it simulates. The [API reference](../../api/index.mdx) documents each class next to the component it configures.
+
+## Validation
+
+Every class derives from [`Options`](api:genesis.options.options.Options), a [Pydantic](https://docs.pydantic.dev/) model, so Genesis World checks every field when you construct the object:
+
+- **Types and ranges.** A value of the wrong type, or out of range, raises at construction, with the name of the field, instead of deep inside the first `scene.step()`.
+- **Unknown fields.** A misspelled argument such as `gravty=(0, 0, -9.81)` raises `Unrecognized attribute 'gravty'`.
+
+## Global and per-solver settings
+
+`dt` and `gravity` live on `SimOptions`, and every solver that integrates over time also has them on its own options, such as [`RigidOptions.dt`](api:gs.options.RigidOptions.dt), where they default to `None`. A solver left at `None` takes the value of `SimOptions`, and a value set on the solver overrides it for that solver alone. Settings that only one solver understands, such as `RigidOptions.constraint_solver`, exist only on that solver's options.
+
+**Timestep.** `SimOptions.dt` is the time one `scene.step()` advances, in seconds. A solver's `dt` is the interval it integrates over, so it must divide the step a whole number of times, and that quotient is the number of substeps. Every active solver advances together, so the substep count one solver asks for applies to all of them:
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01),  # one step advances 0.01 s
+    rigid_options=gs.options.RigidOptions(dt=0.005),  # 2 substeps per step, for every solver
+)
+```
+
+`SimOptions.substeps` asks for the same count directly. Genesis World raises at build time when a solver's `dt` does not divide the step, when two solvers ask for different intervals, or when `substeps` and a solver's `dt` disagree.
+
+**Gravity.** Each solver keeps its own gravity, so one solver can simulate weightless bodies next to another under gravity. Read it from the solver, for example `scene.rigid_solver.get_gravity(envs_idx)`, and change it at runtime with `set_gravity`. The IPC coupler applies the gravity of `SimOptions` to every body it couples, so with IPC, a coupled solver that sets a different gravity raises at build time.
+
+## Per-entity options
+
+`scene.add_entity` takes three more options objects, which describe one entity rather than the scene:
+
+```python
+franka = scene.add_entity(
+    morph=gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+    material=gs.materials.Rigid(),
+    surface=gs.surfaces.Default(),
+)
+```
+
+- **Morph:** the geometry and the initial pose. See [Loading assets](../assets/loading-assets.mdx) and the [morph reference](../../api/engine/entity/morph/index.mdx).
+- **Material:** the physical model, which also selects the solver. Without one, the entity is rigid. See [Rigid bodies](../physics/rigid-bodies.mdx) and [Deformables and fluids](../physics/deformables-and-fluids.mdx).
+- **Surface:** how the entity looks. See [Surfaces and textures](../rendering/surfaces-and-textures.mdx).
+
+## See also
+
+- [Tuning simulation parameters](../physics/tuning.mdx): choosing `dt`, `substeps`, and the solver settings.
+- [API reference](../../api/index.mdx): every options class, with the component it configures.

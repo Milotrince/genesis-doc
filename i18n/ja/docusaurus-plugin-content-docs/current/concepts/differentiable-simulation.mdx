@@ -1,0 +1,93 @@
+---
+sidebar_position: 3
+source_hash: 64e8b8f92758
+---
+
+# 微分可能シミュレーション
+
+微分可能モードでは、Genesis World のシーンのすべてのステップ、セッターの呼び出し、ゲッターの呼び出しが PyTorch の autograd グラフのノードになります。そのため `loss.backward()` は、シミュレーションから計算した損失を、それを生んだ入力まで逆伝播します。制御信号の最適化、物理パラメーターの同定、ダイナミクスを通した方策の学習に使います。
+
+<Diagram id="autodiff-graph" />
+
+## 最小例 {/* #minimal-example */}
+
+[`gs.options.SimOptions`](api:genesis.options.solvers.SimOptions) で `requires_grad=True` を指定して微分可能モードを有効にし、勾配を必要とする入力からシミュレーションを順方向に進めてから、損失に対して `backward()` を呼び出します。この例では、損失は落下する箱の着地点と目標との距離を測り、勾配は箱を目標の近くに着地させるために初速度をどう変えればよいかを示します。
+
+```python
+import torch
+
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.01,  # seconds
+        requires_grad=True,
+    ),
+)
+box = scene.add_entity(gs.morphs.Box(pos=(0.0, 0.0, 1.0), size=(0.1, 0.1, 0.1)))
+scene.build()
+
+vel = torch.zeros(box.n_dofs, dtype=gs.tc_float, device=gs.device, requires_grad=True)
+box.set_dofs_velocity(vel)
+for _ in range(100):
+    scene.step()
+
+target = torch.tensor([0.5, 0.0, 1.0], dtype=gs.tc_float, device=gs.device)
+loss = ((box.get_pos() - target) ** 2).sum()
+loss.backward()  # propagates through every step back to vel
+print(vel.grad)
+```
+
+## 勾配の流れ {/* #how-gradients-flow */}
+
+- **シーンに 1 つのフラグ。** `SimOptions` の [`requires_grad=True`](api:gs.options.SimOptions.requires_grad) を指定すると、各ステップは開始時の状態を保存します。その逆伝播は、保存した状態からステップを再実行し、実行したカーネルを逆にたどります。勾配が不要なシーンでは、このフラグをオフのままにします（[制限事項](#limitations)を参照）。
+- **取得した状態は勾配を持ちます。** エンティティ（entity）のゲッター（`get_pos()`、`get_qpos()`、`get_dofs_position()`、`get_dofs_velocity()`、`get_links_pos()`、`get_dofs_control_force()`、`get_dofs_force()`、`get_particles_pos()` など）は、勾配を追跡する通常の `torch.Tensor` を返します。ログ出力などのために `torch.no_grad()` の中で取得すると、勾配のない値が返ります。[`scene.get_state()`](api:genesis.engine.scene.Scene.get_state) はグラフの外にあるコピーを返します。このコピーは損失の計算ではなく、シーンの復元に使います。
+- **入力には任意の torch テンソルを使えます。** 制御力、PD 目標値（`control_dofs_position`、`control_dofs_velocity`、`control_dofs_position_velocity`）、セッターに渡す位置と速度には、`requires_grad=True` で作成したリーフテンソルや、方策ネットワークのような torch の計算の出力を使えます。
+- **autograd の両方の入口が使えます。** `loss.backward()` と `torch.autograd.grad(loss, params)` はどちらも、1 回のパスで物理を通して微分し、各入力を生んだものまで勾配を届けます。
+
+ロールアウトは、シミュレーターがインプレースで変更するテンソルのように振る舞います。同じロールアウトを通して逆伝播を複数回実行するには、`retain_graph=True` を渡します。次の操作はいずれも、その後のロールアウトを通した逆伝播をエラーにします。`scene.reset()`、モデルの変更（`set_dofs_kv` など）、`torch.no_grad()` の中でのセッターの呼び出しです。そのため、これらの操作より前に backward を呼び出します。その後、次の順伝播の前にシーンをリセットします。通常は最適化ステップごとに 1 回です。
+
+[`scene.backward(loss)`](api:genesis.engine.scene.Scene.backward) は逆伝播を実行した後、シーンを逆伝播前の物理状態に戻します。そのため、ロールアウトをそこから続けられます。有限でない勾配は逆伝播中にエラーを送出し、そのエラーは勾配が現れたステップを示します。
+
+## ダイナミクスを通した方策の学習 {/* #training-a-policy-through-the-dynamics */}
+
+入力は、同じロールアウト内で先に取得した状態に依存できます。これにより、方策とシミュレーションの間でループが閉じます。勾配はすべてのステップを通して方策のパラメーターに届き、行動へのペナルティは `retain_graph=True` なしで状態と同じ損失に含められます。この例で `robot` は剛体エンティティで、シーンは `scene.build(n_envs=16)` でビルドされています。そのため、行動は環境ごとに 1 行を持ちます。
+
+```python
+n_qs, n_dofs = robot.n_qs, robot.n_dofs
+policy = torch.nn.Linear(n_qs + n_dofs, n_dofs).to(device=gs.device, dtype=gs.tc_float)
+optimizer = torch.optim.Adam(policy.parameters(), lr=1e-3)
+target_qpos = robot.get_qpos().detach() + 0.1
+
+for _ in range(100):  # optimization iterations
+    scene.reset()
+    loss = 0.0
+    for _ in range(50):  # horizon
+        force = policy(torch.cat((robot.get_qpos(), robot.get_dofs_velocity()), dim=-1))
+        robot.control_dofs_force(force)
+        scene.step()
+        loss = loss + 1e-4 * (force**2).sum()
+    loss = loss + ((robot.get_qpos() - target_qpos) ** 2).sum()
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+損失が読む最後の状態より後に与えた入力は、損失に影響しません。そのため、PyTorch の損失に寄与しない他のテンソルと同様に、その勾配は `None` のままです。取得した状態を通って勾配が逆に流れるのを止めるには、その状態に対して `detach()` を呼び出します。
+
+[`examples/deformable/differentiable_push.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/deformable/differentiable_push.py) は、物質点法（material point method、MPM）で表した 2 つの物体を押す剛体の棒について、ステップごとの速度を最適化します。損失はそれらの物体の粒子位置から計算します。
+
+## 制限事項 {/* #limitations */}
+
+- **対応ソルバー。** 剛体ソルバーとキネマティックソルバー、CPIC なしの MPM ソルバー、陽解法と陰解法の有限要素法（finite element method、FEM）ソルバーが勾配に対応しています。位置ベース動力学（position-based dynamics、PBD）ソルバーと平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）ソルバーは対応していません。`scene.build()` は、対応していない各コンポーネントを示すエラーを送出します。
+- **対応カプラー。** レガシーカプラーは、FEM エンティティと剛体、MPM、SPH のエンティティとのカップリングを除いて、勾配を伝えます。シーンは、[`coupler_options`](api:gs.options.SceneOptions.coupler) を渡さないときにレガシーカプラーを使います。SAP カプラーと IPC カプラーは勾配を伝えません。[カップリング](../guides/physics/coupling/index.mdx)を参照してください。
+- **剛体ソルバーのオプション。** `requires_grad=True` では、楕円型の摩擦円錐（friction cone）、`box_box_detection=True`、noslip、ねじり摩擦と転がり摩擦、screw 拘束、`approximate_implicitfast` 以外の積分器はエラーになります。休止（hibernation）は効果がありません。勾配が必要な場合、[`use_gjk_collision`](api:gs.options.RigidOptions.use_gjk_collision) は GJK による衝突検出に解決されます（[衝突検出](./physics/rigid-solver/collision-detection.mdx)と[拘束モデル](./physics/rigid-solver/constraints.mdx)を参照）。
+- **メモリはホライズンとともに増えます。** 各ステップは開始時の状態を保存するので、`n` ステップのロールアウトは、逆伝播まで `n` 個の保存状態を保持します。
+- **長いホライズン。** 多数のステップを通して逆伝播した勾配は、長い再帰的な計算一般と同様に、消失または爆発することがあります。
+
+## 関連項目 {/* #see-also */}
+
+- [チェックポイントとシミュレーション状態](../guides/using-the-api/checkpoints.mdx): 最適化のパスの間でシーンをリセットする方法。
+- [カップリング](../guides/physics/coupling/index.mdx): 勾配と組み合わせて使うカプラー。

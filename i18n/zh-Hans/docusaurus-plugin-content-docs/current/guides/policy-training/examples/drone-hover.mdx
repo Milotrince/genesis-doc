@@ -1,0 +1,168 @@
+---
+sidebar_position: 3
+source_hash: 45bf8081a678
+---
+
+# 用强化学习训练无人机悬停策略
+
+<Video src="/media/videos/hover_env.mp4" label="一架 Crazyflie 四旋翼在训练好的策略控制下依次飞向一系列目标点" />
+
+本教程用强化学习（reinforcement learning，RL）训练一架 Crazyflie 四旋翼，使它飞到随机放置的目标点并在那里保持位置。它沿用 Genesis World 强化学习示例的三文件结构：一个把仿真包装成任务的环境、一个训练脚本和一个评估脚本。奖励参考了 [Champion-level drone racing using deep reinforcement learning (Nature 2023)](https://www.nature.com/articles/s41586-023-06419-4.pdf)。
+
+- [`examples/drone/hover_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_env.py) 定义 `HoverEnv` 任务。
+- [`examples/drone/hover_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_train.py) 配置 PPO 并训练。
+- [`examples/drone/hover_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_eval.py) 加载检查点并用策略飞行。
+
+策略只通过四个旋翼的转速控制无人机。[无人机](../../physics/drones.mdx)解释旋翼转速如何转化为推力和姿态。
+
+## 任务 {/* #task */}
+
+无人机在离地 1 m 处生成。每个目标在 x 和 y 方向上距生成点最多 1 m，高度同为 1 m。当无人机进入距目标 `at_target_threshold`（0.1 m）的范围内时，环境抽取一个新目标，因此一个回合会串起多次飞向目标的飞行。一个回合最长持续 `episode_length_s`（15 s），坠毁时提前结束。
+
+## 环境 {/* #environment */}
+
+`HoverEnv` 是一个普通的 Python 类，提供 on-policy runner 会调用的方法：`reset()`、`step(actions)` 和 `get_observations()`。它的状态保存在形状为 `(n_envs, ...)` 的批量张量中，因此一个实例可以并行驾驶数千架无人机。
+
+### 场景与无人机 {/* #scene-and-drone */}
+
+构造函数以 100 Hz 的控制频率构建场景，每步两个刚体子步，然后添加地面、可选的目标标记和无人机：
+
+```python title="examples/drone/hover_env.py"
+self.dt = 0.01  # run in 100hz
+# ...
+self.scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=self.dt,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        dt=self.dt / 2,
+        enable_collision=True,
+        enable_joint_limit=True,
+        constraint_solver=gs.constraint_solver.Newton,
+    ),
+    # ... visualization and viewer options ...
+)
+self.scene.add_entity(gs.morphs.Plane())
+# ... optional target marker, camera, and initial pose ...
+self.drone = self.scene.add_entity(
+    morph=gs.morphs.Drone(
+        file="urdf/drones/cf2x.urdf",
+    )
+)
+self.scene.build(n_envs=num_envs)
+```
+
+训练时构建 8192 个环境，评估时构建一个。
+
+### 动作 {/* #actions */}
+
+策略输出四个裁剪到 `[-1, 1]` 的数，每个旋翼一个。环境把每个数映射为悬停转速 14468 RPM 的 0.2 到 1.8 倍之间的旋翼转速；在悬停转速下，总推力与重力平衡：
+
+```python title="examples/drone/hover_env.py"
+self.actions = torch.clip(actions, -self.env_cfg["clip_actions"], self.env_cfg["clip_actions"])
+exec_actions = self.actions
+
+# 14468 is hover rpm
+self.drone.set_propellers_rpm((1 + exec_actions * 0.8) * 14468.429183500699)
+# ... move the target marker ...
+self.scene.step()
+```
+
+以悬停转速的比例表示转速，可使动作保持较小且居中，从而稳定早期训练。[`set_propellers_rpm()`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.set_propellers_rpm) 把转速转换为力。
+
+### 观测 {/* #observations */}
+
+每步之后，环境拼装出 17 维的观测，形状为 `(n_envs, 17)`，每一块都缩放到约 `[-1, 1]`，避免任何一个量主导策略的输入。它依次包含世界坐标系中目标减去无人机位置的差 (3)、以四元数 `(w, x, y, z)` 表示的姿态 (4)、机体坐标系中的线速度和角速度 (各 3)，以及上一步的动作 (4)：
+
+```python title="examples/drone/hover_env.py"
+self.obs_buf = torch.cat(
+    [
+        torch.clip(self.rel_pos * self.obs_scales["rel_pos"], -1, 1),
+        self.base_quat,
+        torch.clip(self.base_lin_vel * self.obs_scales["lin_vel"], -1, 1),
+        torch.clip(self.base_ang_vel * self.obs_scales["ang_vel"], -1, 1),
+        self.last_actions,
+    ],
+    axis=-1,
+)
+```
+
+环境用基座四元数的逆把速度旋转到机体坐标系中，因此无论无人机朝向如何，策略看到的输入都相同。
+
+### 奖励 {/* #rewards */}
+
+奖励是五项之和，每一项都乘以 `dt` 和它在 `hover_train.py` 中的权重：
+
+| 项 | 衡量内容 | 权重 |
+|---|---|---|
+| `target` | 向目标的进展：自上一步以来距离平方的减少量 | `10.0` |
+| `smooth` | 相邻两步之间动作变化的平方，作为惩罚以抑制抖动 | `-1e-4` |
+| `yaw` | 航向接近零，形式为 `exp(yaw_lambda * abs(yaw))`，其中 `yaw_lambda = -10` | `0.01` |
+| `angular` | 机体角速度，作为惩罚以抑制旋转 | `-2e-4` |
+| `crash` | 满足下文任一坠毁条件时为 1，否则为 0 | `-10.0` |
+
+### 终止与重置 {/* #termination-and-reset */}
+
+当回合超时或无人机坠毁时，环境被重置。环境在以下情况下判定坠毁：
+
+- 横滚角或俯仰角超过 180 度；
+- 在 x 或 y 方向上距目标超过 3.0 m，或在 z 方向上超过 2.0 m；
+- 高度低于 0.1 m，即触地。
+
+环境只重置已结束的环境，使其回到生成位姿并赋予新目标，因此批量从不需要等待最慢的回合。
+
+## 训练 {/* #training */}
+
+训练使用 [rsl-rl](https://github.com/leggedrobotics/rsl_rl) 的 PPO。把它和 TensorBoard 一起安装：
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+`hover_train.py` 以性能模式在 GPU 上初始化 Genesis World，它针对场景的固定形状编译 kernel，在长时间运行中步进更快。脚本构建 `HoverEnv`，把它包装进 `OnPolicyRunner`，然后训练：
+
+```python title="examples/drone/hover_train.py"
+gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
+# ... configuration and log directory ...
+env = HoverEnv(
+    num_envs=args.num_envs,
+    env_cfg=env_cfg,
+    obs_cfg=obs_cfg,
+    reward_cfg=reward_cfg,
+    command_cfg=command_cfg,
+    show_viewer=args.vis,
+)
+runner = OnPolicyRunner(env, train_cfg, log_dir, device=gs.device)
+runner.learn(num_learning_iterations=args.max_iterations, init_at_random_ep_len=True)
+```
+
+actor 和 critic 都是具有两个 128 单元隐藏层、激活函数为 tanh 的 MLP，在 `get_train_cfg()` 中设置。用显式写出的默认值启动训练：
+
+```bash
+python examples/drone/hover_train.py -e drone-hovering -b 8192 --max-iterations 301
+```
+
+`-e` 指定实验名，其检查点和配置写入 `logs/drone-hovering/`。`-b` 设置环境数，`--max-iterations` 设置 PPO 迭代次数。`-v` 在前 10 个环境上打开查看器，并显示它们的目标。在 TensorBoard 中跟踪训练：
+
+```bash
+tensorboard --logdir logs
+```
+
+<Figure src="/media/images/hover_curve.png" alt="TensorBoard 中的奖励曲线随训练迭代上升并趋于平稳" />
+
+<Video src="/media/videos/training.mp4" label="查看器中多架 Crazyflie 无人机正在学习飞向目标标记" />
+
+## 评估 {/* #evaluation */}
+
+`hover_eval.py` 重新加载保存的配置，用一架无人机和查看器构建环境，并用训练好的策略飞行一个回合：
+
+```bash
+python examples/drone/hover_eval.py -e drone-hovering --ckpt 300 --record
+```
+
+`--ckpt 300` 加载 `logs/drone-hovering/model_300.pt`。`--record` 添加一个相机，并把飞行过程保存到 `out/hover.mp4`。如果评估运行缓慢，去掉 `--record`。
+
+## 另请参阅 {/* #see-also */}
+
+- [无人机](../../physics/drones.mdx)：旋翼转速如何产生推力、姿态和偏航。
+- [两阶段训练的操作任务](./manipulation.mdx)：在流程中加入一个通过模仿训练的视觉策略。

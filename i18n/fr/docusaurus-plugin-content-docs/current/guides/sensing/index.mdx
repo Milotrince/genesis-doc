@@ -1,0 +1,93 @@
+---
+source_hash: ff3f16007e51
+---
+
+# Capteurs
+
+Un capteur lit une grandeur de la scène comme le ferait un appareil embarqué, sans modifier la physique : vous l'attachez à un segment, vous avancez la simulation d'un pas et vous relisez un tenseur. Choisissez-en un selon ce que vous devez mesurer :
+
+<SensorPicker />
+
+## Exemple minimal {/* #minimal-example */}
+
+Créez un capteur avec [`scene.add_sensor()`](api:gs.Scene.add_sensor), en lui passant un objet d'options de `gs.sensors`. L'appel renvoie le capteur, que vous conservez et lisez après chaque pas. La plupart des capteurs s'attachent à un segment d'une entité (entity) rigide, désignée par l'`idx` de l'entité et l'`idx_local` du segment :
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.gpu)
+
+scene = gs.Scene()
+scene.add_entity(gs.morphs.Plane())
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/go2/urdf/go2.urdf", links_to_keep=("FL_foot",)))
+
+contact = scene.add_sensor(
+    gs.sensors.Contact(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("FL_foot").idx_local,
+        history_length=4,
+        draw_debug=True,
+    )
+)
+
+scene.build(n_envs=16)
+for _ in range(1000):
+    scene.step()
+    measured = contact.read()  # shape (16, 4, 1)
+    ground_truth = contact.read_ground_truth()  # same shape, without imperfections
+```
+
+Un tenseur renvoyé a un axe de lot en tête, noté `([n_envs,] ...)` : il est présent quand la scène est construite avec des environnements parallèles, et absent sinon. Ici, la forme `(16, 4, 1)` correspond à 16 environnements, 4 pas d'historique et 1 indicateur de contact.
+
+## Lectures mesurées et vérité terrain (ground truth) {/* #measured-and-ground-truth-reads */}
+
+Chaque capteur offre deux lectures de même forme. `read()` renvoie la valeur **mesurée**, avec les imperfections du capteur appliquées : le `noise`, le `bias`, le `random_walk` et la `resolution` de la lecture, ainsi que le `delay` et le `jitter` de la lecture, en secondes. `read_ground_truth()` renvoie la même grandeur sans ces imperfections, pour les récompenses, la journalisation et la validation. Un capteur reste idéal tant que vous ne définissez pas ces options, et l'[IMU](./imu.mdx) et les [capteurs tactiles](./tactile.mdx) ajoutent leurs propres imperfections.
+
+<SensorReadout />
+
+La figure suit l'ordre dans lequel le code applique les imperfections. Genesis World calcule chaque lecture une fois par `scene.step()`, ajoute le bruit, arrondit à la résolution et stocke le résultat comme instantané de ce pas. `read()` renvoie ensuite l'instantané d'il y a `delay` secondes, si bien qu'une lecture retardée porte le bruit tiré au moment de sa capture. Comme rien n'est recalculé entre deux pas, deux lectures au cours du même pas renvoient la même valeur, quel que soit l'appelant. Choisissez un `delay` multiple du pas de temps, car Genesis World l'arrondit à un nombre entier de pas et émet un avertissement quand il le fait.
+
+## Historique {/* #history */}
+
+Définissez `history_length=N` dans les options pour lire les `N` derniers instantanés à la fois. Les instantanés s'empilent le long d'un nouvel axe placé après l'axe de lot, l'indice 0 étant le pas courant : c'est ainsi que l'exemple ci-dessus obtient sa forme `(16, 4, 1)`. Les capteurs caméra effectuent le rendu à la demande et refusent `history_length`, `delay` et `jitter`.
+
+## Lire tous les capteurs à la fois {/* #reading-every-sensor-at-once */}
+
+Pour l'entraînement et la journalisation, lisez tous les capteurs d'un même type en un seul appel avec [`scene.read_sensors()`](api:gs.Scene.read_sensors), ou avec `entity.read_sensors()` pour les capteurs attachés à une entité. Chacun renvoie un `dict` qui associe une étiquette de type de capteur, `gs.sensors.types.<Name>`, à un tenseur en lot. L'étiquette suit le nom de la classe d'options, si bien qu'un `Lidar` a pour clé `gs.sensors.types.Raycaster`.
+
+```python
+data = scene.read_sensors()
+
+# 4 IMUs, no history: shape ([n_envs,] 36), since an IMU packs lin_acc, ang_vel and mag into 9 values.
+imu_batch = data[gs.sensors.types.IMU]
+
+# Contact sensors with history_length=4: shape ([n_envs,] 4, n_contact_sensors).
+contact_batch = data[gs.sensors.types.Contact]
+```
+
+Le dernier axe concatène tous les capteurs de ce type, chacun aplati, et un capteur qui renvoie un `NamedTuple` range ses champs dans l'ordre des champs. L'axe d'historique est présent quand au moins un capteur du type a `history_length > 0`. Les tenseurs sont des copies neuves, que vous pouvez donc modifier. `read_sensors()` n'effectue pas le rendu des caméras : lisez donc les capteurs caméra un par un.
+
+## Ce que renvoie chaque capteur {/* #what-each-sensor-returns */}
+
+La [référence des capteurs](../../api/engine/sensors/index.mdx) documente chaque option.
+
+| Classe d'options (`gs.sensors.*`) | `read()` renvoie | Forme |
+|---|---|---|
+| [`IMU`](api:genesis.options.sensors.options.IMU) | `lin_acc`, `ang_vel`, `mag` | chacun `([n_envs,] 3)` |
+| [`Contact`](api:genesis.options.sensors.options.Contact) | indicateur de contact | `([n_envs,] 1)` |
+| [`ContactForce`](api:genesis.options.sensors.options.ContactForce) | force de contact nette, N | `([n_envs,] 3)` |
+| [`JointTorque`](api:genesis.options.sensors.options.JointTorque) | effort articulaire, N·m ou N | `([n_envs,] n_dofs)` |
+| [`ContactProbe`](api:genesis.options.sensors.tactile.ContactProbe), [`ContactDepthProbe`](api:genesis.options.sensors.tactile.ContactDepthProbe) | indicateur de contact, ou profondeur en m, par sonde | `([n_envs,] n_probes)` |
+| [`KinematicTaxel`](api:genesis.options.sensors.tactile.KinematicTaxel), [`ProximityTaxel`](api:genesis.options.sensors.tactile.ProximityTaxel) | `force`, `torque` par sonde | chacun `([n_envs,] n_probes, 3)` |
+| [`ElastomerTaxel`](api:genesis.options.sensors.tactile.ElastomerTaxel) | déplacement des marqueurs par sonde, m | `([n_envs,] n_probes, 3)` |
+| [`Raycaster`](api:genesis.options.sensors.options.Raycaster) (alias `Lidar`), [`DepthCamera`](api:genesis.options.sensors.options.DepthCamera) | `points`, `distances` | `([n_envs,] *pattern, 3)`, `([n_envs,] *pattern)` |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions), [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions), [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | image `rgb`, `uint8` | `([n_envs,] H, W, 3)` |
+| [`SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe) | distance à la surface suivie la plus proche, m | `([n_envs,] n_probes)` |
+| [`TemperatureGrid`](api:genesis.options.sensors.options.TemperatureGrid) | température par cellule, °C | `([n_envs,] nx, ny, nz)` |
+
+Des exemples exécutables pour chaque capteur se trouvent dans [`examples/sensors/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/sensors).
+
+## Voir aussi {/* #see-also */}
+
+- [Enregistrer des données](./recorders.mdx) : diffuser les lectures des capteurs vers un fichier ou un tracé en direct pendant la simulation.
+- [Capteurs personnalisés](./custom-sensors/index.mdx) : le pipeline que chaque capteur suit à chaque pas, et comment ajouter votre propre type de capteur.

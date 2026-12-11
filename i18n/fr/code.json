@@ -1,0 +1,1261 @@
+{
+  "home.description": {
+    "message": "Documentation de Genesis World, une plateforme de simulation pour l'IA physique.",
+    "description": "source_hash: 3e8b1db07186"
+  },
+  "api.section.properties": {
+    "message": "Propriétés et attributs",
+    "description": "source_hash: dfe464cc41ba"
+  },
+  "api.kind.property": {
+    "message": "propriété",
+    "description": "source_hash: fc9184134ae5"
+  },
+  "api.kind.class": {
+    "message": "classe",
+    "description": "source_hash: 0889113e04d3"
+  },
+  "api.kind.options": {
+    "message": "options",
+    "description": "source_hash: a793ab8fcc2a"
+  },
+  "api.kind.function": {
+    "message": "fonction",
+    "description": "source_hash: 78f9ac018e55"
+  },
+  "api.kind.method": {
+    "message": "méthode",
+    "description": "source_hash: 5b7e6bf2dc4a"
+  },
+  "api.kind.module": {
+    "message": "module",
+    "description": "source_hash: 120970d81283"
+  },
+  "api.section.parameters": {
+    "message": "Paramètres",
+    "description": "source_hash: e68b36b17cbd"
+  },
+  "api.section.otherParameters": {
+    "message": "Autres paramètres",
+    "description": "source_hash: b2ca5fe4fd32"
+  },
+  "api.section.attributes": {
+    "message": "Attributs",
+    "description": "source_hash: 4b0ed88f7d99"
+  },
+  "api.section.returns": {
+    "message": "Retourne",
+    "description": "source_hash: 16dcaa923f16"
+  },
+  "api.section.yields": {
+    "message": "Produit",
+    "description": "source_hash: 63cd0b083ee3"
+  },
+  "api.section.raises": {
+    "message": "Lève",
+    "description": "source_hash: e97e76330ffc"
+  },
+  "api.section.warns": {
+    "message": "Avertit",
+    "description": "source_hash: 6bf2bed8c921"
+  },
+  "api.source": {
+    "message": "source",
+    "description": "source_hash: 41cf6794ba42"
+  },
+  "api.default": {
+    "message": "défaut",
+    "description": "source_hash: 37a8eec1ce19"
+  },
+  "home.gallery.group.control": {
+    "message": "Contrôle de robots",
+    "description": "source_hash: f47273ade4f1"
+  },
+  "home.gallery.group.soft": {
+    "message": "Corps mous et fluides",
+    "description": "source_hash: 21915b9d4935"
+  },
+  "home.gallery.group.sensing": {
+    "message": "Capteurs",
+    "description": "source_hash: 76140e34f635"
+  },
+  "home.gallery.group.learning": {
+    "message": "Apprentissage de politiques",
+    "description": "source_hash: f6d5b59430f5"
+  },
+  "home.gallery.group.visual": {
+    "message": "Rendu et visionneuse",
+    "description": "source_hash: 968474e37e32"
+  },
+  "home.gallery.title": {
+    "message": "Galerie",
+    "description": "source_hash: 352cfc749e55"
+  },
+  "home.examples.run": {
+    "message": "Lancer un exemple",
+    "description": "source_hash: 5b169d84c59b"
+  },
+  "home.install.copied": {
+    "message": "Copié",
+    "description": "source_hash: 8d525e5f158b"
+  },
+  "home.install.copy": {
+    "message": "Copier",
+    "description": "source_hash: e21f935f11d7"
+  },
+  "home.hero.code": {
+    "message": "Afficher le code de cette scène",
+    "description": "source_hash: 9ef4b69c4eb7"
+  },
+  "home.lead": {
+    "message": "La simulation multiphysique pour l'IA physique.",
+    "description": "source_hash: 7c675c290ef4"
+  },
+  "home.cta.start": {
+    "message": "Bien démarrer",
+    "description": "source_hash: 61e8d44ad423"
+  },
+  "home.principles.readable.title": {
+    "message": "Lisible et pythonique",
+    "description": "source_hash: 0ead2d0cdbcd"
+  },
+  "home.principles.state.title": {
+    "message": "Une scène, un état",
+    "description": "source_hash: 7161b93be992"
+  },
+  "home.principles.fast.title": {
+    "message": "Rapide, en pleine précision",
+    "description": "source_hash: 2f1f0cfdb6ed"
+  },
+  "home.principles.perception.title": {
+    "message": "Perception intégrée",
+    "description": "source_hash: e8fef9e2b954"
+  },
+  "home.principles.scale.title": {
+    "message": "Un seul chemin de code à toute échelle",
+    "description": "source_hash: cada72e19c5e"
+  },
+  "home.principles.title": {
+    "message": "Principes de conception",
+    "description": "source_hash: 748e464b2b49"
+  },
+  "coupling.legacy.pair": {
+    "message": "Le legacy coupler résout {pair}, activé par l'indicateur {flag}.",
+    "description": "source_hash: e0c3a0ea8b09"
+  },
+  "coupling.pair": {
+    "message": "Résolu par ce coupler : {pair}.",
+    "description": "source_hash: 80c42a85bfa1"
+  },
+  "coupling.self": {
+    "message": "Ce coupler laisse le contact {solver}-{solver} au solveur {solver} : voir sa page pour ce qu'il modélise.",
+    "description": "source_hash: 4ce0b4dd3fe9"
+  },
+  "coupling.none": {
+    "message": "Aucun contact entre {pair} avec ce coupler.",
+    "description": "source_hash: f1c5817d7074"
+  },
+  "coupling.title": {
+    "message": "Quel coupler résout quelle paire de solveurs",
+    "description": "source_hash: ae2cfc789038"
+  },
+  "coupling.caption": {
+    "message": "Un seul coupler sert toute la scène, choisi par le type de coupler_options. ",
+    "description": "source_hash: 0d9aea5ff805"
+  },
+  "coupling.open": {
+    "message": "Ouvrir la page du coupler",
+    "description": "source_hash: 20ea086dcc07"
+  },
+  "coupling.coupler": {
+    "message": "Coupler",
+    "description": "source_hash: 424f9fa4a70c"
+  },
+  "coupling.legacy": {
+    "message": "Legacy (défaut)",
+    "description": "source_hash: 4f681a5a1e7b"
+  },
+  "coupling.legend.on": {
+    "message": "couplé",
+    "description": "source_hash: ba0f8ec0e600"
+  },
+  "coupling.legend.self": {
+    "message": "dans un même solveur",
+    "description": "source_hash: 0d6d585270c1"
+  },
+  "damping.stable": {
+    "message": "les deux mises à jour décroissent, l'explicite un peu plus vite que la courbe exacte et l'implicite un peu plus lentement",
+    "description": "source_hash: 7d115a7c2046"
+  },
+  "damping.flips": {
+    "message": "la mise à jour explicite dépasse : la vitesse change de signe à chaque substep",
+    "description": "source_hash: 0a5faef08943"
+  },
+  "damping.diverges": {
+    "message": "la mise à jour explicite diverge : la vitesse croît à chaque substep",
+    "description": "source_hash: fe97519c9dcb"
+  },
+  "damping.title": {
+    "message": "Amortissement explicite et implicite d'un dof",
+    "description": "source_hash: 4ecae3b9668f"
+  },
+  "damping.caption": {
+    "message": "Un dof d'inertie m et d'amortissement b, lâché à 1 m/s sans autre force. La mise à jour explicite v - h (b / m) v n'est stable que tant que h b / m < 2. Le solveur rigide résout plutôt (m + h b) v' = m v, qui décroît pour tout substep h.",
+    "description": "source_hash: 337e3daacd6d"
+  },
+  "damping.damping": {
+    "message": "amortissement b",
+    "description": "source_hash: 051cb324d334"
+  },
+  "damping.mass": {
+    "message": "inertie m",
+    "description": "source_hash: b76dc9195fe0"
+  },
+  "damping.substep": {
+    "message": "substep h",
+    "description": "source_hash: 8648b01f175d"
+  },
+  "damping.legend.implicit": {
+    "message": "amortissement implicite (Genesis World)",
+    "description": "source_hash: a1318fa42d01"
+  },
+  "damping.legend.explicit": {
+    "message": "mise à jour explicite",
+    "description": "source_hash: 2cf35a4de6d9"
+  },
+  "damping.legend.exact": {
+    "message": "solution exacte",
+    "description": "source_hash: 930dfe2a0199"
+  },
+  "droneMixer.hover": {
+    "message": "reste en vol stationnaire",
+    "description": "source_hash: a4335d5fac00"
+  },
+  "droneMixer.climb": {
+    "message": "monte",
+    "description": "source_hash: bcff8c912269"
+  },
+  "droneMixer.sink": {
+    "message": "descend",
+    "description": "source_hash: 16f45146bdd7"
+  },
+  "droneMixer.title": {
+    "message": "Mixage des hélices d'un Crazyflie 2.X",
+    "description": "source_hash: 4880590c6f68"
+  },
+  "droneMixer.caption": {
+    "message": "Vue de dessus, +x vers la droite et +y vers le haut. Chaque hélice pousse de KF rpm² le long de son axe et fait tourner le drone de KM rpm² autour de cet axe, avec les KF, KM, masse et positions des hélices du cf2x.urdf fourni. L'accélération verticale à assiette horizontale compte la gravité à {gravity} m/s².",
+    "description": "source_hash: 89f7ece3c818"
+  },
+  "droneMixer.base": {
+    "message": "RPM commun",
+    "description": "source_hash: 061e25d8a94a"
+  },
+  "droneMixer.roll": {
+    "message": "côté +y",
+    "description": "source_hash: 9fac5af671a1"
+  },
+  "droneMixer.pitch": {
+    "message": "côté -x",
+    "description": "source_hash: 6f78b535e581"
+  },
+  "droneMixer.yaw": {
+    "message": "paire antihoraire",
+    "description": "source_hash: bcc225b85972"
+  },
+  "droneMixer.thrust": {
+    "message": "Poussée totale",
+    "description": "source_hash: 92f3d23fa196"
+  },
+  "droneMixer.torques": {
+    "message": "Couple autour de x, y, z",
+    "description": "source_hash: 77f5860a66ec"
+  },
+  "droneMixer.arrow": {
+    "message": "La flèche indique où la poussée s'incline.",
+    "description": "source_hash: 95464f8f7f55"
+  },
+  "droneMixer.summary": {
+    "message": "RPM de vol stationnaire {hover}. Maintenu à l'horizontale, le drone {vertical} à {acc} m/s².",
+    "description": "source_hash: 786c40ac69c8"
+  },
+  "fem.title": {
+    "message": "Poutre en porte-à-faux sous trois modèles élastiques",
+    "description": "source_hash: efd0bdcf6e2e"
+  },
+  "fem.caption": {
+    "message": "Une réduction 2D du solveur FEM : une poutre de 1 m de long et 0,12 m d'épaisseur, de densité 1000 kg/m³, maillée en triangles au lieu de tétraèdres et encastrée à gauche, qui fléchit sous la gravité et sous une charge vers le bas en bout, réglée comme un multiple du poids de la poutre. Chaque modèle utilise la formule de contrainte de FEM.Elastic. Les triangles virent au corail là où leur aire a augmenté et au bleu là où elle a diminué. L'élasticité linéaire traite la rotation d'un triangle comme une déformation, donc la poutre s'allonge en fléchissant. Les modèles Neo-Hookean stable et linéaire corotationnel conservent l'aire. Faites glisser la poutre pour la tirer.",
+    "description": "source_hash: dcb08e97c7fb"
+  },
+  "fem.model": {
+    "message": "modèle",
+    "description": "source_hash: 9372c470eead"
+  },
+  "fem.load": {
+    "message": "charge en bout",
+    "description": "source_hash: 072aeee67c6b"
+  },
+  "fem.pause": {
+    "message": "Pause",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "fem.play": {
+    "message": "Lecture",
+    "description": "source_hash: 436e61016e26"
+  },
+  "fem.release": {
+    "message": "Lâcher depuis la position droite",
+    "description": "source_hash: 63909a92af3f"
+  },
+  "fem.label": {
+    "message": "Une poutre de triangles encastrée dans un mur à gauche, qui fléchit sous son propre poids. Sa forme et la couleur de ses triangles suivent le modèle élastique, le module de Young, le coefficient de Poisson et la charge en bout choisis.",
+    "description": "source_hash: 2749f1b9f032"
+  },
+  "fem.legend.grow": {
+    "message": "aire augmentée (J > 1)",
+    "description": "source_hash: e06fa7ac924b"
+  },
+  "fem.legend.shrink": {
+    "message": "aire diminuée (J < 1)",
+    "description": "source_hash: e06fa0edd410"
+  },
+  "fem.legend.rest": {
+    "message": "forme au repos",
+    "description": "source_hash: 10c1bc6a8aad"
+  },
+  "fem.readout": {
+    "message": "Flèche en bout {drop} m, aire totale {area}.",
+    "description": "source_hash: 185b570cdedb"
+  },
+  "fem.note.linear": {
+    "message": "Les solveurs explicite et implicite prennent tous deux en charge ce modèle.",
+    "description": "source_hash: fc2e3f0285db"
+  },
+  "fem.note.snh": {
+    "message": "Seul le solveur explicite prend en charge ce modèle.",
+    "description": "source_hash: dd2a7534675e"
+  },
+  "fem.note.corotated": {
+    "message": "Seul le solveur implicite prend en charge ce modèle.",
+    "description": "source_hash: fc6cc7757b84"
+  },
+  "cone.stick": {
+    "message": "adhère",
+    "description": "source_hash: 90c7cc4cf709"
+  },
+  "cone.slip": {
+    "message": "glisse, le frottement sature à la limite",
+    "description": "source_hash: 34f656cc81a1"
+  },
+  "cone.title": {
+    "message": "Cônes de frottement pyramidal et elliptique",
+    "description": "source_hash: a5e90005e7b4"
+  },
+  "cone.caption": {
+    "message": "Le plan tangent d'un contact, pour une force normale de 1. Faites glisser le point pour régler la force tangentielle à laquelle le contact doit résister.",
+    "description": "source_hash: a167f954a503"
+  },
+  "cone.elliptic": {
+    "message": "Elliptique : sqrt(ft1² + ft2²) ≤ μ fn",
+    "description": "source_hash: 0e707255fe6e"
+  },
+  "cone.pyramidal": {
+    "message": "Pyramidal (défaut) : |ft1| + |ft2| ≤ μ fn",
+    "description": "source_hash: b3cd33b0d1ce"
+  },
+  "batch.title": {
+    "message": "Formes des tenseurs par lot",
+    "description": "source_hash: c2560c17f3e6"
+  },
+  "batch.caption": {
+    "message": "Cliquez sur un en-tête de colonne pour sélectionner des dofs et sur un en-tête de ligne pour sélectionner des environnements. Avec n_envs=0, il n'y a pas d'axe de lot, ni d'envs_idx à passer.",
+    "description": "source_hash: cfebada82f71"
+  },
+  "indexing.title": {
+    "message": "Indices de dof locaux et globaux",
+    "description": "source_hash: 7704c7865819"
+  },
+  "indexing.caption": {
+    "message": "Le solveur rigide stocke les dofs de toutes les entities rigides dans un seul tableau. Les méthodes d'une entity prennent des indices locaux et leur ajoutent son dof_start pour vous.",
+    "description": "source_hash: 03e4cb76180f"
+  },
+  "indexing.noDofs": {
+    "message": "fixe, sans dofs",
+    "description": "source_hash: d7e30e01c12d"
+  },
+  "indexing.local": {
+    "message": "indice local",
+    "description": "source_hash: 6c3deca43e3e"
+  },
+  "indexing.global": {
+    "message": "indice global, sur",
+    "description": "source_hash: f6b1cd687ae9"
+  },
+  "mpm.title": {
+    "message": "Un bloc d'un matériau MPM lâché sur le sol",
+    "description": "source_hash: 2c778bd2b455"
+  },
+  "mpm.caption": {
+    "message": "Une réduction 2D du solveur MPM de Genesis World, avec les mêmes transferts, la même mise à jour de grille et les mêmes modèles constitutifs : un bloc de 0,3 m sur 0,3 m tombe sous la gravité sur un sol rigide, couplé avec le coup_friction par défaut de 0.1, dans une grille de 64 cellules par mètre. Les couleurs marquent les carrés dont le bloc est parti, et montrent ainsi son cisaillement. Chaque matériau part des valeurs par défaut de sa classe. Un substep trop long pour la raideur fait diverger les vitesses, comme dans le solveur 3D.",
+    "description": "source_hash: 0aedb67b31b3"
+  },
+  "mpm.material": {
+    "message": "matériau",
+    "description": "source_hash: 40b30b4e8f0d"
+  },
+  "mpm.substep": {
+    "message": "substep",
+    "description": "source_hash: 32d9d2160b48"
+  },
+  "mpm.pause": {
+    "message": "Pause",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "mpm.play": {
+    "message": "Lecture",
+    "description": "source_hash: 436e61016e26"
+  },
+  "mpm.reset": {
+    "message": "Réinitialiser",
+    "description": "source_hash: daee7606b339"
+  },
+  "mpm.diverged": {
+    "message": "les vitesses ont divergé : le substep est trop long pour cette raideur. Raccourcissez le substep ou baissez E, puis réinitialisez.",
+    "description": "source_hash: 24ae8a288ce9"
+  },
+  "mpm.speed": {
+    "message": "{substeps} substeps par image, joués à {speed}× le temps réel. Genesis World conseille un substep d'au plus {suggested} ms à cette densité de grille.",
+    "description": "source_hash: 402557a47e8c"
+  },
+  "pd.under": {
+    "message": "sous-amorti : il dépasse et oscille",
+    "description": "source_hash: ec7c76e4ee60"
+  },
+  "pd.over": {
+    "message": "suramorti : pas de dépassement, mais lent",
+    "description": "source_hash: 02834ed1d4ea"
+  },
+  "pd.critical": {
+    "message": "amorti critique : la réponse la plus rapide sans dépassement",
+    "description": "source_hash: 22d604a63cab"
+  },
+  "pd.title": {
+    "message": "Contrôle en position PD d'une articulation",
+    "description": "source_hash: 84de5a16a0bd"
+  },
+  "pd.caption": {
+    "message": "La force vaut kp (target - q) - kv q', bornée à la plage de force, et agit sur l'inertie de l'articulation, avancée au pas dt comme le fait le solveur rigide. Le taux d'amortissement kv / (2 sqrt(kp I)) détermine la forme de la réponse, et le pas de temps détermine si l'intégration la suit.",
+    "description": "source_hash: d351f844b89f"
+  },
+  "pd.inertia": {
+    "message": "inertie",
+    "description": "source_hash: 4a49c3b2035a"
+  },
+  "pd.limit": {
+    "message": "plage de force",
+    "description": "source_hash: 09688b3aa96b"
+  },
+  "pd.diverged": {
+    "message": "À ce pas de temps, l'intégration diverge : réduisez dt, ou laissez l'intégrateur par défaut prendre kv en charge.",
+    "description": "source_hash: a94be098f82a"
+  },
+  "pd.overshoot": {
+    "message": "Dépassement",
+    "description": "source_hash: 7d8c09f415cb"
+  },
+  "pd.notSettled": {
+    "message": "non stabilisé en 2 s",
+    "description": "source_hash: f7b8e8d4e2d4"
+  },
+  "pd.settled": {
+    "message": "stabilisé à 2 % à",
+    "description": "source_hash: b3b20f1ca515"
+  },
+  "pbd.title": {
+    "message": "Tissu basé sur les positions en 2D",
+    "description": "source_hash: a1ff2f452926"
+  },
+  "pbd.aria": {
+    "message": "Un tissu simulé par dynamique basée sur les positions. Faites glisser une particule avec le pointeur pour tirer le tissu.",
+    "description": "source_hash: 6dcfc573042f"
+  },
+  "pbd.caption": {
+    "message": "Une réduction 2D du modèle PBD de Genesis World : la même prédiction, les mêmes projections d'étirement et de flexion et la même mise à jour des vitesses, avec les valeurs par défaut de PBD.Cloth et sans collisions. Les arêtes étirées de plus de 1 % de leur longueur au repos virent au corail. Le curseur des itérations règle à la fois les itérations d'étirement et de flexion, et la vue de profil montre la feuille par la tranche, là où agit la contrainte de flexion.",
+    "description": "source_hash: bb603ba8de27"
+  },
+  "pbd.view": {
+    "message": "vue",
+    "description": "source_hash: 2bcb43cbc8f6"
+  },
+  "pbd.view.sheet": {
+    "message": "feuille, de face",
+    "description": "source_hash: 18288aa3e487"
+  },
+  "pbd.view.strand": {
+    "message": "feuille, de profil",
+    "description": "source_hash: 27f223ca6ccc"
+  },
+  "pbd.iterations": {
+    "message": "itérations",
+    "description": "source_hash: 2a09eb92d4d3"
+  },
+  "pbd.pause": {
+    "message": "Pause",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "pbd.play": {
+    "message": "Lecture",
+    "description": "source_hash: 436e61016e26"
+  },
+  "pbd.reset": {
+    "message": "Réinitialiser",
+    "description": "source_hash: daee7606b339"
+  },
+  "pbd.hint": {
+    "message": "Faites glisser une particule pour tirer le tissu.",
+    "description": "source_hash: 65186ca33135"
+  },
+  "pbd.strain": {
+    "message": "l'étirement de l'arête la plus longue au-delà de sa longueur au repos",
+    "description": "source_hash: 4dc6f47247e6"
+  },
+  "recording.title": {
+    "message": "Quels pas une caméra d'enregistrement rend",
+    "description": "source_hash: 753c4927239b"
+  },
+  "recording.caption": {
+    "message": "Les images sont espacées d'un nombre entier de pas : round(realtime_factor / (fps * dt)), au moins un. La vidéo est encodée à realtime_factor / (pas par image * dt), donc une seconde de vidéo couvre realtime_factor secondes de temps simulé.",
+    "description": "source_hash: 5741d0ff225e"
+  },
+  "recording.start": {
+    "message": "start_recording()",
+    "description": "source_hash: 61a58371abad"
+  },
+  "recording.steps": {
+    "message": "pas {n}",
+    "description": "source_hash: 2814dd6a06fe"
+  },
+  "recording.legend": {
+    "message": "une image tous les {n} pas",
+    "description": "source_hash: fd32b6a689d4"
+  },
+  "recording.exact": {
+    "message": "Les {fps} fps demandés tombent sur la grille des pas : encodage à {rec} fps.",
+    "description": "source_hash: 2ab0048e742d"
+  },
+  "recording.rounded": {
+    "message": "Les {fps} fps demandés tombent hors de la grille des pas : Genesis World émet un avertissement et encode à {rec} fps.",
+    "description": "source_hash: cce015400cfb"
+  },
+  "recording.playback": {
+    "message": "Une seconde de vidéo couvre {rf} s de temps simulé.",
+    "description": "source_hash: 14c17cab040f"
+  },
+  "rotation.title": {
+    "message": "Angles d'Euler, quaternion et matrice",
+    "description": "source_hash: bc55b274dc2a"
+  },
+  "rotation.caption": {
+    "message": "Les axes en pointillés sont le repère du monde, les axes pleins le repère tourné. Les angles d'Euler sont extrinsèques x-y-z en degrés, et les quaternions sont (w, x, y, z).",
+    "description": "source_hash: 39fe2e6de489"
+  },
+  "rotation.matrix": {
+    "message": "Matrice de rotation (les colonnes sont les axes tournés)",
+    "description": "source_hash: 97fe51ec48da"
+  },
+  "sensors.measure": {
+    "message": "Je dois mesurer",
+    "description": "source_hash: 7edf9c672fd0"
+  },
+  "sensors.quantity.motion": {
+    "message": "le mouvement",
+    "description": "source_hash: 305238273bb0"
+  },
+  "sensors.quantity.contact": {
+    "message": "le contact et la force",
+    "description": "source_hash: 39322040a063"
+  },
+  "sensors.quantity.geometry": {
+    "message": "la distance et la forme",
+    "description": "source_hash: 687d6be12ee2"
+  },
+  "sensors.quantity.image": {
+    "message": "des images",
+    "description": "source_hash: 21b2eed1e328"
+  },
+  "sensors.quantity.temperature": {
+    "message": "la température",
+    "description": "source_hash: b314ae60cb74"
+  },
+  "sensorReadout.title": {
+    "message": "Lectures mesurées et vérité terrain d'un capteur",
+    "description": "source_hash: 9ad073467dfe"
+  },
+  "sensorReadout.caption": {
+    "message": "Chaque pas stocke un instantané : la vraie valeur plus un bruit gaussien, arrondie à la résolution. read() retourne l'instantané de delay / dt pas plus tôt, tandis que read_ground_truth() retourne la vraie valeur du pas courant. dt = 0.01 s.",
+    "description": "source_hash: aae823bd66d8"
+  },
+  "sensorReadout.delay": {
+    "message": "délai",
+    "description": "source_hash: 6e16db102267"
+  },
+  "sensorReadout.noise": {
+    "message": "bruit",
+    "description": "source_hash: efe2a5c09e6d"
+  },
+  "sensorReadout.resolution": {
+    "message": "résolution",
+    "description": "source_hash: f7fbd5853d11"
+  },
+  "sensorReadout.steps": {
+    "message": "pas",
+    "description": "source_hash: 3e64cc41cf8e"
+  },
+  "sensorReadout.legend": {
+    "message": "gris : read_ground_truth()   corail : read()",
+    "description": "source_hash: 88e4c8dd8cf7"
+  },
+  "sensorReadout.atStep": {
+    "message": "Au pas",
+    "description": "source_hash: cb7b37280010"
+  },
+  "sensorReadout.returns": {
+    "message": "retourne",
+    "description": "source_hash: 153b2a38cb4a"
+  },
+  "sensorReadout.and": {
+    "message": "et",
+    "description": "source_hash: 6201111b83a0"
+  },
+  "sph.title": {
+    "message": "Rupture de barrage 2D en SPH",
+    "description": "source_hash: ce9ce04fa8e0"
+  },
+  "sph.caption": {
+    "message": "Une colonne de liquide de 0,48 m de large et 0,64 m de haut s'effondre dans une boîte fermée, 768 particules de 0,02 m. C'est une réduction 2D du modèle SPH de Genesis World : le même noyau cubique, la même somme de densité, les mêmes parois, la même viscosité, la même tension de surface et les mêmes résolutions DFSPH, avec des substeps de 2 ms joués à environ mi-vitesse. La résolution de densité itère jusqu'à ce que l'erreur de densité moyenne passe sous la tolérance, au moins une fois.",
+    "description": "source_hash: a3763ae42679"
+  },
+  "sph.mu": {
+    "message": "viscosité mu",
+    "description": "source_hash: e7dfc3a7854e"
+  },
+  "sph.surfaceTension": {
+    "message": "tension de surface",
+    "description": "source_hash: 9ffb08584317"
+  },
+  "sph.tolerance": {
+    "message": "erreur de densité max.",
+    "description": "source_hash: 7156354f3395"
+  },
+  "sph.colorBy": {
+    "message": "couleur",
+    "description": "source_hash: 74284d9dcbcc"
+  },
+  "sph.colorBy.speed": {
+    "message": "vitesse",
+    "description": "source_hash: bbccb9c002d5"
+  },
+  "sph.colorBy.error": {
+    "message": "erreur de densité",
+    "description": "source_hash: fa1f776d5a6f"
+  },
+  "sph.label": {
+    "message": "Une colonne de liquide SPH lâchée dans une boîte, qui s'effondre, court sur le sol et éclabousse la paroi opposée.",
+    "description": "source_hash: a868478f7cec"
+  },
+  "sph.pause": {
+    "message": "Pause",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "sph.play": {
+    "message": "Lecture",
+    "description": "source_hash: 436e61016e26"
+  },
+  "sph.reset": {
+    "message": "Réinitialiser",
+    "description": "source_hash: daee7606b339"
+  },
+  "sph.legend.speed": {
+    "message": "Accent : vitesse, pleine à 3 m/s.",
+    "description": "source_hash: caf68103b362"
+  },
+  "sph.legend.error": {
+    "message": "Accent : compression, pleine à une erreur de densité de 1 %.",
+    "description": "source_hash: 03efa365b4b3"
+  },
+  "sph.stats": {
+    "message": "t = {t} s. Résolution de densité : {iters} itérations, erreur de densité moyenne {err} %.",
+    "description": "source_hash: cbda2690614d"
+  },
+  "sph.viscosityWarning": {
+    "message": "À cette viscosité, dt × mu dépasse 0.01 h², la limite à laquelle Genesis World avertit que le substep est trop long : la viscosité peut ajouter de l'énergie au lieu d'en retirer.",
+    "description": "source_hash: 1d70f1042277"
+  },
+  "pipeline.rigid.fk": {
+    "message": "Cinématique directe",
+    "description": "source_hash: 506ed0ab744d"
+  },
+  "pipeline.rigid.fk.about": {
+    "message": "Parcourt chaque arbre cinématique depuis sa racine et place chaque segment et chaque geom à partir des positions des articulations.",
+    "description": "source_hash: 08ccbb9a6ca2"
+  },
+  "pipeline.rigid.mass": {
+    "message": "Matrice de masse",
+    "description": "source_hash: 0acc34eeb75d"
+  },
+  "pipeline.rigid.mass.about": {
+    "message": "Assemble M(q) à partir des inerties des corps rigides composites et la factorise une fois pour le substep.",
+    "description": "source_hash: b42c9c725420"
+  },
+  "pipeline.rigid.forces": {
+    "message": "Forces avant contact",
+    "description": "source_hash: 93dc60f50ee4"
+  },
+  "pipeline.rigid.forces.about": {
+    "message": "L'actionnement, l'amortissement et la raideur des articulations, la gravité, les termes de Coriolis et les forces externes donnent l'accélération sans contrainte.",
+    "description": "source_hash: 555121e4adde"
+  },
+  "pipeline.rigid.broad": {
+    "message": "Broadphase",
+    "description": "source_hash: ccabdb05931c"
+  },
+  "pipeline.rigid.broad.about": {
+    "message": "Élimine les paires de geoms dont les boîtes englobantes ne se chevauchent pas.",
+    "description": "source_hash: 6bd2eb0eb357"
+  },
+  "pipeline.rigid.narrow": {
+    "message": "Narrowphase",
+    "description": "source_hash: bfd2c7eb8a41"
+  },
+  "pipeline.rigid.narrow.about": {
+    "message": "Calcule les points de contact, les normales et les pénétrations des paires restantes.",
+    "description": "source_hash: 69143b21c4cc"
+  },
+  "pipeline.rigid.constraints": {
+    "message": "Résolution des contraintes",
+    "description": "source_hash: 35bd5f6e75fa"
+  },
+  "pipeline.rigid.constraints.about": {
+    "message": "Transforme les contacts, les limites d'articulation et les égalités en forces, et corrige l'accélération.",
+    "description": "source_hash: 0c85e305663f"
+  },
+  "pipeline.rigid.integrate": {
+    "message": "Intégration",
+    "description": "source_hash: 9a42d40a3f31"
+  },
+  "pipeline.rigid.integrate.about": {
+    "message": "Met à jour la vitesse à partir de l'accélération, puis la position à partir de la nouvelle vitesse.",
+    "description": "source_hash: f35b339fb648"
+  },
+  "pipeline.step.pre": {
+    "message": "Solveurs",
+    "description": "source_hash: ca748e145d5a"
+  },
+  "pipeline.step.pre.about": {
+    "message": "Chaque solveur actif fait avancer ses entities d'un substep, jusqu'au point où elles se rencontrent.",
+    "description": "source_hash: f797bb6bd3ae"
+  },
+  "pipeline.step.couple": {
+    "message": "Coupler",
+    "description": "source_hash: 424f9fa4a70c"
+  },
+  "pipeline.step.couple.about": {
+    "message": "Le coupler échange les forces de contact entre entities de solveurs différents.",
+    "description": "source_hash: e2550e8487f1"
+  },
+  "pipeline.step.post": {
+    "message": "Solveurs, après couplage",
+    "description": "source_hash: c061996b54e7"
+  },
+  "pipeline.step.post.about": {
+    "message": "Chaque solveur termine son substep avec les forces de couplage appliquées.",
+    "description": "source_hash: a17608b73a3f"
+  },
+  "pipeline.step.callbacks": {
+    "message": "Callbacks avant le pas",
+    "description": "source_hash: 321ec4ea4361"
+  },
+  "pipeline.step.callbacks.about": {
+    "message": "Les callbacks enregistrés avec scene.register_pre_step_callback() s'exécutent d'abord, et chacun peut sauter le pas.",
+    "description": "source_hash: 5b3a62e72c98"
+  },
+  "pipeline.step.recorders": {
+    "message": "Enregistreurs",
+    "description": "source_hash: 4b313d1c0223"
+  },
+  "pipeline.step.recorders.about": {
+    "message": "Les enregistreurs lisent l'état de départ du pas, avec les commandes qu'il va consommer.",
+    "description": "source_hash: cfecc3f179e6"
+  },
+  "pipeline.step.errors": {
+    "message": "Vérification des erreurs",
+    "description": "source_hash: f5f37457e107"
+  },
+  "pipeline.step.errors.about": {
+    "message": "Les erreurs signalées par les solveurs au pas précédent sont levées maintenant, entre deux pas, jamais au milieu d'un pas.",
+    "description": "source_hash: c42cfc7cc285"
+  },
+  "pipeline.step.sensors": {
+    "message": "Capteurs",
+    "description": "source_hash: 76140e34f635"
+  },
+  "pipeline.step.sensors.about": {
+    "message": "Les capteurs calculent leurs mesures une fois, donc chaque read() de ce pas retourne la même valeur.",
+    "description": "source_hash: d2f58c68faa1"
+  },
+  "pipeline.step.visualizer": {
+    "message": "Visualisation",
+    "description": "source_hash: dba9b4fe5497"
+  },
+  "pipeline.step.visualizer.about": {
+    "message": "La visionneuse et les caméras qui suivent des entities se mettent à jour au nouvel état.",
+    "description": "source_hash: 1d07b7684dc3"
+  },
+  "pipeline.title.step": {
+    "message": "Ce qu'exécute scene.step()",
+    "description": "source_hash: 2f2ec614daef"
+  },
+  "pipeline.title.rigid": {
+    "message": "Un substep du solveur rigide",
+    "description": "source_hash: f93731aa761e"
+  },
+  "pipeline.caption.step": {
+    "message": "Un pas avance de dt. La physique s'exécute substeps fois sur dt / substeps, et l'état n'est exposé qu'entre deux pas.",
+    "description": "source_hash: 5104e9b03260"
+  },
+  "pipeline.caption.rigid": {
+    "message": "Chaque étape renvoie à la page qui l'explique.",
+    "description": "source_hash: 6afdcf3d7000"
+  },
+  "pipeline.view": {
+    "message": "Vue",
+    "description": "source_hash: dcc839a4015c"
+  },
+  "pipeline.view.rigid": {
+    "message": "Substep rigide",
+    "description": "source_hash: d2a666a8c595"
+  },
+  "pipeline.pause": {
+    "message": "Pause",
+    "description": "source_hash: 858e4ba7a29f"
+  },
+  "pipeline.play": {
+    "message": "Lecture",
+    "description": "source_hash: 436e61016e26"
+  },
+  "pipeline.readMore": {
+    "message": "En savoir plus",
+    "description": "source_hash: 83b794145c0c"
+  },
+  "search.filter.all": {
+    "message": "Tout",
+    "description": "source_hash: a52ace420f21"
+  },
+  "search.placeholder": {
+    "message": "Rechercher",
+    "description": "source_hash: 3c1004b71f0f"
+  },
+  "search.unavailable": {
+    "message": "La recherche est disponible dans un build de production (npm run build && npm run serve).",
+    "description": "source_hash: fb8d7b8be98f"
+  },
+  "search.noResults": {
+    "message": "Aucun résultat.",
+    "description": "source_hash: c9a4ff4843db"
+  },
+  "theme.ErrorPageContent.title": {
+    "message": "Cette page a planté.",
+    "description": "The title of the fallback page when the page crashed"
+  },
+  "theme.BackToTopButton.buttonAriaLabel": {
+    "message": "Retour au début de la page",
+    "description": "The ARIA label for the back to top button"
+  },
+  "theme.blog.archive.title": {
+    "message": "Archive",
+    "description": "The page & hero title of the blog archive page"
+  },
+  "theme.blog.archive.description": {
+    "message": "Archive",
+    "description": "The page & hero description of the blog archive page"
+  },
+  "theme.blog.paginator.navAriaLabel": {
+    "message": "Pagination de la liste des articles du blog",
+    "description": "The ARIA label for the blog pagination"
+  },
+  "theme.blog.paginator.newerEntries": {
+    "message": "Nouvelles entrées",
+    "description": "The label used to navigate to the newer blog posts page (previous page)"
+  },
+  "theme.blog.paginator.olderEntries": {
+    "message": "Anciennes entrées",
+    "description": "The label used to navigate to the older blog posts page (next page)"
+  },
+  "theme.blog.post.paginator.navAriaLabel": {
+    "message": "Pagination des articles du blog",
+    "description": "The ARIA label for the blog posts pagination"
+  },
+  "theme.blog.post.paginator.newerPost": {
+    "message": "Article plus récent",
+    "description": "The blog post button label to navigate to the newer/previous post"
+  },
+  "theme.blog.post.paginator.olderPost": {
+    "message": "Article plus ancien",
+    "description": "The blog post button label to navigate to the older/next post"
+  },
+  "theme.tags.tagsPageLink": {
+    "message": "Voir tous les tags",
+    "description": "The label of the link targeting the tag list page"
+  },
+  "theme.colorToggle.ariaLabel.mode.system": {
+    "message": "system mode",
+    "description": "The name for the system color mode"
+  },
+  "theme.colorToggle.ariaLabel.mode.light": {
+    "message": "mode clair",
+    "description": "The name for the light color mode"
+  },
+  "theme.colorToggle.ariaLabel.mode.dark": {
+    "message": "mode sombre",
+    "description": "The name for the dark color mode"
+  },
+  "theme.colorToggle.ariaLabel": {
+    "message": "Basculer entre le mode sombre et clair (actuellement {mode})",
+    "description": "The ARIA label for the color mode toggle"
+  },
+  "theme.docs.breadcrumbs.navAriaLabel": {
+    "message": "Fil d'Ariane",
+    "description": "The ARIA label for the breadcrumbs"
+  },
+  "theme.docs.paginator.navAriaLabel": {
+    "message": "Pages de documentation",
+    "description": "The ARIA label for the docs pagination"
+  },
+  "theme.docs.paginator.previous": {
+    "message": "Précédent",
+    "description": "The label used to navigate to the previous doc"
+  },
+  "theme.docs.paginator.next": {
+    "message": "Suivant",
+    "description": "The label used to navigate to the next doc"
+  },
+  "theme.docs.tagDocListPageTitle.nDocsTagged": {
+    "message": "Un document tagué|{count} documents tagués",
+    "description": "Pluralized label for \"{count} docs tagged\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.docs.tagDocListPageTitle": {
+    "message": "{nDocsTagged} avec \"{tagName}\"",
+    "description": "The title of the page for a docs tag"
+  },
+  "theme.docs.versionBadge.label": {
+    "message": "Version: {versionLabel}"
+  },
+  "theme.docs.versions.unreleasedVersionLabel": {
+    "message": "Ceci est la documentation de la prochaine version {versionLabel} de {siteTitle}.",
+    "description": "The label used to tell the user that he's browsing an unreleased doc version"
+  },
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "Ceci est la documentation de {siteTitle} {versionLabel}, qui n'est plus activement maintenue.",
+    "description": "The label used to tell the user that he's browsing an unmaintained doc version"
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": {
+    "message": "Pour une documentation à jour, consultez la {latestVersionLink} ({versionLabel}).",
+    "description": "The label used to tell the user to check the latest version"
+  },
+  "theme.docs.versions.latestVersionLinkLabel": {
+    "message": "dernière version",
+    "description": "The label used for the latest version suggestion link label"
+  },
+  "theme.common.editThisPage": {
+    "message": "Éditer cette page",
+    "description": "The link label to edit the current page"
+  },
+  "theme.common.headingLinkTitle": {
+    "message": "Lien direct vers {heading}",
+    "description": "Title for link to heading"
+  },
+  "theme.lastUpdated.atDate": {
+    "message": " le {date}",
+    "description": "The words used to describe on which date a page has been last updated"
+  },
+  "theme.lastUpdated.byUser": {
+    "message": " par {user}",
+    "description": "The words used to describe by who the page has been last updated"
+  },
+  "theme.lastUpdated.lastUpdatedAtBy": {
+    "message": "Dernière mise à jour{atDate}{byUser}",
+    "description": "The sentence used to display when a page has been last updated, and by who"
+  },
+  "theme.NotFound.title": {
+    "message": "Page introuvable",
+    "description": "The title of the 404 page"
+  },
+  "theme.navbar.mobileVersionsDropdown.label": {
+    "message": "Versions",
+    "description": "The label for the navbar versions dropdown on mobile view"
+  },
+  "theme.tags.tagsListLabel": {
+    "message": "Tags :",
+    "description": "The label alongside a tag list"
+  },
+  "theme.AnnouncementBar.closeButtonAriaLabel": {
+    "message": "Fermer",
+    "description": "The ARIA label for close button of announcement bar"
+  },
+  "theme.admonition.caution": {
+    "message": "attention",
+    "description": "The default label used for the Caution admonition (:::caution)"
+  },
+  "theme.admonition.danger": {
+    "message": "danger",
+    "description": "The default label used for the Danger admonition (:::danger)"
+  },
+  "theme.admonition.info": {
+    "message": "info",
+    "description": "The default label used for the Info admonition (:::info)"
+  },
+  "theme.admonition.note": {
+    "message": "remarque",
+    "description": "The default label used for the Note admonition (:::note)"
+  },
+  "theme.admonition.tip": {
+    "message": "astuce",
+    "description": "The default label used for the Tip admonition (:::tip)"
+  },
+  "theme.admonition.warning": {
+    "message": "attention",
+    "description": "The default label used for the Warning admonition (:::warning)"
+  },
+  "theme.blog.sidebar.navAriaLabel": {
+    "message": "Navigation article de blog récent",
+    "description": "The ARIA label for recent posts in the blog sidebar"
+  },
+  "theme.DocSidebarItem.expandCategoryAriaLabel": {
+    "message": "Développer la catégorie '{label}' de la barre latérale",
+    "description": "The ARIA label to expand the sidebar category"
+  },
+  "theme.DocSidebarItem.collapseCategoryAriaLabel": {
+    "message": "Réduire la catégorie '{label}' de la barre latérale",
+    "description": "The ARIA label to collapse the sidebar category"
+  },
+  "theme.IconExternalLink.ariaLabel": {
+    "message": "(opens in new tab)",
+    "description": "The ARIA label for the external link icon"
+  },
+  "theme.NavBar.navAriaLabel": {
+    "message": "Main",
+    "description": "The ARIA label for the main navigation"
+  },
+  "theme.NotFound.p1": {
+    "message": "Nous n'avons pas trouvé ce que vous recherchez.",
+    "description": "The first paragraph of the 404 page"
+  },
+  "theme.NotFound.p2": {
+    "message": "Veuillez contacter le propriétaire du site qui vous a lié à l'URL d'origine et leur faire savoir que leur lien est cassé.",
+    "description": "The 2nd paragraph of the 404 page"
+  },
+  "theme.navbar.mobileLanguageDropdown.label": {
+    "message": "Langues",
+    "description": "The label for the mobile language switcher dropdown"
+  },
+  "theme.TOCCollapsible.toggleButtonLabel": {
+    "message": "Sur cette page",
+    "description": "The label used by the button on the collapsible TOC component"
+  },
+  "theme.blog.post.readMore": {
+    "message": "Lire plus",
+    "description": "The label used in blog post item excerpts to link to full blog posts"
+  },
+  "theme.blog.post.readMoreLabel": {
+    "message": "En savoir plus sur {title}",
+    "description": "The ARIA label for the link to full blog posts from excerpts"
+  },
+  "theme.blog.post.readingTime.plurals": {
+    "message": "Une minute de lecture|{readingTime} minutes de lecture",
+    "description": "Pluralized label for \"{readingTime} min read\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.CodeBlock.copy": {
+    "message": "Copier",
+    "description": "The copy button label on code blocks"
+  },
+  "theme.CodeBlock.copied": {
+    "message": "Copié",
+    "description": "The copied button label on code blocks"
+  },
+  "theme.CodeBlock.copyButtonAriaLabel": {
+    "message": "Copier le code",
+    "description": "The ARIA label for copy code blocks button"
+  },
+  "theme.CodeBlock.wordWrapToggle": {
+    "message": "Activer/désactiver le retour à la ligne",
+    "description": "The title attribute for toggle word wrapping button of code block lines"
+  },
+  "theme.docs.breadcrumbs.home": {
+    "message": "Page d'accueil",
+    "description": "The ARIA label for the home page in the breadcrumbs"
+  },
+  "theme.docs.sidebar.collapseButtonTitle": {
+    "message": "Réduire le menu latéral",
+    "description": "The title attribute for collapse button of doc sidebar"
+  },
+  "theme.docs.sidebar.collapseButtonAriaLabel": {
+    "message": "Réduire le menu latéral",
+    "description": "The title attribute for collapse button of doc sidebar"
+  },
+  "theme.docs.sidebar.navAriaLabel": {
+    "message": "Docs sidebar",
+    "description": "The ARIA label for the sidebar navigation"
+  },
+  "theme.docs.sidebar.closeSidebarButtonAriaLabel": {
+    "message": "Fermer la barre de navigation",
+    "description": "The ARIA label for close button of mobile sidebar"
+  },
+  "theme.navbar.mobileSidebarSecondaryMenu.backButtonLabel": {
+    "message": "← Retour au menu principal",
+    "description": "The label of the back button to return to main menu, inside the mobile navbar sidebar secondary menu (notably used to display the docs sidebar)"
+  },
+  "theme.docs.sidebar.toggleSidebarButtonAriaLabel": {
+    "message": "Ouvrir/fermer la barre de navigation",
+    "description": "The ARIA label for hamburger menu button of mobile navigation"
+  },
+  "theme.navbar.mobileDropdown.collapseButton.expandAriaLabel": {
+    "message": "Expand the dropdown",
+    "description": "The ARIA label of the button to expand the mobile dropdown navbar item"
+  },
+  "theme.navbar.mobileDropdown.collapseButton.collapseAriaLabel": {
+    "message": "Collapse the dropdown",
+    "description": "The ARIA label of the button to collapse the mobile dropdown navbar item"
+  },
+  "theme.docs.sidebar.expandButtonTitle": {
+    "message": "Déplier le menu latéral",
+    "description": "The ARIA label and title attribute for expand button of doc sidebar"
+  },
+  "theme.docs.sidebar.expandButtonAriaLabel": {
+    "message": "Déplier le menu latéral",
+    "description": "The ARIA label and title attribute for expand button of doc sidebar"
+  },
+  "theme.blog.post.plurals": {
+    "message": "Un article|{count} articles",
+    "description": "Pluralized label for \"{count} posts\". Use as much plural forms (separated by \"|\") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)"
+  },
+  "theme.blog.tagTitle": {
+    "message": "{nPosts} tagués avec « {tagName} »",
+    "description": "The title of the page for a blog tag"
+  },
+  "theme.blog.author.pageTitle": {
+    "message": "{authorName} - {nPosts}",
+    "description": "The title of the page for a blog author"
+  },
+  "theme.blog.authorsList.pageTitle": {
+    "message": "Authors",
+    "description": "The title of the authors page"
+  },
+  "theme.blog.authorsList.viewAll": {
+    "message": "View All Authors",
+    "description": "The label of the link targeting the blog authors page"
+  },
+  "theme.blog.author.noPosts": {
+    "message": "This author has not written any posts yet.",
+    "description": "The text for authors with 0 blog post"
+  },
+  "theme.contentVisibility.unlistedBanner.title": {
+    "message": "Page non répertoriée",
+    "description": "The unlisted content banner title"
+  },
+  "theme.contentVisibility.unlistedBanner.message": {
+    "message": "Cette page n'est pas répertoriée. Les moteurs de recherche ne l'indexeront pas, et seuls les utilisateurs ayant un lien direct peuvent y accéder.",
+    "description": "The unlisted content banner message"
+  },
+  "theme.contentVisibility.draftBanner.title": {
+    "message": "Draft page",
+    "description": "The draft content banner title"
+  },
+  "theme.contentVisibility.draftBanner.message": {
+    "message": "This page is a draft. It will only be visible in dev and be excluded from the production build.",
+    "description": "The draft content banner message"
+  },
+  "theme.docs.DocCard.categoryDescription.plurals": {
+    "message": "1 élément|{count} éléments",
+    "description": "The default description for a category card in the generated index about how many items this category includes"
+  },
+  "theme.ErrorPageContent.tryAgain": {
+    "message": "Réessayer",
+    "description": "The label of the button to try again rendering when the React error boundary captures an error"
+  },
+  "theme.common.skipToMainContent": {
+    "message": "Aller au contenu principal",
+    "description": "The skip to content label used for accessibility, allowing to rapidly navigate to main content with keyboard tab/enter navigation"
+  },
+  "theme.tags.tagsPageTitle": {
+    "message": "Tags",
+    "description": "The title of the tag list page"
+  },
+  "footer.tagline": {
+    "message": "Simulateur multiphysique pour l'IA physique.",
+    "description": "source_hash: 66f20b9fb63e"
+  },
+  "footer.humans": {
+    "message": "Fait par des humains, pour des humains.",
+    "description": "source_hash: 0b7ea92c0bec"
+  },
+  "home.hero.scenes": {
+    "message": "Scènes",
+    "description": "source_hash: 160c0535e5c3"
+  },
+  "search.trigger": {
+    "message": "Rechercher",
+    "description": "source_hash: 49c266baaaa7"
+  },
+  "home.install.title": {
+    "message": "Installation",
+    "description": "source_hash: 569ca49f4aaf"
+  },
+  "home.install.body": {
+    "message": "Genesis World demande Python 3.12 à 3.14 et PyTorch. Installez-le avec pip, ou ajoutez-le à un projet uv.",
+    "description": "source_hash: e014b02d367a"
+  },
+  "home.install.guide": {
+    "message": "Guide d'installation",
+    "description": "source_hash: d334745b85ac"
+  },
+  "notFound.title": {
+    "message": "Page introuvable",
+    "description": "source_hash: a469ab4ca4e5"
+  },
+  "notFound.moved": {
+    "message": "Cette page se trouve désormais à {link}.",
+    "description": "source_hash: 342925f6bb3d"
+  },
+  "notFound.lead": {
+    "message": "Aucune page ne se trouve à cette adresse. Cherchez dans la documentation, ou partez de l'une de ces sections :",
+    "description": "source_hash: 63fa14321875"
+  },
+  "home.principles.readable.body": {
+    "message": "Écrit pour une lisibilité et une souplesse maximales, afin d’itérer vite.",
+    "description": "source_hash: b80999ab40b4"
+  },
+  "home.principles.fast.body": {
+    "message": "Accéléré par une parallélisation massive sur GPU et CPU.",
+    "description": "source_hash: 63d2f0cf8cae"
+  },
+  "home.principles.state.body": {
+    "message": "Les solveurs partagent leurs données et les coupleurs résolvent l’interaction, ce qui assure une convergence stable.",
+    "description": "source_hash: 4779aa27c5f7"
+  },
+  "home.principles.differentiable.title": {
+    "message": "Différentiable par conception",
+    "description": "source_hash: a6bdf285484c"
+  },
+  "home.principles.differentiable.body": {
+    "message": "Les gradients traversent chaque solveur, ce qui permet d’optimiser à travers la simulation.",
+    "description": "source_hash: b92c89607e7a"
+  },
+  "home.principles.perception.body": {
+    "message": "Les caméras, les capteurs tactiles et les capteurs de contact s’exécutent avec la physique, dans chaque environnement.",
+    "description": "source_hash: 9b4011f897c9"
+  },
+  "home.principles.scale.body": {
+    "message": "Le même programme exécute un environnement sur un ordinateur portable et des milliers sur un GPU.",
+    "description": "source_hash: 5c63268bff66"
+  }
+}

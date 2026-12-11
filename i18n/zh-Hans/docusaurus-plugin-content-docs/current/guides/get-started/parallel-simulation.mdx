@@ -1,0 +1,80 @@
+---
+sidebar_position: 4
+source_hash: b968e7ac1bcb
+---
+
+# 并行仿真
+
+<Figure src="/media/images/parallel_sim.png" alt="一排排 Franka 机械臂，每台都是一个独立的仿真环境，并行运行。" />
+
+本教程运行 20 份 Franka 场景，并用一次 `scene.step()` 调用步进全部副本。可运行的脚本见 [`examples/tutorials/parallel_simulation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/parallel_simulation.py)。
+
+训练一个策略需要数百万步交互。GPU 有数千个核心，只步进一台 Franka 机械臂时，几乎所有核心都处于空闲状态，因此 Genesis World 在物理 kernel 的同一轮执行中步进同一场景的许多份相同副本。我们把一份副本称为一个**环境**（**env**），`n_envs` 表示环境的数量。
+
+## 构建并行环境 {/* #build-parallel-environments */}
+
+在 GPU 后端上初始化，让各个环境有核心可用。脚本则在 CPU 上初始化，以便在任何机器上都能运行：
+
+```python
+gs.init(backend=gs.gpu)
+```
+
+按照[你好，Genesis World](./hello-genesis-world.mdx) 中完全相同的方式描述地面和机械臂。每个环境中的实体（entity）都相同，所以你在构建场景时选择副本的数量：
+
+```python
+# create 20 parallel environments
+B = 20
+scene.build(n_envs=B, env_spacing=(1.0, 1.0))
+```
+
+[`n_envs`](api:gs.Scene.build) 是环境的数量。`n_envs=0` 时，场景完全没有批次维度。`env_spacing` 在查看器中把各个环境沿 x 和 y 方向按网格排开，单位为米。它只影响你看到的画面：每个环境都在相同的世界位置、从相同的初始状态开始仿真。
+
+各个环境相互独立。每个环境都有一份所有实体的状态副本，`scene.step()` 同时推进所有环境。
+
+## 批量张量的形状 {/* #batched-tensor-shapes */}
+
+当场景的 `n_envs > 0` 时，每个按环境区分的值都会多出一个位于最前面的批次维度。本文档把形状写作 `([n_envs,] ...)`，方括号中的维度只在场景为批量模式时存在：
+
+```python
+q = franka.get_dofs_position()  # shape ([n_envs,] n_dofs) -> (20, 9) here
+```
+
+在下面选择自由度（dof）和环境，查看 getter 方法读取哪些值以及返回的形状：
+
+<BatchShapes />
+
+指令遵循同样的规则。[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position) 接收形状为 `([n_envs,] n_dofs)` 的目标，因此要把 20 台机械臂都送到同一个构型，就把一个 9 自由度的位姿沿批次维度平铺：
+
+```python
+# control all the robots
+franka.control_dofs_position(
+    torch.tile(torch.tensor([0, 0, 0, -1.0, 0, 1.0, 0, 0.02, 0.02], device=gs.device), (B, 1)),
+)
+```
+
+`gs.device` 是 `gs.init()` 选定的 PyTorch 设备。请在该设备上创建张量，因为对于 NumPy 数组或其他设备上的张量，Genesis World 在每次调用时都会把它复制到 GPU，批大小较大时，这次复制会占据一步的大部分开销。
+
+## 控制部分环境 {/* #control-a-subset-of-environments */}
+
+传入 `envs_idx` 可以只作用于部分环境。此时指令的批次维度与所选环境的数量一致，其他环境保留之前的目标：
+
+```python
+franka.control_dofs_position(
+    torch.zeros(3, 9, device=gs.device),
+    envs_idx=torch.tensor([1, 5, 7], device=gs.device),
+)
+```
+
+所有 `get_dofs_*`、`set_dofs_*` 和 `control_dofs_*` 方法都接收 `envs_idx`。训练时，各个环境在不同时刻结束回合，用 `envs_idx` 就可以只重置已经结束的环境。
+
+## 扩大规模 {/* #scale-up */}
+
+关闭查看器并增大 `n_envs` 以提高吞吐量：单块 GPU 可以运行数万个环境。内存占用随 `n_envs` 增长，如果 GPU 内存不足，请减小它。要测量你的硬件上的吞吐量，可以运行 [`examples/speed_benchmark`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/examples/speed_benchmark) 中的脚本，并阅读[仿真性能分析](../performance/profiling.mdx)。
+
+Genesis World 会以每秒步数（FPS）记录仿真速度，分别给出所有环境的总和与单个环境的值。要关闭这条日志，向 `gs.Scene` 传入 `profiling_options=gs.options.ProfilingOptions(show_FPS=False)`。
+
+## 另请参阅 {/* #see-also */}
+
+- [故障排查](./troubleshooting.mdx)：第一个场景常遇到的错误，以及如何报告 bug。
+- [高效的环境](../performance/efficient-environments.mdx)：让训练循环保持在 GPU 上。
+- [策略训练](../policy-training/index.mdx)：在并行环境上训练策略。

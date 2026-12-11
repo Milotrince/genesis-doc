@@ -1,0 +1,92 @@
+---
+sidebar_position: 10
+source_hash: 1558894365b4
+---
+
+# 力場
+
+力場は、シーンの粒子に対し、その位置、速度、シミュレーション時刻の関数として、サブステップごとに加速度を加えます。風で液体を横に吹き流したり、粒子を渦に巻き込んだり、抗力を加えたり、乱流でかき混ぜたりするのに使います。ここでは、x 軸まわりの渦が位置ベース動力学（position-based dynamics、PBD）の粒子のブロックを渦巻かせます。
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=1e-2, substeps=2, gravity=(0.0, 0.0, 0.0)))
+particles = scene.add_entity(
+    morph=gs.morphs.Box(pos=(0.0, 1.0, 0.5), size=(0.05, 0.05, 0.05)),
+    material=gs.materials.PBD.Particle(),
+)
+vortex = scene.add_force_field(
+    gs.force_fields.Vortex(
+        direction=(1.0, 0.0, 0.0),  # axis of the vortex
+        center=(0.0, 1.0, 0.5),  # a point on the axis, meters
+        strength_perpendicular=10.0,  # swirl, counter-clockwise about the axis
+        strength_radial=3.0,  # pull toward the axis
+        falloff_max=0.5,  # no effect beyond 0.5 m from the axis
+    )
+)
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## 力場が作用する対象 {/* #what-a-force-field-acts-on */}
+
+力場が返すのは、ニュートン単位の力ではなく、質量に依存しない m/s² 単位の**加速度**です。力場は空間の各点で値をとりますが、そこには力を割るための密度がないためです。Genesis World は、影響を受ける各点の速度に `vel += acc * substep_dt` として積分します。
+
+シーンに登録したすべての力場は、PBD と平滑化粒子流体力学（smoothed particle hydrodynamics、SPH）のソルバーの粒子、および物質点法（material point method、MPM）のソルバーの背景グリッドに作用します。剛体と FEM のエンティティ（entity）は力場を無視します。剛体のリンクを押すには、代わりにそのエンティティの [`apply_links_external_wrench`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.apply_links_external_wrench) を使ってください。`fix_particles` で固定した PBD 粒子も力場を無視します。
+
+各力場は 4 つの引数から加速度を計算します。`pos` と `vel` は点の位置と速度で、単位はメートルと m/s です。`t` はその環境のシミュレーション時刻で、単位は秒です。`scene.reset()` で 0 に戻ります。`i` はソルバー内の粒子のインデックスで、MPM のグリッド節点では `-1` です。
+
+## ライフサイクル {/* #lifecycle */}
+
+1. `gs.force_fields` から力場を作成します。
+2. `scene.build()` の前に [`scene.add_force_field`](api:genesis.engine.scene.Scene.add_force_field) で登録します。ソルバーはビルド時に力場をカーネルにコンパイルするためです。この呼び出しは力場を返し、ビルド後に呼ぶと例外が発生します。
+3. シーンのステップを進めます。各サブステップで、有効な力場の総和が、影響を受ける各点の加速度に加えられます。
+
+力場は作成された時点で有効です。ビルド後はいつでも、`field.deactivate()` で寄与を止め、`field.activate()` で再開できます。再コンパイルは発生しません。現在の状態は `field.active` で読み取れます。
+
+## 利用できる力場 {/* #available-fields */}
+
+すべての力場は [`gs.force_fields.ForceField`](api:genesis.engine.force_fields.ForceField) のサブクラスです。ベクトルは、右手系で Z 軸が上のシーンの座標系に従います。Genesis World はすべての `direction` を正規化し、ゼロまたは有限でない値では例外が発生します。
+
+| 力場 | 加速度 | パラメーター |
+|---|---|---|
+| [`Constant`](api:genesis.engine.force_fields.Constant) | 至るところで `strength * direction` | `direction`、`strength`（m/s²） |
+| [`Wind`](api:genesis.engine.force_fields.Wind) | `direction` に沿った無限円柱の内部で `strength * direction`、外部で 0 | `direction`、`strength`（m/s²）、`radius`（m）、`center`（m） |
+| [`Point`](api:genesis.engine.force_fields.Point) | `strength` が正なら `position` に向かい、負なら遠ざかる。距離 `r` で `1 / (r + 1)^falloff_pow` 倍される | `strength`（m/s²）、`position`（m）、`falloff_pow`、`flow` |
+| [`Drag`](api:genesis.engine.force_fields.Drag) | `-linear * vel - quadratic * \|vel\| * vel` | `linear`（1/s）、`quadratic`（1/m） |
+| [`Noise`](api:genesis.engine.force_fields.Noise) | 各軸で `[-strength, strength]` の乱数。評価のたびに新たに引く | `strength`（m/s²） |
+| [`Vortex`](api:genesis.engine.force_fields.Vortex) | 軸まわりの旋回と軸への引き寄せ。軸から `falloff_min` 以内では最大、それより外では減衰し、`falloff_max` より外では 0。そこから `damping * vel` を引く | `direction`、`center`（m）、`strength_perpendicular`、`strength_radial`、`falloff_pow`、`falloff_min`（m）、`falloff_max`（m）、`damping` |
+| [`Turbulence`](api:genesis.engine.force_fields.Turbulence) | 位置の 3D パーリンノイズ。空間内で滑らかに変化する | `strength`（m/s²）、`frequency`、`flow`、`seed` |
+| [`Custom`](api:genesis.engine.force_fields.Custom) | `pos`、`vel`、`t`、`i` の任意の関数 | `func` |
+
+`Point` と `Turbulence` は `flow` 係数を受け取り、加速度に `(acc - vel) * flow` を加えます。これにより、各点の速度が力場に向かって引き寄せられます。`Vortex` の `strength_perpendicular` が正なら `direction` まわりに反時計回りに旋回し、`strength_radial` が正なら内側へ引き寄せます。
+
+## カスタムの力場 {/* #custom-fields */}
+
+`Custom` は Quadrants の関数、つまり `@qd.func` でデコレートした Python 関数を受け取ります。シグネチャは `f(pos, vel, t, i)` で、m/s² 単位の加速度を 3 次元ベクトルとして返します。次の関数は、時間とともに増加する割合で粒子を +x 方向に加速します。
+
+```python
+import quadrants as qd
+
+@qd.func
+def acc_growing_with_time(pos, vel, t, i):
+    return qd.Vector([t, 0.0, 0.0], dt=gs.qd_float)  # m/s2
+
+scene.add_force_field(gs.force_fields.Custom(acc_growing_with_time))
+```
+
+カスタムの力場でコヒーレントなノイズを使うには、`Turbulence` の内部で使われている 3D パーリンノイズ生成器 [`gs.force_fields.PerlinNoiseField`](api:genesis.engine.force_fields.PerlinNoiseField) を作成してください。
+
+## 補足 {/* #notes */}
+
+- **力場は足し合わされます。** `Constant` のオフセット、`Drag` の項、`Turbulence` の突風は 1 つの加速度にまとめられ、各ソルバーはその総和を自身の重力に加えて適用します。
+- **力場はエクスポートされません。** シーンファイルでは力場を記述できないため、[`scene.export`](../using-the-api/checkpoints.mdx) は力場を含むシーンを拒否します。
+
+## 関連項目 {/* #see-also */}
+
+- [粒子エミッター](./emitters.mdx): 力場で押すための粒子の流れです。
+- [変形体と流体](./deformables-and-fluids.mdx): 力場が作用する PBD、SPH、MPM の各ソルバーです。
+- [力場の API](../../api/engine/force-field.mdx): すべての力場のパラメーターとデフォルト値です。

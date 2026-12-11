@@ -1,0 +1,98 @@
+# Terms of the Japanese translation, used as guide.ja.md describes.
+# keep: specialist terms that stay in English, like identifiers, product names and acronyms.
+# terms: common words and loanwords, written without English after them.
+# specialist: specialist terms, written with the English in parentheses at their first use on a page.
+keep:
+  - Genesis World
+  - Genesis
+  - Nyx
+  - Quadrants
+  - geom
+  - morph
+  - armature
+  - taxel
+  - weld, connect and screw (equality constraint types)
+  - every API name, option name and code identifier
+
+terms:
+  scene: シーン
+  link: リンク
+  joint: ジョイント
+  material: マテリアル
+  surface: サーフェス
+  solver: "ソルバー (rigid solver: 剛体ソルバー, constraint solver: 拘束ソルバー)"
+  sensor: センサー
+  recorder: レコーダー
+  viewer: ビューアー
+  visualizer: ビジュアライザー
+  camera: カメラ
+  renderer: レンダラー
+  rasterizer: ラスタライザー
+  ray tracer: レイトレーサー
+  environment (a parallel environment): 環境
+  options (an options class): オプション
+  build (the scene): ビルド
+  step (the simulation): "ステップ (to step: ステップを進める)"
+  timestep: タイムステップ
+  parallel simulation: 並列シミュレーション
+  rigid body: 剛体
+  actuator: アクチュエーター
+  gain: ゲイン
+  damping: 減衰
+  stiffness: 剛性
+  contact: 接触
+  friction: 摩擦
+  constraint: 拘束
+  collision detection: 衝突検出
+  deformable: 変形体
+  fluid: 流体
+  particle: 粒子
+  texture: テクスチャ
+  mesh: メッシュ
+  asset: アセット
+  quaternion: クォータニオン
+  Euler angles: オイラー角
+  gravity: 重力
+  tensor: テンソル
+  batch: バッチ
+  policy: 方策
+  legacy: レガシー
+  conventions: 規約
+  see also: 関連項目
+  measured value: 測定値
+  imperfections: 誤差要因
+  waypoint: 経由点
+  pose: 姿勢
+  orientation: 向き
+  end-effector: エンドエフェクター
+  Jacobian: ヤコビアン
+  hook: フック
+  substep: サブステップ
+
+specialist:
+  coupler: "カプラー (legacy coupler: レガシーカプラー, IPC coupler: IPC カプラー, SAP coupler: SAP カプラー)"
+  friction cone: 摩擦円錐
+  mass matrix: 質量行列
+  forward kinematics: 順運動学
+  inverse kinematics: 逆運動学
+  motion planning: 動作計画
+  soft body: ソフトボディ
+  elastomer: エラストマー
+  reinforcement learning: 強化学習
+  domain randomization: ドメインランダム化
+  differentiable simulation: 微分可能シミュレーション
+  ground truth: 真値
+  entity: エンティティ
+  dof (degree of freedom): 自由度
+  configuration space: コンフィギュレーション空間
+  broad phase: ブロードフェーズ
+  narrow phase: ナローフェーズ
+  contact island: 接触アイランド
+  hibernation: 休止
+  affine body: アフィンボディ
+  barrier (IPC): "バリア (barrier distance: バリア距離)"
+  FEM (finite element method): 有限要素法
+  MPM (material point method): 物質点法
+  SPH (smoothed particle hydrodynamics): 平滑化粒子流体力学
+  PBD (position-based dynamics): 位置ベース動力学
+  IPC (incremental potential contact): 増分ポテンシャル接触

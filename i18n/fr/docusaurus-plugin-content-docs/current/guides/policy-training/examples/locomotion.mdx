@@ -1,0 +1,179 @@
+---
+sidebar_position: 1
+source_hash: fe05817f772e
+---
+
+# Entraîner une politique de locomotion par RL
+
+<Video src="/media/videos/locomotion_eval.mp4" label="Un Unitree Go2 qui avance dans la visionneuse sous la politique entraînée" />
+
+Ce tutoriel entraîne une politique de marche pour le quadrupède Unitree Go2 par apprentissage par renforcement (reinforcement learning, RL), puis la rejoue dans la visionneuse. Le pipeline est volontairement minimal : un environnement de style gym, PPO issu d'une bibliothèque RL externe, et une courte boucle d'évaluation, avec des termes de récompense simples. Considérez-le comme le point de départ d'une pile de locomotion, dont la structure suit [Legged Gym](https://github.com/leggedrobotics/legged_gym).
+
+L'exemple se compose de trois scripts :
+
+- [`go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) : l'environnement, avec sa scène, son contrôle, ses observations, ses récompenses et ses réinitialisations.
+- [`go2_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_train.py) : la configuration et le point d'entrée de l'entraînement.
+- [`go2_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_eval.py) : le chargement d'un checkpoint et l'exécution de la politique.
+
+## Prérequis {/* #prerequisites */}
+
+L'entraînement utilise PPO de [rsl-rl](https://github.com/leggedrobotics/rsl_rl) et journalise dans TensorBoard. Installez les deux à côté de Genesis World :
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+Avec une version plus ancienne de `rsl-rl-lib`, les scripts lèvent une `ImportError` au démarrage, car ils s'appuient sur les groupes d'observations et les observations `TensorDict` de la version 5.
+
+## Environnement {/* #environment */}
+
+`Go2Env` possède une [scène](../../../api/engine/scene.mdx) Genesis World construite avec `n_envs` [environnements parallèles](../../get-started/parallel-simulation.mdx), et expose `reset()` et `step(actions)`. L'entraînement fait tourner des milliers de robots sur un seul GPU : chaque buffer a donc une première dimension `n_envs`, et le pas reste par lot sur le device (voir [Écrire un environnement RL efficace](../../performance/efficient-environments.mdx), qui prend cet environnement comme référence).
+
+Le constructeur construit une seule scène pour tous les environnements, avancée avec `dt = 0.02` s, la fréquence de contrôle de 50 Hz du robot réel :
+
+```python title="examples/locomotion/go2_env.py"
+self.scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=self.dt,
+        substeps=2,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        enable_self_collision=False,
+        # For this locomotion policy, there are usually no more than 20 collision pairs. Setting a low value
+        # can save memory. Violating this condition will raise an exception.
+        max_collision_pairs=20,
+        tolerance=1e-5,
+    ),
+    # ... viewer and visualization options ...
+)
+# ... add the plane and the Go2 ...
+self.scene.build(n_envs=num_envs)
+```
+
+### Contrôle {/* #control */}
+
+Un contrôleur PD dans l'espace articulaire pilote les 12 articulations des pattes. L'environnement les trouve par leur nom et fixe leurs gains une fois après la construction, avec `kp = 20` et `kd = 0.5` tirés de la configuration :
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_dofs_kp([self.env_cfg["kp"]] * self.num_actions, self.motors_dof_idx)
+self.robot.set_dofs_kv([self.env_cfg["kd"]] * self.num_actions, self.motors_dof_idx)
+```
+
+La politique produit un décalage par rapport à la pose debout par défaut, que `step` met à l'échelle par `action_scale` (0,25 rad) et ajoute à cette pose pour former des consignes de position :
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+Agir autour d'une pose debout maintient l'exploration initiale près d'une posture stable, si bien que l'exécution par défaut de 101 itérations suffit pour obtenir une démarche. L'environnement applique aussi l'action du pas précédent (`simulate_action_latency`), ce qui reproduit le retard d'actionnement d'un pas (20 ms) du Go2 réel.
+
+### Observations {/* #observations */}
+
+Après `scene.step()`, l'environnement lit l'état du robot, exprime les vitesses de la base dans le repère du robot, et assemble une observation de dimension 45, de forme `(n_envs, 45)`. Dans l'ordre, elle contient la vitesse angulaire de la base et la direction de la gravité dans le repère du robot, puis la commande : vitesses cibles en x et en y et vitesse de lacet cible. Suivent les décalages des 12 articulations par rapport à la pose par défaut, leurs vitesses et l'action précédente :
+
+```python title="examples/locomotion/go2_env.py"
+self.obs_buf = torch.concatenate(
+    (
+        self.base_ang_vel * self.obs_scales["ang_vel"],  # 3
+        self.projected_gravity,  # 3
+        self.commands * self.commands_scale,  # 3
+        (self.dof_pos - self.default_dof_pos) * self.obs_scales["dof_pos"],  # 12
+        self.dof_vel * self.obs_scales["dof_vel"],  # 12
+        self.actions,  # 12
+    ),
+    dim=-1,
+)
+```
+
+Des facteurs d'échelle fixes ramènent les termes à des ordres de grandeur comparables avant qu'ils n'atteignent le réseau. `get_observations()` enveloppe le buffer dans un `TensorDict` sous la clé `"policy"`, le format qu'attend rsl-rl.
+
+La **commande** est la tâche : une vitesse cible vers l'avant, une vitesse latérale et une vitesse de lacet pour chaque environnement, tirées au hasard dans des plages configurées à la réinitialisation et toutes les `resampling_time_s`. La configuration par défaut fixe chaque plage à une seule commande, vers l'avant à 0,5 m/s. Élargissez `lin_vel_x_range`, `lin_vel_y_range` et `ang_vel_range` dans `go2_train.py` pour entraîner une politique qui suit n'importe quelle commande d'une plage.
+
+### Récompenses {/* #rewards */}
+
+La récompense est une somme pondérée de six termes, chacun une méthode de l'environnement. Deux récompensent la tâche, et quatre régularisent le mouvement :
+
+| Terme | Rôle | Échelle |
+|---|---|---|
+| `tracking_lin_vel` | suivre la vitesse commandée en x et en y | `1.0` |
+| `tracking_ang_vel` | suivre la vitesse de lacet commandée | `0.2` |
+| `lin_vel_z` | pénaliser les rebonds verticaux | `-1.0` |
+| `base_height` | garder la base près de sa hauteur cible de 0,3 m | `-50.0` |
+| `action_rate` | pénaliser les changements brusques d'action | `-0.005` |
+| `similar_to_default` | rester près de la pose articulaire par défaut | `-0.1` |
+
+Les termes de suivi prennent l'exponentielle de l'opposé de l'erreur quadratique, ce qui récompense le fait de s'approcher sans surpondérer un suivi presque parfait :
+
+```python title="examples/locomotion/go2_env.py"
+def _reward_tracking_lin_vel(self):
+    # Tracking of linear velocity commands (xy axes)
+    lin_vel_error = torch.sum(torch.square(self.commands[:, :2] - self.base_lin_vel[:, :2]), dim=1)
+    return torch.exp(-lin_vel_error / self.reward_cfg["tracking_sigma"])
+```
+
+L'environnement multiplie chaque échelle par `dt`, si bien que les poids se lisent comme des taux par seconde et restent valables à une autre fréquence de contrôle. Les échelles se trouvent dans `get_cfgs()` de `go2_train.py` : réglez donc le comportement là plutôt que dans l'environnement.
+
+### Réinitialisations {/* #resets */}
+
+Un environnement se réinitialise quand son épisode atteint `episode_length_s` (20 s), quand le roulis ou le tangage de sa base dépasse 10 degrés, ce qui signifie que le robot est tombé, ou quand un solveur signale une erreur numérique. L'environnement le réinitialise sur place à la pose initiale, avec une nouvelle commande, pendant que les autres environnements continuent.
+
+## Entraînement {/* #training */}
+
+`go2_train.py` passe l'environnement à l'`OnPolicyRunner` de rsl-rl, qui entraîne une politique PPO. L'acteur et le critique sont tous deux des MLP à couches cachées `[512, 256, 128]` et activations ELU, et `get_train_cfg()` contient les autres hyperparamètres. Le script initialise Genesis World sur le GPU en mode performance, qui compile les kernels pour les formes fixes de la scène et avance plus vite sur une longue exécution :
+
+```python title="examples/locomotion/go2_train.py"
+gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
+```
+
+Lancez l'entraînement depuis la racine du dépôt :
+
+```bash
+python examples/locomotion/go2_train.py
+```
+
+Par défaut, il fait tourner 4 096 environnements pendant 101 itérations sous le nom d'expérience `go2-walking`, et écrit les checkpoints et `cfgs.pkl`, la configuration utilisée, dans `logs/go2-walking/`. Modifiez-les avec `-b/--num-envs`, `--max-iterations` et `-e/--exp-name`. Suivez l'entraînement dans TensorBoard :
+
+```bash
+tensorboard --logdir logs
+```
+
+<Figure src="/media/images/locomotio_curve.png" alt="Courbes de récompense TensorBoard qui montent au fil des itérations d'entraînement de la politique de marche du Go2" />
+
+## Évaluation {/* #evaluation */}
+
+`go2_eval.py` recharge la configuration enregistrée, construit `Go2Env` avec un seul environnement et la visionneuse, restaure un checkpoint et exécute la politique :
+
+```python title="examples/locomotion/go2_eval.py"
+runner.load(os.path.join(log_dir, f"model_{args.ckpt}.pt"))
+policy = runner.get_inference_policy(device=gs.device)
+
+obs_dict = env.reset()
+with torch.no_grad():
+    while True:
+        actions = policy(obs_dict)
+        obs_dict, rews, dones, infos = env.step(actions)
+```
+
+Il s'exécute sur le CPU (`gs.init(backend=gs.cpu)`), ce qui suffit pour un seul environnement. Passez le nom de l'expérience et l'itération du checkpoint :
+
+```bash
+python examples/locomotion/go2_eval.py -e go2-walking --ckpt 100
+```
+
+La politique entraînée est un contrôleur en position articulaire, et elle fonctionne sur un Go2 physique :
+
+<Video src="/media/videos/locomotion_real.mp4" label="La politique entraînée qui fait marcher un Unitree Go2 physique" />
+
+## Saltos arrière {/* #backflips */}
+
+`go2_backflip.py` réutilise `Go2Env` pour un salto arrière. Il dérive l'environnement pour ajouter une phase à l'observation, et exécute l'une des politiques pré-entraînées de `examples/locomotion/backflip/`, `single` ou `double`. `-v` ouvre la visionneuse :
+
+```bash
+python examples/locomotion/go2_backflip.py -e single -v
+```
+
+## Voir aussi {/* #see-also */}
+
+- [Randomisation de domaine](../domain-randomization.mdx) : randomiser la physique pour que la politique se transfère au matériel.
+- [Entraîner une politique de vol stationnaire de drone par RL](./drone-hover.mdx) : le même pipeline sur un quadrirotor.

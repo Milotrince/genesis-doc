@@ -1,0 +1,359 @@
+---
+sidebar_position: 2
+source_hash: fc3046e1cea2
+---
+
+# カスタムセンサーの作成
+
+カスタムセンサーは、ユーザーが構築するオプションクラスと、各ステップでその種類の全センサーの読み取り値を計算するセンサークラスから成ります。このページは、[センサーパイプライン](./sensor-pipeline.mdx)の実行時モデルを前提とします。
+
+基底クラスは [`genesis/engine/sensors/base_sensor.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/base_sensor.py) にあります。`SimpleSensor` から派生し、必要なフックだけをオーバーライドします。`Sensor` から直接派生するのは、カメラが `BaseCameraSensor` を通じて行うように、パイプラインを経由しないセンサーの場合だけです。
+
+## 最小の動作例 {/* #minimal-working-example */}
+
+センサーは 3 つのクラスから成ります。ユーザーが構築するオプション、そのクラスの全センサーが共有するメタデータ、そしてセンサー本体です。次のセンサーは、リンクからワールド原点までの距離を、最大レンジで頭打ちにして報告します。`scene.add_sensor()` はこれをそのまま受け付け、センサーはノイズ、バイアス、ランダムウォーク、分解能、遅延、ジッター、履歴を `SimpleSensor` から継承します。
+
+```python
+# my_plugin/options.py
+from genesis.options.sensors.options import RigidSensorOptionsMixin, SimpleSensorOptions
+
+
+class MyProximity(
+    RigidSensorOptionsMixin["MyProximitySensor"],
+    SimpleSensorOptions["MyProximitySensor"],
+):
+    max_range: float = 1.0  # m
+```
+
+```python
+# my_plugin/sensor.py
+from dataclasses import dataclass
+
+import torch
+
+import genesis as gs
+from genesis.engine.sensors.base_sensor import (
+    RigidSensorMetadataMixin,
+    RigidSensorMixin,
+    SimpleSensor,
+    SimpleSensorMetadata,
+)
+from genesis.utils.misc import concat_with_tensor, make_tensor_field
+
+from .options import MyProximity
+
+
+@dataclass
+class MyProximityMetadata(RigidSensorMetadataMixin, SimpleSensorMetadata):
+    # One entry per sensor, concatenated over every sensor of this class at build time.
+    max_range: torch.Tensor = make_tensor_field((0,))
+
+
+class MyProximitySensor(
+    RigidSensorMixin[MyProximityMetadata],
+    SimpleSensor[MyProximity, None, MyProximityMetadata],
+):
+    def build(self):
+        # Called once per sensor. Append the parameters of this sensor to the tensors of the class, so that one
+        # kernel runs over every sensor.
+        super().build()
+        self._shared_metadata.max_range = concat_with_tensor(
+            self._shared_metadata.max_range,
+            float(self._options.max_range),
+            expand=(1,),
+        )
+
+    def _get_return_format(self) -> tuple[int, ...]:
+        return (1,)  # one scalar per sensor
+
+    @classmethod
+    def _get_cache_dtype(cls) -> torch.dtype:
+        return gs.tc_float
+
+    @classmethod
+    def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+        pos = shared_metadata.solver.get_links_pos(shared_metadata.links_idx)
+        if shared_metadata.solver.n_envs == 0:
+            pos = pos[None]  # (B, N, 3), with B = 1 in a scene without parallel environments
+        dist = pos.norm(dim=-1).clamp(max=shared_metadata.max_range)  # (B, N)
+        raw_data_T.copy_(dist.T)  # in place, (N, B)
+```
+
+## 作成するクラス {/* #classes-you-write */}
+
+- **オプションクラス:** 公開オプションです。`SimpleSensorOptions` と、取り付け用の mixin を継承します。型パラメーターには、センサークラスの名前を `SimpleSensorOptions["MyProximitySensor"]` のように文字列で指定します。ユーザーが構築するのはこのオブジェクトだけです。
+- **メタデータクラス:** シーン内でそのクラスの全センサーが共有する状態です。`SimpleSensor` の場合は `SimpleSensorMetadata` を、`Sensor` から直接派生したセンサーの場合は `SharedSensorMetadata` を継承します。
+- **センサークラス:** 実装本体です。`SimpleSensor[OptionsT, ContextT, MetadataT]` を継承し、後述のフックをオーバーライドします。
+- **戻り値の型（任意）:** 複数のテンソルを返すセンサーのための `NamedTuple` で、4 番目の型パラメーターとして渡します。[NamedTuple を返す](#returning-a-namedtuple)を参照してください。
+- **共有コンテキスト（任意）:** 他の種類のセンサーも読むリソースのための `SharedSensorContext` のサブクラスで、2 番目の型パラメーターとして渡します。[センサーの種類間でのリソースの共有](#sharing-a-resource-across-sensor-types)を参照してください。
+
+完全なシグネチャは `Sensor[OptionsT, ContextT, MetadataT, DataT]` です。順にオプション、共有コンテキスト（ない場合は `None`）、メタデータ、戻り値の型（デフォルトは `tuple`）です。
+
+## 登録 {/* #registration */}
+
+センサーを手動で登録することはありません。`Sensor` のサブクラスが最初の型パラメーターとしてオプションクラスを指定すると、Python がクラスを定義する時点で `Sensor.__init_subclass__` がその組を `SensorManager.SENSOR_TYPES_MAP` に記録します。ユーザーはオプションを構築して `scene.add_sensor()` に渡し、`scene.add_sensor()` がセンサークラスを見つけ、センサーを構築して返します。
+
+コードは次のどちらかに置きます。
+
+- **Genesis World の内部:** オプションは `genesis/options/sensors/` に、センサーは `genesis/engine/sensors/` に置きます。どちらのパッケージもすべてのモジュールをインポートするため、インポート時に組が登録されます。
+- **独自のパッケージ:** オプションとセンサーを、`my_plugin/options.py` と `my_plugin/sensor.py` のように 1 つのパッケージ内の兄弟モジュールに置きます。`scene.add_sensor()` は、センサークラスがまだ登録されていないオプションを受け取ると、オプションのモジュールの兄弟モジュールを、いずれかがセンサークラスを登録するまでインポートします。
+
+:::note
+
+`__init_subclass__` は、Python がクラスを定義する時点、つまりシーンが存在する前に、2 つの規則も検査します。独自のオプションクラスを宣言するセンサーは、メタデータクラスも宣言しなければなりません。`_post_process` をオーバーライドするセンサーは、`_get_intermediate_format` か `_get_intermediate_dtype` もオーバーライドしなければなりません（[別の戻り値の型への変換](#converting-to-a-different-return-type)を参照）。どちらかに違反すると `TypeError` が発生します。
+
+:::
+
+## 必須のオーバーライド {/* #required-overrides */}
+
+具体的なセンサーはすべて 2 つのメソッドをオーバーライドし、`SimpleSensor` はさらに 1 つをオーバーライドします。
+
+- **`_get_return_format(self)`** は、このセンサーの読み取り値の形状を返します。`N` 個の値を持つ 1 つのテンソルなら `(N,)`、複数のテンソルなら `((3,), (3,), (3,))` のような形状のタプルです。レイキャスターのパターンのようにオプションが形状を決めることがあるため、インスタンスメソッドです。
+- **`_get_cache_dtype(cls)`** は、読み取り値の dtype を返します。クラスの全センサーは 1 つのバッファの連続した 1 区間を共有し、したがって 1 つの dtype を共有するため、クラスメソッドです。2 つの dtype には 2 つのクラスを使います。
+- **`_update_raw_data(cls, shared_context, shared_metadata, raw_data_T)`** は、現在のステップにおけるクラスの全センサーの真値（ground truth）を計算します。
+
+`raw_data_T` の形状は `(cols, B)` で、バッチ次元 `B` が最後にあります。こうすることで、複数のクラスが 1 つのバッファを共有するときに各クラスの行が連続します。`raw_data_T` にはインプレースで書き込みます。
+
+```python
+@classmethod
+def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+    pos = shared_metadata.solver.get_links_pos(shared_metadata.links_idx)
+    if shared_metadata.solver.n_envs == 0:
+        pos = pos[None]  # (B, N, 3)
+    raw_data_T.copy_(pos.reshape(pos.shape[0], -1).T)  # (3 * N, B)
+```
+
+`shared_context` はクラスの共有コンテキスト、または `None` です。マネージャーは各フックをステップごとにクラスあたり 1 回呼び出し、センサーごとや環境ごとには呼び出しません。そのため、メタデータのテンソルに対してベクトル化します。
+
+## 基底クラスの選び方 {/* #choosing-a-base-class */}
+
+| 基底クラス | 用途 |
+|---|---|
+| `SimpleSensor[OptionsT, None, MetadataT]` | ほぼすべてのセンサー。生の値、物理的な誤差要因、変換、ハードウェアの誤差要因、型変換、遅延というパイプライン全体を実行します。 |
+| `SimpleSensor[OptionsT, None, MetadataT, DataT]` | 同じパイプラインで、IMU のように `read()` が `DataT` 型の `NamedTuple` を返すもの。 |
+| `BaseCameraSensor[OptionsT]` | 読み取り時に画像をレンダリングするセンサー。[カメラ型のセンサー](#camera-style-sensors)を参照してください。 |
+| `Sensor[OptionsT, None, MetadataT]` | どちらのパイプラインにも合わないセンサー。`_update_shared_cache` を自分で実装し、タイムラインリングを一切使わない場合は `uses_ring_pipeline = False` を設定します。 |
+
+mixin は、エンティティ（entity）への取り付けを追加します。
+
+- **`RigidSensorOptionsMixin`、`KinematicSensorOptionsMixin`:** 剛体エンティティ、または任意の運動学的エンティティに取り付けるセンサーのオプション用です。`entity_idx`、`link_idx_local`、`pos_offset`、`euler_offset` を追加します。
+- **`RigidSensorMixin`、`RigidSensorMetadataMixin`:** センサーとそのメタデータ用です。`solver` フィールド、`links_idx` に入る各センサーのグローバルなリンクインデックス、そしてセッター `set_pos_offset()` と `set_quat_offset()` を提供します。
+
+## クラスごとのメタデータ {/* #per-class-metadata */}
+
+メタデータは、フックがクラスの全センサーについて読むものを保持します。ソルバーへの参照、ビルド時に連結されるセンサーごとのテンソル（`links_idx`、しきい値、レンジ）、オフセット、フィルター係数、そして遅い処理を省くためのフラグです。
+
+`SimpleSensorMetadata` は、誤差要因（`noise`、`bias`、`random_walk`、`resolution`、`jitter_ts`）とその `has_any_*` フラグをすでに保持しています。これをデータクラスとしてサブクラス化し、各フィールドを `make_tensor_field(shape)` で宣言します。`make_tensor_field(shape)` は空のテンソルを確保します。
+
+```python
+@dataclass
+class MySharedMetadata(RigidSensorMetadataMixin, SimpleSensorMetadata):
+    thresholds: torch.Tensor = make_tensor_field((0,))
+    custom_offsets: torch.Tensor = make_tensor_field((0, 3))
+```
+
+センサーの `build()` で、最小の動作例と同じように `concat_with_tensor` を使ってこのセンサーのエントリーを追加します。マネージャーはシーンのビルド時に、センサーごとに `build()` を 1 回呼び出します。
+
+## 任意のパイプラインフック {/* #optional-pipeline-hooks */}
+
+`SimpleSensor` は系統ごとに決まった順でフックを実行し、それぞれにデフォルトの実装を与えます。フックは、センサーに必要な場合にだけオーバーライドします。
+
+- **真値の系統:** `_update_raw_data`、`_apply_transform(is_measured=False)`、`_post_process(is_measured=False)`。
+- **測定値の系統:** `_update_raw_data`、`_apply_physics_imperfections`、`_apply_transform(is_measured=True)`、`_apply_hardware_imperfections`、`_post_process(is_measured=True)`、そして遅延。
+
+各系統は、`_apply_transform` の後、ハードウェアの誤差要因を加える前の値をタイムラインリングに保持します。そのため、状態を持つ `_apply_transform` は、読み出しノイズを含まない過去の値を読めます。3 つの誤差要因のステージは、摂動が物理的にどこから来るかで異なります。
+
+- **`_apply_physics_imperfections(cls, shared_metadata, data, timeline)`** は、場の揺らぎのように、シミュレーターがモデル化していない部分で量そのものを摂動させます。測定値の系統で `_apply_transform` より前に実行されるため、その効果はセンサーの応答モデルを通ります。デフォルトでは何もしません。
+- **`_apply_transform(cls, shared_metadata, data, timeline, *, is_measured)`** は、座標系の変換か、熱容量や機械的な帯域幅のような検出素子の状態を持つ応答を適用します。両方の系統で実行されるため、真値が持ってはならない素子の効果は `if is_measured:` の中に置きます。`data` はインプレースで変更し、過去の値は `timeline.at(1)`、`timeline.at(2)` で読みます。IMU はこれを使って軸のずれに応じて読み取り値を回転させ、温度グリッドは一次遅れに使います。
+- **`_apply_hardware_imperfections(cls, shared_metadata, measured_slot_0)`** は、読み出し回路による摂動を加えます。`SimpleSensor` はここで `noise`、`bias`、`random_walk`、`resolution` を実装しており、`has_any_*` フラグが偽の項は省きます。別のモデルを使う場合にだけオーバーライドし、標準の項を残すために最初に `super()` を呼び出します。
+
+```python
+@classmethod
+def _apply_hardware_imperfections(cls, shared_metadata, measured_slot_0):
+    super()._apply_hardware_imperfections(shared_metadata, measured_slot_0)
+    # Noise proportional to the signal, drawn at each step
+    measured_slot_0 += torch.normal(0.0, shared_metadata.signal_noise_coeff) * measured_slot_0.abs()
+```
+
+ノイズによってカーネルの分岐が変わるため、1 つのカーネルで理想値とノイズ入りの値を同時に生成しなければならない場合は、代わりに `_update_current_timestep_data` をオーバーライドします。このメソッドは真値とノイズ入りの測定値を 1 回のパスで書き込み、パイプラインの残りはその上で実行されます。触覚センサーと表面距離プローブはこの方式で動作します。
+
+### 別の戻り値の型への変換 {/* #converting-to-a-different-return-type */}
+
+`_post_process(cls, shared_metadata, tensor, timeline, *, is_measured)` は、値をパイプライン内部の空間から `read()` が返す空間へ変換します。`ContactSensor` のブール値のしきい値や、`ContactForceSensor` の不感帯と飽和のように、2 つの空間が異なるときにオーバーライドします。変換したテンソルを返すと、マネージャーがそれを返却空間のリングに書き込み、遅延を適用します。
+
+```python
+@classmethod
+def _post_process(cls, shared_metadata, tensor, timeline, *, is_measured):
+    return tensor > shared_metadata.thresholds  # float inside, bool out
+```
+
+`_post_process` をオーバーライドする場合は、`_get_intermediate_format` か `_get_intermediate_dtype` もオーバーライドする必要があり、そうしないと Genesis World は `TypeError` を発生させます。タイムラインリングは中間空間の値を保存するため、中間バッファは返却バッファと別でなければなりません。そうでないと、過去のスロットを読むフィルターが変換済みの値を読んでしまいます。変換で形状も dtype も変わらない場合は、2 つのうち一方を返却空間の値を返すメソッドとしてオーバーライドし、別のバッファを宣言します。
+
+- **`_get_intermediate_format(self)`:** 内部バッファの形状です。デフォルトは `_get_return_format()` です。
+- **`_get_intermediate_dtype(cls)`:** 内部バッファの dtype です。デフォルトは `_get_cache_dtype()` です。`ContactSensor` は、カーネルが接触を数える一方で読み取り値はブール値であるため、`gs.tc_float` を返します。
+
+## NamedTuple を返す {/* #returning-a-namedtuple */}
+
+複数のテンソルから成る読み取り値の場合は、`NamedTuple` を宣言して 4 番目の型パラメーターとして渡します。このとき `_get_return_format` は、フィールドの順にフィールドごとの形状を返します。
+
+```python
+class IMUReturnType(NamedTuple):
+    lin_acc: torch.Tensor
+    ang_vel: torch.Tensor
+    mag: torch.Tensor
+
+
+class IMUSensor(RigidSensorMixin[IMUSharedMetadata], SimpleSensor[IMU, None, IMUSharedMetadata, IMUReturnType]):
+    def _get_return_format(self) -> tuple[tuple[int, ...], ...]:
+        return ((3,), (3,), (3,))  # one shape per field, in field order
+
+    @classmethod
+    def _get_cache_dtype(cls) -> torch.dtype:
+        return gs.tc_float  # one dtype for every field
+```
+
+マネージャーはセンサーのフィールドを連続して保存し、`read()` がそれを `NamedTuple` に分割します。各フィールドの形状は `([n_envs,] *field_shape)` です。
+
+## センサーの種類間でのリソースの共有 {/* #sharing-a-resource-across-sensor-types */}
+
+共有コンテキストは、[共有コンテキスト](./sensor-pipeline.mdx#shared-contexts)で説明するとおり、クラスのメタデータとは異なります。`RaycasterSensor` と `DepthCameraSensor` がともにレイを飛ばすレイキャスト用のジオメトリがそのようなコンテキストで、Genesis World はこれを両者のために 1 回だけ準備します。コンテキストは、1 つの種類が読む場合でも複数の種類が読む場合でも、どの結果も変えてはなりません。
+
+`SharedSensorContext` は抽象クラスで、サブクラスがそのライフサイクル全体を実装します。有効化の前にリソースを読むと例外が発生し、コンテキストが無効の間は `update()` と `reset()` が何もしないようにしなければなりません。
+
+```python
+from genesis.engine.sensors.base_sensor import SharedSensorContext
+
+
+class MyBVHContext(SharedSensorContext):
+    def __init__(self, sim):
+        super().__init__(sim)  # stores the simulator, inactive
+        self._bvh = None
+
+    @property
+    def bvh(self):
+        if not self.is_active:
+            raise gs.GenesisException("MyBVHContext queried before activation.")
+        return self._bvh
+
+    def activate(self):  # idempotent: the build of the first sensor builds the resource
+        if self.is_active:
+            return
+        self._active = True
+        self._bvh = build_bvh(self._sim)
+
+    def update(self):  # once per step, before any sensor reads it
+        if self.is_active:
+            self._bvh.refresh()
+
+    def reset(self, envs_idx):  # on scene.reset()
+        if self.is_active:
+            self._bvh.flag_rebuild()
+
+    def destroy(self):  # when the scene is destroyed
+        self._bvh = None
+```
+
+コンテキストを 2 番目の型パラメーターとして渡し、`build()` で有効化し、フックの `shared_context` 引数を通じて読みます。
+
+```python
+class MySensor(SimpleSensor[MyOptions, MyBVHContext, MySharedMetadata]):
+    def build(self):
+        super().build()
+        self._shared_context.activate()
+
+    @classmethod
+    def _update_raw_data(cls, shared_context, shared_metadata, raw_data_T):
+        raw_data_T.copy_(query(shared_context.bvh, ...))
+```
+
+同じコンテキストクラスを宣言する 2 つのセンサーの種類は、1 つのインスタンスを共有します。マネージャーは、クラスを更新する前にステップごとに 1 回、有効なすべてのコンテキストを更新するため、`_update_raw_data` の中ではコンテキストは最新の状態です。
+
+## カメラ型のセンサー {/* #camera-style-sensors */}
+
+`BaseCameraSensor` は `Sensor` から直接派生し、組み込みカメラ（`RasterizerCameraSensor`、`RaytracerCameraSensor`、`BatchRendererCameraSensor`）の、読み取り時にレンダリングする動作を実装します。各ステップで物理量を読む代わりにシーンをレンダリングするセンサーに使います。次の機能を提供します。
+
+- **読み取り時のレンダリング（ステップごとに 1 回）:** 同じステップ内の読み取りは 1 回のレンダリングを共有するため、`_update_shared_cache` を書く必要はありません。
+- **リンクへの取り付け:** `pos`、`lookat`、`up`、または `offset_T` と、リンクの姿勢から、ワールド座標でのカメラの姿勢を計算します。
+- **RGB の読み取り値:** 形状 `([n_envs,] H, W, 3)` の `uint8` 画像を 1 枚持つ `CameraReturnType` です。画像の大きさは `options.res` から決まります。
+
+リングを確保しないため、`delay`、`jitter`、`history_length` を拒否します。次の 2 つのフックを実装します。
+
+```python
+class MyCameraSensor(BaseCameraSensor[MyCameraOptions]):
+    def _apply_camera_transform(self, camera_T: torch.Tensor) -> None:
+        # camera_T is the (4, 4) transform of the camera in the world. Apply it to the camera of your renderer.
+        ...
+
+    def _render_current_state(self) -> None:
+        # Render into the slot of this camera in the image cache of the class. Called at most once per step.
+        ...
+```
+
+[`genesis/engine/sensors/camera.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/sensors/camera.py) の `RasterizerCameraSensor` が完全な例です。ここでは標準の誤差要因のオプションは適用されないため、誤差要因は `_render_current_state` の中でモデル化します。深度やセグメンテーションのような別の種類の画像には、`_get_return_format` と `_get_cache_dtype` をオーバーライドして画像キャッシュを調整するか、`Sensor` から直接派生します。
+
+## 組み込みセンサーがオーバーライドするもの {/* #what-the-built-in-sensors-override */}
+
+作りたいセンサーに最も近い組み込みセンサーから始めます。どのセンサーも `_get_return_format` と `_get_cache_dtype` を実装しており、表にはそれ以外にオーバーライドしているものを示します。
+
+| センサー | 生の値を計算する場所 | `_apply_transform` | `_post_process` |
+|---|---|---|---|
+| `JointTorqueSensor` | `_update_raw_data` | デフォルト | デフォルト |
+| `ContactSensor` | `_update_raw_data` | デフォルト | ブール値のしきい値、中間 dtype は float |
+| `ContactForceSensor` | `_update_raw_data` | デフォルト | 不感帯と飽和、中間 dtype は戻り値の dtype と同じ |
+| `IMUSensor` | `_update_raw_data` | 軸のずれ | デフォルト、`NamedTuple` を返す |
+| `RaycasterSensor`、`DepthCameraSensor` | `_update_raw_data` | デフォルト | デフォルト、`NamedTuple` を返す |
+| `TemperatureGridSensor` | `_update_raw_data` | 一次遅れ、`timeline.at(1)` を読む | デフォルト |
+| `SurfaceDistanceProbeSensor` | `_update_current_timestep_data` | デフォルト | デフォルト |
+| `ContactDepthProbeSensor` | `_update_current_timestep_data` | ヒステリシス | デフォルト |
+| `ContactProbeSensor` | `_update_current_timestep_data` | ヒステリシス | `timeline.at(0)` で前回の出力を読むシュミットトリガー |
+| `KinematicTaxelSensor`、`ProximityTaxelSensor` | `_update_current_timestep_data` | ヒステリシスとクロストーク | デフォルト、`NamedTuple` を返す |
+| `ElastomerTaxelSensor` | `_update_current_timestep_data` | ヒステリシスと taxel ごとのゲイン | デフォルト |
+| カメラセンサー | なし | なし | なし（`BaseCameraSensor` から派生） |
+
+触覚センサーは、故障した taxel のために `_apply_hardware_imperfections` も拡張しています。
+
+## デバッグマーカーの描画 {/* #drawing-debug-markers */}
+
+`draw_debug=True` で作成したセンサーは、ビューアーと、デバッグ用ジオメトリをレンダリングするカメラにマーカーを描画します。マーカーを定義するには、`_update_markers(self, markers, envs_idx)` をオーバーライドします。最初の呼び出しでは `markers` は空です。各マーカーを全環境にわたる配列とともに 1 回だけ作成します。その後、環境 `envs_idx` の読み取り値をそれらの配列にインプレースで書き込み、マーカーを返します。並列環境のないシーンでは `envs_idx` は `None` で、配列の唯一の行を選択します。組み込みの IMU は、この方法で読み取り値を `Arrows` として描画します。
+
+```python
+import torch
+
+import genesis as gs
+from genesis.engine.render_context import Points
+from genesis.engine.state_change import StateChange
+
+
+def _update_markers(self, markers, envs_idx):
+    # A red sphere on the link wherever the sensor detects a contact
+    if not markers:
+        n_envs = self._manager.n_envs_
+        markers = (
+            Points(
+                torch.zeros((n_envs, 1, 3), dtype=gs.tc_float, device=gs.device),
+                radius=0.02,
+                color=(1.0, 0.0, 0.0, 1.0),
+                is_active=torch.zeros((n_envs, 1), dtype=gs.tc_bool, device=gs.device),
+                invalidated_by={self._shared_metadata.solver: (StateChange.GEOMETRY,)},
+            ),
+        )
+    (marker,) = markers
+    marker.pos[envs_idx] = self._link.get_pos(envs_idx, relative=False)[..., None, :]
+    marker.is_active[envs_idx] = self.read(envs_idx)
+    return markers
+```
+
+センサーの読み取り値はステップが計算するため、`entity.set_qpos()` などでステップを経ずに状態が変わると、読み取り値はシーンと一致しなくなります。マーカーの `invalidated_by` 引数には、マーカーを古くする変更の種類を `StateChange` から列挙します。Genesis World は、そのような変更が及んだ環境で、次のステップまでマーカーを非表示にします。リンクの位置に追従するマーカーは `StateChange.GEOMETRY` だけを列挙します。
+
+## チェックリスト {/* #checklist */}
+
+- **`raw_data_T` にはインプレースで書き込んでください。** `raw_data_T` という名前に新しいテンソルを代入しても、マネージャーのバッファは変わらず、センサーは何も読み取りません。`raw_data_T.copy_(...)`、`raw_data_T[...] = ...`、またはバッファに書き込むカーネルを使います。
+- **`read()` に副作用を持たせないでください。** 状態の変更は、マネージャーがステップごとに 1 回呼び出すフックの中で行います。
+- **クラス全体に対してベクトル化してください。** 各フックはステップごとにクラスあたり 1 回実行され、センサーごとや環境ごとには実行されません。
+- **形状はセンサーごと、dtype はクラスごとに保ってください。** `_get_return_format` と `_get_intermediate_format` はインスタンスメソッド、`_get_cache_dtype` と `_get_intermediate_dtype` はクラスメソッドです。
+- **コードベースのユーティリティを使ってください。** `genesis.utils.misc` の `concat_with_tensor`、`make_tensor_field`、`tensor_to_array` は、すべての組み込みセンサーの規約に従っています。
+
+## 関連項目 {/* #see-also */}
+
+- [センサーパイプライン](./sensor-pipeline.mdx): これらのフックが組み込まれるステージ、バッファ、リング。
+- [センサー](../index.mdx): 組み込みセンサーの使い方。

@@ -1,0 +1,158 @@
+---
+sidebar_position: 2
+source_hash: 48d4663a60c3
+---
+
+# 交互式 GUI 与调试
+
+<Video src="/media/videos/viewer_plugin_imgui_overlay.mp4" label="查看器上的 ImGui 面板：仿真控制、Franka 机械臂的关节滑块和可视化开关" />
+
+本页的工具无需画图就能显示场景在做什么：实体（entity）位于何处，坐标系或接触点落在哪里，以及手动驱动时场景如何响应。
+
+## 交互式检查对象 {/* #inspecting-objects-interactively */}
+
+每个 Genesis World 类都会打印一份格式化、带颜色的摘要，列出其类型、状态和属性。构建场景，在其上打开 Python shell，输入对象名即可查看，无需阅读源码。这在 IPython、`pdb`、`ipdb` 和普通 Python shell 中都可用。[`examples/tutorials/interactive_debugging.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/interactive_debugging.py) 构建一个场景并在其上打开 IPython（先用 `pip install ipython` 安装）：
+
+```python title="examples/tutorials/interactive_debugging.py"
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene(show_viewer=False)
+
+plane = scene.add_entity(gs.morphs.Plane())
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+
+cam_0 = scene.add_camera()
+scene.build()
+
+# enter IPython's interactive mode
+import IPython
+
+IPython.embed()
+```
+
+从上往下浏览场景。`scene` 显示其类型 `<gs.Scene>`，然后是其属性：`is_built` 为 `True`，时间步长 [`dt`](api:genesis.options.solvers.SimOptions.dt) 为 `0.01` s，`uid` 标识该场景，`solvers` 列出各物理求解器。
+
+<Figure src="/media/images/interactive_scene.png" alt="gs.Scene 的 IPython 摘要，列出 is_built、dt、uid 和 solvers 等属性" />
+
+可以沿任意属性继续深入。`scene.solvers` 是一个 `gs.List`，以同样的方式打印：
+
+<Figure src="/media/images/interactive_solvers.png" alt="scene.solvers 的 IPython 摘要，打印为由物理求解器组成的 gs.List" />
+
+实体会打印其 geom 和连杆：
+
+<Figure src="/media/images/interactive_franka.png" alt="Franka 实体的 IPython 摘要，列出其 geom 和连杆" />
+
+连杆（这里是 `franka.links[0]`）会打印其碰撞 geom（`geoms`）、视觉 geom（`vgeoms`）、它在场景中的索引（`idx`）、所属的 `entity` 及其 `joints`。`get_mass()` 返回其质量。
+
+<Figure src="/media/images/interactive_link.png" alt="单个连杆的 IPython 摘要，列出 geoms、vgeoms、idx、entity 和 joints" />
+
+## 绘制调试几何体 {/* #drawing-debug-geometry */}
+
+`scene.draw_debug_*` 方法在查看器和调试相机中绘制标记，让你看到目标位姿、包围盒或坐标系落在何处。这些标记不参与物理计算。在 `scene.build()` 之后调用它们。每次调用返回一个句柄，之后可用它移除该标记。以下调用为每种标记各绘制一个：
+
+```python
+debug_box = scene.draw_debug_box(
+    bounds=[[-0.25, -0.25, 0], [0.25, 0.25, 0.5]],  # [min, max] corners, meters
+    color=(1, 0, 1, 1),  # RGBA in [0, 1]
+    wireframe=True,
+    wireframe_radius=0.005,
+)
+debug_line = scene.draw_debug_line(start=(0.5, -0.25, 0.5), end=(0.5, 0.25, 0.5), radius=0.01, color=(1, 0, 0, 1))
+debug_arrow = scene.draw_debug_arrow(pos=(1, 0, 0), vec=(0, 0, 1), radius=0.02, color=(1, 0, 0, 0.5))
+debug_sphere = scene.draw_debug_sphere(pos=(1.5, 0, 0.5), radius=0.1, color=(0, 0, 1, 0.5))
+sphere_positions = np.array([[2, 0, 0.3], [2, 0, 0.5], [2, 0, 0.7]])
+debug_spheres = scene.draw_debug_spheres(poss=sphere_positions, radius=0.05, color=(1, 1, 0, 0.5))
+
+T = np.eye(4)
+T[:3, 3] = [2.5, 0, 0.5]  # translation, meters
+debug_frame = scene.draw_debug_frame(T=T, axis_length=0.5, origin_size=0.03, axis_radius=0.02)
+```
+
+[`examples/tutorials/draw_debug.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/draw_debug.py) 绘制同样的标记，并在场景步进时逐个移除它们。坐标系接受一个 4×4 变换，除非传入 `color`，其三根轴分别以红、绿、蓝绘制。标记会一直保留，直到你通过句柄移除它，或一次性全部移除：
+
+```python
+scene.clear_debug_object(debug_box)
+scene.clear_debug_objects()
+```
+
+| 方法 | 绘制内容 |
+|---|---|
+| [`draw_debug_line`](api:genesis.engine.scene.Scene.draw_debug_line) | 从 `start` 到 `end` 的线段 |
+| [`draw_debug_arrow`](api:genesis.engine.scene.Scene.draw_debug_arrow) | 从 `pos` 沿 `vec` 的箭头 |
+| [`draw_debug_sphere`](api:genesis.engine.scene.Scene.draw_debug_sphere)、[`draw_debug_spheres`](api:genesis.engine.scene.Scene.draw_debug_spheres) | 一个球体，或 `poss` 每行一个球体 |
+| [`draw_debug_points`](api:genesis.engine.scene.Scene.draw_debug_points) | `poss` 每行一个点 |
+| [`draw_debug_box`](api:genesis.engine.scene.Scene.draw_debug_box) | 两个角点之间的轴对齐盒体 |
+| [`draw_debug_frame`](api:genesis.engine.scene.Scene.draw_debug_frame)、[`draw_debug_frames`](api:genesis.engine.scene.Scene.draw_debug_frames) | 一个坐标系，或每个变换一个坐标系 |
+| [`draw_debug_mesh`](api:genesis.engine.scene.Scene.draw_debug_mesh) | 一个 `trimesh.Trimesh` |
+| [`draw_debug_trajectory`](api:genesis.engine.scene.Scene.draw_debug_trajectory) | 穿过一系列点的折线 |
+| [`draw_debug_path`](api:genesis.engine.scene.Scene.draw_debug_path) | 实体的规划关节轨迹，经由其正运动学（forward kinematics）绘制 |
+| [`draw_debug_frustum`](api:genesis.engine.scene.Scene.draw_debug_frustum) | 相机的视锥 |
+
+场景会自行绘制两种标记：`visualize_contact` 的接触箭头，以及以 `draw_debug=True` 创建的传感器的标记。它们显示上一步的计算结果，查看器在每次刷新时重新绘制它们。移动场景的 setter（例如 `entity.set_pos()`）会在它所修改的环境中隐藏这些标记，直到下一步，因为它们显示的接触和读数属于之前的位姿。
+
+## 交互式 GUI 面板 {/* #interactive-gui-panel */}
+
+GUI 面板是叠加在查看器上的 Dear ImGui 界面，包括：
+
+- 播放、暂停、单步、重置和录制按钮，以及 `realtime_factor` 滑块
+- 实体浏览器，每个**自由度（dof）**一个滑块（暂停时可编辑），每个实体一个线框开关
+- 阴影、调试视图、世界坐标系和连杆坐标系、接触岛（contact island）、休眠（hibernation）、相机视锥和法线的开关
+- 查看器相机的位置、注视点和视场角，以及重置按钮
+- "Add Entity / Stage" 表单和 "Rebuild Scene" 按钮，用你的修改重建场景而无需重启脚本
+
+在批量场景中，面板控制环境 0。
+
+:::note
+
+面板需要 `render` 附加依赖：
+
+```bash
+pip install "genesis-world[render]"
+```
+
+如果你的 Python 版本和操作系统没有预编译的 `imgui-bundle` wheel，`pip` 会从源码构建，这需要 CMake。缺少它时启用面板会抛出错误，并指向上面这条命令。
+
+:::
+
+在查看器选项中设置 `enable_gui=True`。查看器会挂载面板并通过它管理场景，因此一个普通的 [`gs.Scene`](api:genesis.engine.scene.Scene) 就是全部配置：
+
+```python
+scene = gs.Scene(
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(2.0, 2.0, 1.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        enable_gui=True,
+    ),
+    show_viewer=True,
+)
+```
+
+`scene.step()` 遵从面板的状态：只有面板处于播放状态时才推进，并会先执行待处理的重建。面板会占用键盘，因此 `enable_gui=True` 会关闭查看器的帮助文本和默认按键绑定；如果你显式把其中任一项设为 `True`，则会抛出异常。
+
+要添加自己的控件，找到已挂载的插件并注册一个面板。回调函数接收 ImGui 模块，因此可以调用其中任何控件：
+
+```python
+from genesis.ext.pyrender.overlay import ImGuiOverlayPlugin
+
+plugin = next(p for p in scene.viewer.plugins if isinstance(p, ImGuiOverlayPlugin))
+
+
+def custom_panel(imgui):
+    imgui.text("Custom Demo Panel")
+    imgui.text("This panel was registered via register_panel()")
+
+
+plugin.register_panel(custom_panel)
+```
+
+完整示例 [`examples/gui/imgui_joint_control.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/gui/imgui_joint_control.py) 加载一台 Franka 机械臂和一个盒子，并展示面板的所有部分。
+
+## 另请参阅 {/* #see-also */}
+
+- [查看器交互与插件](./viewer-plugins.mdx)：按键绑定和自定义查看器插件。
+- [可视化](./visualization.mdx)：查看器、调试视图和 `gs` 命令。
+- [相机](../rendering/cameras.mdx)：渲染与录制。

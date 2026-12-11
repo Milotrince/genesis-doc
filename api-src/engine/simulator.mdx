@@ -1,0 +1,15 @@
+---
+sidebar_position: 2
+---
+
+# Simulator
+
+The `Simulator` owns the physics solvers and the coupler, and advances them each time you call `scene.step()`. It is configured by `SimOptions` (timestep, gravity, substeps, differentiable mode), passed to the scene as `sim_options`, and the scene builds it automatically.
+
+## Options
+
+<ApiObject target="genesis.options.solvers.SimOptions" />
+
+## Simulator
+
+<ApiObject target="genesis.engine.simulator.Simulator" members undocMembers showInheritance />

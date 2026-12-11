@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+source_hash: 98f3d9809442
+---
+
+# FEM
+
+有限元法（finite element method，FEM）求解器把每个实体（entity）剖分为四面体，并根据每个四面体四个顶点的位置计算它的变形。材料的本构模型把这一变形转换为作用在顶点上的力。随后每个子步通过显式更新或隐式求解推进顶点。
+
+<Diagram id="fem-substep" />
+
+实体的材料，即 [`gs.materials.FEM.Elastic`](api:genesis.engine.materials.FEM.elastic.Elastic)、[`gs.materials.FEM.Muscle`](api:genesis.engine.materials.FEM.muscle.Muscle) 或 [`gs.materials.FEM.Cloth`](api:genesis.engine.materials.FEM.cloth.Cloth)，选择 FEM 求解器，[`gs.options.FEMOptions`](api:genesis.options.solvers.FEMOptions) 配置该求解器。下面的悬臂梁一端固定，在重力作用下下垂：
+
+```python
+import genesis as gs
+
+gs.init()
+scene = gs.Scene(fem_options=gs.options.FEMOptions(use_implicit_solver=True))
+
+beam_spec = gs.entities.FEM(
+    morph=gs.morphs.Box(pos=(0.0, 0.0, 0.5), size=(0.5, 0.06, 0.06)),
+    material=gs.materials.FEM.Elastic(E=1e6, nu=0.2, model="linear_corotated"),
+)
+# The box spans -0.25 to 0.25 m along x in the frame of its morph, so this clamps its left end
+beam_spec.select(gs.indices.Vertex.in_box((-0.25, -0.03, -0.03), (-0.249, 0.03, 0.03))).set_is_fixed(True)
+beam = scene.add_entity(spec=beam_spec)
+
+scene.build()
+for _ in range(100):
+    scene.step()
+```
+
+## 四面体单元 {/* #tetrahedral-elements */}
+
+添加实体时，Genesis World 用 TetGen 对它的 morph 的表面做四面体剖分，并把结果缓存在磁盘上。morph 决定网格的质量：[`maxvolume`](api:genesis.options.morphs.Box.maxvolume) 限制单个四面体的体积，因此取值越小，单元越多，变形的分辨率越高，每个子步的开销也越大。
+
+每个四面体是一个**单元**。构建时，求解器根据顶点的静止位置 $\mathbf x_0, \dots, \mathbf x_3$ 为每个单元保存两个量：静止边矩阵 $[\,\mathbf x_0 - \mathbf x_3,\ \mathbf x_1 - \mathbf x_3,\ \mathbf x_2 - \mathbf x_3\,]$ 的逆矩阵 $\mathbf B$，以及静止体积 $V$。顶点顺序反了的单元会在构建时报错。质量集中在顶点上：每个单元向它的四个顶点各分配 $\rho V / 4$。
+
+仿真过程中，单元的[变形梯度](./index.mdx#deformation-and-stress)等于用当前位置以同样方式构造的变形后边矩阵 $\mathbf D$ 乘以 $\mathbf B$：
+
+$$\mathbf F = \mathbf D\,\mathbf B, \qquad J = \det \mathbf F .$$
+
+$\mathbf F$ 在单元内为常数，因为四面体内部的位移对它的四个顶点是线性的。材料的模型给出第一 Piola-Kirchhoff 应力 $\mathbf P = \partial\psi/\partial\mathbf F$，单元把 $-V\,\mathbf P\,\mathbf B^\top$ 的各列分别施加到前三个顶点，并把它们之和的相反数施加到第四个顶点，因此单元的力之和为零，动量守恒。
+
+## 弹性模型 {/* #elastic-models */}
+
+[`model`](api:genesis.engine.materials.FEM.elastic.Elastic.model) 根据拉梅系数 $\mu$ 和 $\lambda$ 选择应变能密度 $\psi(\mathbf F)$，Genesis World 由 [`E`](api:genesis.engine.materials.FEM.elastic.Elastic.E) 和 [`nu`](api:genesis.engine.materials.FEM.elastic.Elastic.nu) 推导出这两个系数。默认值为 `"linear"`。
+
+- **`"linear"`：** $\psi = \mu\lVert\boldsymbol\varepsilon\rVert_F^2 + \tfrac{\lambda}{2}(\operatorname{tr}\boldsymbol\varepsilon)^2$，其中小应变 $\boldsymbol\varepsilon = \tfrac12(\mathbf F + \mathbf F^\top) - \mathbf I$。它的应力对 $\mathbf F$ 是线性的，Hessian 矩阵为常数。只有单位矩阵使 $\boldsymbol\varepsilon$ 为零，所以旋转后的单元被视为发生了应变：在大旋转下，该模型产生虚假的应力，单元随之膨胀。
+- **`"stable_neohookean"`：** $\psi = \tfrac12\left[\mu(\lVert\mathbf F\rVert_F^2 - 3) + \lambda'(J - \alpha)^2\right]$，其中 $\lambda' = \lambda + \mu$，$\alpha = 1 + \mu/\lambda'$。对 $\lambda$ 的平移使它在小应变下具有线性模型的刚度，$\alpha$ 使静止形状不受应力。该能量不含 $J$ 的对数，因此对退化或翻转的单元仍保持有限，适合大变形和剧烈接触。
+- **`"linear_corotated"`：** 在单元自身坐标系中度量的线性能量。求解器在每个子步开始时从 $\mathbf F$ 的极分解中提取旋转 $\mathbf R$，并计算 $\boldsymbol\varepsilon = \tfrac12(\mathbf R^\top\mathbf F + \mathbf F^\top\mathbf R) - \mathbf I$。这样旋转不产生能量，对拉伸的响应仍是线性的。
+
+下图在一根受重力作用的三角形梁上运行这三种模型，每个应力公式都从四面体简化到三角形。在相同的 `E` 和 `nu` 下，线性模型的梁下垂得更低，并在弯曲时被拉长，而稳定 Neo-Hookean 模型和共旋模型的梁保持面积不变：
+
+<FemBeam />
+
+显式求解器计算模型的应力，隐式求解器还计算它的 Hessian 矩阵。两者各实现了三种模型中的两种：
+
+| `model` | 显式求解器 | 隐式求解器 |
+|---|---|---|
+| `"linear"` | 支持 | 支持 |
+| `"stable_neohookean"` | 支持 | 不支持：核函数在编译时报错 |
+| `"linear_corotated"` | 不支持：核函数在编译时报错 | 支持 |
+
+## 显式积分 {/* #explicit-integration */}
+
+显式求解器是默认的求解器（`use_implicit_solver=False`）。每个长度为 $\Delta t$ 的子步先根据弹性力更新每个顶点的速度，再用新速度更新位置：
+
+$$\mathbf v \leftarrow e^{-\Delta t\,c}\left(\mathbf v + \Delta t\,\mathbf f / m\right) + \Delta t\,\mathbf g, \qquad \mathbf x \leftarrow \mathbf x + \Delta t\,\mathbf v,$$
+
+其中 $c$ 是 [`damping`](api:genesis.options.solvers.FEMOptions.damping)，即速度的衰减率，单位为 1/s，它不作用于重力。一个子步的开销是遍历一次单元和一次顶点，不需要线性求解。
+
+只有当子步短于弹性波穿过最小单元所需的时间时，这一更新才稳定。`E` 越大、`nu` 越接近 0.5、单元越小，这个时间就越短，因此刚硬或网格精细的物体需要许多短子步。当位置变为 NaN 时，Genesis World 报错并建议缩短时间步长。用 `FEMOptions` 的 [`dt`](api:genesis.options.solvers.FEMOptions.dt) 或 `SimOptions` 的 [`substeps`](api:genesis.options.solvers.SimOptions.substeps) 设置求解器的时间间隔。
+
+## 隐式积分 {/* #implicit-integration */}
+
+设置 [`use_implicit_solver=True`](api:genesis.options.solvers.FEMOptions.use_implicit_solver) 后，每个子步执行一次后向欧拉步。求解器寻找使下面的增量能量最小的终点位置 $\mathbf x$：
+
+$$E(\mathbf x) = \sum_i \frac{m_i}{2\Delta t^2}\lVert\mathbf x_i - \tilde{\mathbf x}_i\rVert^2 + \sum_e V_e\,\psi(\mathbf F_e) + E_\text{damping}(\mathbf x),$$
+
+其中 $\tilde{\mathbf x}_i = \mathbf x_i^n + \Delta t\,\mathbf v_i^n + \Delta t^2\,\mathbf g$ 是没有弹性力时每个顶点会到达的位置。新速度等于位移除以 $\Delta t$。即使子步远长于显式的极限，这一步仍然稳定，所以刚硬物体只需很少的子步，代价是每个子步一次线性求解。
+
+求解器用牛顿法最小化 $E$。每次牛顿迭代用预条件共轭梯度法（preconditioned conjugate gradient，PCG）求解 Hessian 矩阵的线性方程组。预条件子把 Hessian 矩阵的 3×3 对角块，与基于每个实体顶点簇刚体运动的粗校正结合起来。`FEMOptions` 的以下选项控制求解：
+
+| 选项 | 默认值 | 作用 |
+|---|---|---|
+| [`n_newton_iterations`](api:genesis.options.solvers.FEMOptions.n_newton_iterations) | `1` | 每个子步的牛顿迭代次数。 |
+| [`newton_dx_threshold`](api:genesis.options.solvers.FEMOptions.newton_dx_threshold) | `1e-6` m | 当一次迭代中顶点移动量的均方根小于该值时，该环境停止迭代。 |
+| [`n_pcg_iterations`](api:genesis.options.solvers.FEMOptions.n_pcg_iterations) | `500` | 每次牛顿迭代的 PCG 迭代次数。 |
+| [`pcg_threshold`](api:genesis.options.solvers.FEMOptions.pcg_threshold) | 单精度为 `1e-6`，双精度为 `1e-9` | PCG 停止时平方残差的下降比例。位置误差与它的平方根成正比。 |
+| [`n_linesearch_iterations`](api:genesis.options.solvers.FEMOptions.n_linesearch_iterations) | `0` | 每个牛顿步之后的回溯次数。为 `0` 时，每个牛顿步都完整执行。 |
+
+隐式求解器的两种模型的能量都是终点位置的二次函数：线性模型始终如此，共旋模型则因为在子步开始时固定了 $\mathbf R$。于是 Hessian 矩阵在子步内为常数，求解到 `pcg_threshold` 的一次牛顿迭代就能到达最小值，所以我们默认使用一次迭代且不做线搜索。肌肉同样使能量保持为二次函数（见[肌肉](#muscles)）。
+
+隐式求解器采用瑞利阻尼模型，$E_\text{damping}$ 加入一个质量项和一个刚度项：
+
+$$E_\text{damping} = \sum_i \frac{\alpha\,m_i}{2\Delta t}\lVert\mathbf x_i - \mathbf x_i^n\rVert^2 + \sum_e \frac{\beta\,V_e}{2\Delta t}\,\delta\mathbf F_e : \frac{\partial^2\psi}{\partial\mathbf F^2} : \delta\mathbf F_e ,$$
+
+其中 $\delta\mathbf F_e$ 是 $\mathbf F_e$ 在子步内的变化量。[`damping_alpha`](api:genesis.options.solvers.FEMOptions.damping_alpha)（$\alpha$，默认 `0.5`）按质量比例减慢所有运动，[`damping_beta`](api:genesis.options.solvers.FEMOptions.damping_beta)（$\beta$，默认 `5e-4`）按刚度比例阻尼变形，因此它优先消除刚硬网格的高频振动。`damping` 只作用于显式求解器。
+
+对于刚硬物体、长时间步长，以及通过 SAP 耦合器（coupler）的接触，请选择隐式求解器，SAP 耦合器要求使用它。对于稳定 Neo-Hookean 模型，或场景本来就以短子步运行的软体（soft body），请选择显式求解器。
+
+## 肌肉 {/* #muscles */}
+
+`FEM.Muscle` 是带有纤维的 `FEM.Elastic`。每个单元有一个静止纤维方向 $\mathbf m$（默认为 `(0, 0, 1)`），并属于 [`n_groups`](api:genesis.engine.materials.FEM.muscle.Muscle.n_groups) 个肌肉组中的一个。所在组的驱动量 $a$ 沿纤维加入主动应力，刚度 $k$ 等于 `E`：
+
+$$\mathbf P_\text{active} = k\,a\,\mathbf d\,\mathbf m^\top, \qquad \mathbf d = \frac{\mathbf F\mathbf m}{\lVert\mathbf F\mathbf m\rVert},$$
+
+因此正的 $a$ 使单元沿纤维变形后的方向 $\mathbf d$ 收缩。显式求解器根据当前的 $\mathbf F$ 计算 $\mathbf d$。隐式求解器取子步开始时的值，从而使能量保持为终点位置的二次函数。用 [`set_muscle`](api:genesis.engine.entities.fem_entity.FEMEntity.set_muscle) 设置肌肉组和方向，并在每步之前用 [`set_actuation`](api:genesis.engine.entities.fem_entity.FEMEntity.set_actuation) 设置驱动量。[肌肉驱动](../../../guides/physics/muscle-actuation.mdx)介绍控制循环。
+
+## 受约束的顶点 {/* #constrained-vertices */}
+
+[`set_vertex_constraints`](api:genesis.engine.entities.fem_entity.FEMEntity.set_vertex_constraints) 把顶点保持在目标位置，或让它们跟随一个刚体连杆。在显式求解器下，硬约束在每个子步之后把顶点的位置设为目标，把速度设为零。软约束用刚度为 $k$ 的临界阻尼弹簧拉动顶点，该弹簧用后向欧拉法积分，因此对任意 $k$ 都稳定。隐式求解器在整个求解过程中把两类顶点都保持在目标位置。[`max_vertex_constraints`](api:genesis.options.solvers.FEMOptions.max_vertex_constraints) 限制每个环境中受约束顶点的数量，不计实体 spec 固定的顶点。
+
+## 布料与 IPC 耦合器 {/* #cloth-and-the-ipc-coupler */}
+
+`FEM.Cloth` 仿真薄壳，只能与 [IPC 耦合器](../../../guides/physics/coupling/ipc-coupler.mdx)配合使用。该实体不做四面体剖分，而是把焊接后的表面网格的三角形作为单元。IPC 耦合器把它仿真为应变受限的 Baraff-Witkin 薄壳，厚度由 [`thickness`](api:genesis.engine.materials.FEM.cloth.Cloth.thickness) 设置，单位为 m。设置 [`bending_stiffness`](api:genesis.engine.materials.FEM.cloth.Cloth.bending_stiffness) 时会加入弯曲项。
+
+在 IPC 耦合器下，FEM 求解器跳过自身的力与求解，由耦合器自行仿真每个 FEM 实体：对于体积实体，无论 `model` 取何值，耦合器都使用它自己的、由 `E` 和 `nu` 构造的稳定 Neo-Hookean 模型。此时本页的积分、阻尼和求解选项都不起作用。当 FEM 实体之间、FEM 实体与布料或与刚体之间必须保持无穿透时，请使用 IPC 耦合器。
+
+## 延伸阅读 {/* #further-reading */}
+
+免费书籍 [Physics-Based Simulation](https://phys-sim-book.github.io/) 推导了本页的方法：
+
+- [Strain energy](https://phys-sim-book.github.io/hyperelasticity/strain-energy/strain_energy.html)：能量密度、旋转不变性与极分解。
+- [Linear finite elements](https://phys-sim-book.github.io/finite-element-method/linear-finite-elements/linear_FEM.html)：线性单元的变形梯度、质量矩阵（mass matrix）与弹性力。
+- [3D elastodynamics](https://phys-sim-book.github.io/finite-element-method/3d-elastodynamics/3d_elastodynamics.html)：四面体上的相同离散化。
+- [Implicit time integration](https://phys-sim-book.github.io/simulation-with-optimization/discrete-space-and-time/implicit_time_integration.html)：后向欧拉法，隐式求解器把它作为最小化问题求解。
+
+## 参考文献 {/* #references */}
+
+- Smith, B., Goldade, T., Kim, T. "Stable Neo-Hookean Flesh Simulation." ACM TOG 2018.
+
+## 另请参阅 {/* #see-also */}
+
+- [软体求解器](./index.mdx)：所有软体求解器共用的变形梯度与拉梅系数。
+- [可变形体与流体](../../../guides/physics/deformables-and-fluids.mdx)：在场景中构建并运行 FEM 实体。
+- [SAP 耦合器](../../../guides/physics/coupling/sap-coupler.mdx)：使用隐式求解器的刚体与 FEM 接触。

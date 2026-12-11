@@ -1,0 +1,15 @@
+---
+source_hash: cdbbbf154379
+---
+
+# 강체 솔버
+
+강체 솔버는 로봇, 메커니즘, 강체 물체 같은 다관절 강체를 시뮬레이션합니다. 각 서브스텝은 아래 단계를 실행하며, 이 단계는 세 계층으로 묶입니다. 단계를 클릭하면 요약이 표시되고, 그 링크를 따라가면 해당 단계를 설명하는 페이지로 이동합니다.
+
+<StepPipeline initialView="rigid" />
+
+1. **[순동역학](./forward-dynamics.mdx)** 은 조인트 위치로부터 링크를 배치하고, 질량 행렬(mass matrix)을 만들고, 접촉과 구속 조건을 제외한 모든 힘에 의한 가속도를 계산합니다. 마지막 단계인 적분도 이 계층에 속합니다.
+2. **[충돌 감지](./collision-detection.mdx)** 는 닿을 수 없는 geom 쌍을 버린 다음, 남은 쌍의 정확한 접촉을 계산합니다. 또한 강체를 접촉 섬(contact island)으로 묶으며, 휴면(hibernation)은 이 섬을 잠재웁니다.
+3. **[구속 조건 모델](./constraints.mdx)** 은 접촉, 조인트 한계, 등식 구속 조건을 힘으로 바꾸고 가속도를 보정합니다.
+
+[`gs.options.RigidOptions`](api:gs.options.RigidOptions)는 세 계층을 모두 설정합니다. [커플러](../../../guides/physics/coupling/index.mdx)는 강체와 다른 솔버의 엔티티(entity) 사이의 접촉을 처리합니다.

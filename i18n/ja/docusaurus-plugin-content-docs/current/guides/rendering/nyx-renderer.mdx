@@ -1,0 +1,104 @@
+---
+sidebar_position: 3
+source_hash: cf805f9f923c
+---
+
+# Nyx レンダラー
+
+<Video src="/media/videos/nyx_rendering.mp4" label="Genesis World のシミュレーションのフォトリアルなフレームを生成する Nyx レンダラー" />
+
+**Nyx** は、私たちが Genesis World のために開発した GPU パストレーサーです。ロボティクスのデータセット、デモ、合成知覚のために、物理ベースのフォトリアルなフレームをレンダリングします。物理ベースレンダリング（PBR）のマテリアル、ハイダイナミックレンジ画像（HDRI）の環境マップ、解析的な光源、3D ガウシアンスプラット、複数のカメラと環境、ピクセル単位のオブジェクトピッキングに対応しています。
+
+Nyx は、[カメラ](./cameras.mdx#rendering-backends)で扱うシーン全体のレンダラーとしてではなく、`scene.add_sensor(NyxCameraOptions(...))` を通じて**カメラセンサー**としてシーンに取り付けます。そのため、1 つのシーンで、制御ループ用の高速なラスタライズのカメラと、保存するフレーム用の Nyx カメラを組み合わせられます。Nyx は `scene.step()` の間にレンダリングし、各フレームは `cam.read().rgb` で読み出します。フォトリアルなレンダリングでは、Nyx が非推奨の Luisa レイトレーサーに代わります。
+
+## インストール {/* #installation */}
+
+Nyx は、独立した `gs-nyx` パッケージとして提供されます。
+
+```bash
+pip install gs-nyx
+```
+
+Genesis World と並べてプラグインをインポートし、インストールを確認します。
+
+```python
+import genesis as gs
+import gs_nyx.nyx_py_renderer as npr
+import gs_nyx.nyx_py_sdk as nps
+from gs_nyx_plugin.nyx_camera_options import NyxCameraOptions
+```
+
+`NyxCameraOptions`、アセット（`nps.EnvironmentMapAsset`、`nps.LightFieldAsset`）、レンダリングモード（`npr.ERenderMode`）は、すべて `gs-nyx` が提供します。Genesis World は、それらを接続するセンサーのインターフェース `scene.add_sensor()` を提供します。
+
+## 最小の例 {/* #minimal-example */}
+
+<Figure src="/media/images/nyx_hello.png" alt="平面上の金色の PBR ボール。HDRI 環境マップの下で Nyx がレンダリングしたもの" width="80%" />
+
+このシーンは、平面上の金色の PBR ボールを、HDRI 環境マップだけで照らしてレンダリングします。完全なスクリプトは Nyx リポジトリの [`examples/01_hello_nyx.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/01_hello_nyx.py) で、アセットを読み込み、フレームを PNG ファイルに保存する処理も含みます。
+
+```python
+scene = gs.Scene(sim_options=gs.options.SimOptions(dt=0.01), show_viewer=False)
+scene.add_entity(morph=gs.morphs.Plane(plane_size=(10.0, 10.0)))
+scene.add_entity(
+    morph=gs.morphs.Mesh(file=PBR_BALL, pos=(0.0, 0.0, 0.0)),
+    surface=gs.surfaces.Gold(),
+)
+
+# How the environment map is encoded.
+env_map = nps.EnvironmentMapAsset()
+env_map.texture = ENV_MAP  # path to an .hdr file
+env_map.layout = nps.EEnvMapLayout.LongLat
+env_map.multiplier = 8
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(-1.0, 1.0, 1.2),
+        lookat=(0.0, 0.0, 0.1),
+        fov=20.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=(env_map,),
+    )
+)
+
+scene.build(n_envs=1)
+scene.step()  # Nyx renders during the step
+
+rgb = cam.read().rgb[0].cpu().numpy()  # frame of environment 0, shape (H, W, 3)
+```
+
+`cam.read().rgb` は、環境ごとに 1 枚の画像を持つ torch テンソルです。`spp`（ピクセルあたりのサンプル数）と `render_mode` は、品質と速度のバランスを決めます。試行錯誤している間は、`FastPathTracer` をお勧めします。
+
+## ガウシアンスプラットのレンダリング {/* #rendering-a-gaussian-splat */}
+
+<Figure src="/media/images/nyx_gaussian_splat.png" alt="Genesis World の平面の上に立つ、キャプチャした植物のガウシアンスプラット。Nyx がレンダリングしたもの" />
+
+Nyx は、キャプチャした **3D ガウシアンスプラット**を、シミュレーションするジオメトリと同じパストレーシングのフレーム内にレンダリングします。スプラットは Genesis World のエンティティ（entity）ではなく、Nyx カメラ上で宣言する `LightFieldAsset` です。Nyx は `scene.build()` ですべての Nyx センサーの `light_fields` を集め、各ステップでレンダリングします。スプラットは視点に依存する独自の色を持つため、環境マップが照らすのは、その隣のシミュレーションするジオメトリだけです。
+
+次のカメラは、キャプチャした植物を平面の上に置きます。完全なスクリプトは、Nyx リポジトリの [`examples/05_gaussian_splat.py`](https://github.com/Genesis-Embodied-AI/genesis-nyx/blob/main/examples/05_gaussian_splat.py) です。
+
+```python
+plant = nps.LightFieldAsset()
+plant.type = nps.ELightFieldType.GaussianField
+plant.uri = PLANT_PLY  # path to the captured .ply splat
+# Rotate the capture upright in the Z-up world of Genesis World.
+plant.rotation = nps.quaternion(0.0, 0.0, -0.70710678, 0.70710678)
+
+cam = scene.add_sensor(
+    NyxCameraOptions(
+        res=(1920, 1080),
+        pos=(1.0, 1.5, 0.8),
+        lookat=(0.0, 0.0, 0.1),
+        fov=30.0,
+        spp=64,
+        render_mode=npr.ERenderMode.FastPathTracer,
+        env_maps=[env_map],
+        light_fields=[plant],
+    )
+)
+```
+
+## 関連項目 {/* #see-also */}
+
+[Nyx の例](https://github.com/Genesis-Embodied-AI/genesis-nyx/tree/main/examples)は、取り付けたカメラ、マテリアル、光源の種類、オブジェクトピッキング、複数カメラと複数環境のレンダリングを扱います。すべてのオプションのリファレンスは、[Nyx のドキュメント](https://genesis-embodied-ai.github.io/genesis-nyx/)です。

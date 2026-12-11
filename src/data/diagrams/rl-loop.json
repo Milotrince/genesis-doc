@@ -1,0 +1,136 @@
+{
+  "width": 384,
+  "height": 436,
+  "alt": {
+    "en": "The policy, PPO from rsl-rl, sends actions of shape (n_envs, n_actions) to env.step(), which turns them into PD targets or rotor speeds. scene.step() steps all environments at once, and the observations, rewards and resets of done episodes go back to the policy.",
+    "ja": "方策 (rsl-rl の PPO) が形状 (n_envs, n_actions) の行動を env.step() に送り、env.step() がそれを PD 目標またはローター回転数に変えます。scene.step() が全環境を同時に進め、観測、報酬、終了エピソードのリセットが方策に戻ります。",
+    "ko": "rsl-rl의 PPO 정책이 (n_envs, n_actions) 형태의 행동을 env.step()에 보내면, env.step()이 이를 PD 목표 또는 로터 속도로 바꿉니다. scene.step()이 모든 environment를 한 번에 스텝하고, 관측, 보상, 끝난 에피소드의 리셋이 정책으로 돌아갑니다.",
+    "fr": "La politique, PPO de rsl-rl, envoie des actions de forme (n_envs, n_actions) à env.step(), qui les convertit en cibles PD ou en vitesses de rotor. scene.step() fait avancer tous les environnements à la fois, et les observations, les récompenses et les réinitialisations des épisodes terminés reviennent à la politique.",
+    "zh-Hans": "策略（rsl-rl 的 PPO）把形状为 (n_envs, n_actions) 的动作发给 env.step()，后者将其转为 PD 目标或旋翼转速。scene.step() 让所有环境同时步进，观测、奖励和已结束回合的重置返回给策略。"
+  },
+  "nodes": [
+    {
+      "id": "policy",
+      "x": 230,
+      "y": 42,
+      "w": 280,
+      "tone": "accent",
+      "label": {
+        "en": "Policy",
+        "ja": "方策",
+        "ko": "정책",
+        "fr": "Politique",
+        "zh-Hans": "策略"
+      },
+      "detail": {
+        "en": "PPO from rsl-rl",
+        "ja": "rsl-rl の PPO",
+        "ko": "rsl-rl의 PPO",
+        "fr": "PPO de rsl-rl",
+        "zh-Hans": "rsl-rl 的 PPO"
+      },
+      "href": "/guides/policy-training/examples/"
+    },
+    {
+      "id": "env",
+      "x": 230,
+      "y": 156,
+      "w": 280,
+      "label": {
+        "en": "Environment",
+        "ja": "環境",
+        "ko": "환경",
+        "fr": "Environnement",
+        "zh-Hans": "环境"
+      },
+      "detail": {
+        "en": "PD targets or rotor speeds",
+        "ja": "PD 目標またはローター回転数",
+        "ko": "PD 목표 또는 로터 속도",
+        "fr": "cibles PD ou vitesses de rotor",
+        "zh-Hans": "PD 目标或旋翼转速"
+      },
+      "code": "env.step()",
+      "href": "/guides/performance/efficient-environments/"
+    },
+    {
+      "id": "scene",
+      "x": 230,
+      "y": 279,
+      "w": 280,
+      "label": {
+        "en": "Simulation",
+        "ja": "シミュレーション",
+        "ko": "시뮬레이션",
+        "fr": "Simulation",
+        "zh-Hans": "仿真"
+      },
+      "detail": {
+        "en": "all environments at once",
+        "ja": "全環境を同時に",
+        "ko": "모든 environment를 한 번에",
+        "fr": "tous les environnements à la fois",
+        "zh-Hans": "所有环境同时步进"
+      },
+      "code": "scene.step()"
+    },
+    {
+      "id": "out",
+      "x": 230,
+      "y": 393,
+      "w": 280,
+      "tone": "quiet",
+      "label": {
+        "en": "Observations, rewards",
+        "ja": "観測、報酬",
+        "ko": "관측, 보상",
+        "fr": "Observations, récompenses",
+        "zh-Hans": "观测、奖励"
+      },
+      "detail": {
+        "en": "resets of done episodes",
+        "ja": "終了エピソードのリセット",
+        "ko": "끝난 에피소드의 리셋",
+        "fr": "réinitialisations des épisodes finis",
+        "zh-Hans": "已结束回合的重置"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "policy",
+      "to": "env",
+      "label": {
+        "en": "actions (n_envs, n_actions)",
+        "ja": "行動 (n_envs, n_actions)",
+        "ko": "행동 (n_envs, n_actions)",
+        "fr": "actions (n_envs, n_actions)",
+        "zh-Hans": "动作 (n_envs, n_actions)"
+      }
+    },
+    {
+      "from": "env",
+      "to": "scene"
+    },
+    {
+      "from": "scene",
+      "to": "out"
+    },
+    {
+      "from": "out",
+      "to": "policy",
+      "fromSide": "left",
+      "toSide": "left",
+      "via": [
+        [
+          30,
+          393
+        ],
+        [
+          30,
+          42
+        ]
+      ]
+    }
+  ]
+}

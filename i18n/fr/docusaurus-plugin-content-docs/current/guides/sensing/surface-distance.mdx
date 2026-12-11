@@ -1,0 +1,65 @@
+---
+sidebar_position: 6
+source_hash: 0457aeebe23c
+---
+
+# Distance à une surface
+
+[`gs.sensors.SurfaceDistanceProbe`](api:genesis.options.sensors.options.SurfaceDistanceProbe) rapporte la distance entre un ou plusieurs points de sonde sur un segment et la surface de maillage la plus proche d'un ensemble de segments suivis. Les sondes se déplacent avec leur segment, si bien que le capteur mesure à chaque pas la distance entre chaque point du robot et ces objets. Utilisez-le pour planifier une approche et une saisie, ou comme observation de distance pour une politique.
+
+<Video src="/media/videos/proximity.mp4" label="Une Shadow Hand avec des sondes sur la paume et le bout des doigts, chacune reliée par une ligne au point le plus proche d'un maillage de canard" />
+
+Le script complet est [`examples/sensors/surface_distance_shadowhand.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/surface_distance_shadowhand.py). Il monte des sondes sur la paume et le bout des doigts d'une Shadow Hand et mesure leur distance à un maillage de canard et à une boîte pendant que vous déplacez la main au clavier.
+
+## Exemple minimal {/* #minimal-example */}
+
+```python
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+robot = scene.add_entity(gs.morphs.URDF(file="urdf/shadow_hand/shadow_hand.urdf"))
+duck = scene.add_entity(
+    gs.morphs.Mesh(file="meshes/duck.obj", scale=0.06, pos=(-0.2, 0.4, 0.6)),
+)
+
+sensor = scene.add_sensor(
+    gs.sensors.SurfaceDistanceProbe(
+        entity_idx=robot.idx,
+        link_idx_local=robot.get_link("palm").idx_local,
+        probe_local_pos=((0.0, 0.0, 0.0),),  # one probe at the origin of the palm link
+        probe_radius=0.5,  # sensing range, m
+        track_link_idx=(duck.base_link_idx,),
+    )
+)
+
+scene.build()
+scene.step()
+
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+```
+
+## Sondes et segments suivis {/* #probes-and-tracked-links */}
+
+Une sonde est un point fixe dans le repère d'un segment. `probe_local_pos` contient un décalage `(x, y, z)` en mètres par sonde, toutes sur le segment `link_idx_local` de l'entité (entity) `entity_idx`. Plusieurs sondes sur le bout des doigts et la paume, comme dans l'exemple, montrent comment la main entière s'approche d'un objet.
+
+`track_link_idx` liste les segments par rapport auxquels mesurer, sous forme d'indices de segment **globaux**. Lisez-les sur les entités que vous suivez : `duck.base_link_idx` pour un maillage à un seul segment, ou `entity.get_link(name).idx` pour un segment d'une entité articulée. Le capteur mesure jusqu'aux triangles de chaque geom de maillage de ces segments, si bien que chaque distance porte sur la surface réelle.
+
+[`probe_radius`](api:genesis.options.sensors.options.SurfaceDistanceProbe.probe_radius) est la portée de détection de chaque sonde. Une sonde sans surface suivie dans cette portée lit `probe_radius`.
+
+## Lire le capteur {/* #reading-the-sensor */}
+
+`read()` renvoie la distance entre chaque sonde et la surface suivie la plus proche. L'attribut `nearest_points` contient le point correspondant sur cette surface, dans le repère du monde, et `nearest_points_ground_truth` contient le point de la lecture vérité terrain (ground truth) :
+
+```python
+distances = sensor.read()  # m, shape ([n_envs,] n_probes)
+points = sensor.nearest_points  # m, world frame, shape (n_envs, n_probes, 3)
+```
+
+`nearest_points` garde son axe d'environnement en tête dans une scène sans environnements parallèles, où il a une longueur de 1. Genesis World l'écrit à chaque pas, si bien qu'il contient des zéros jusqu'au premier `scene.step()`. Une sonde sans surface à portée rapporte sa propre position comme point le plus proche.
+
+## Voir aussi {/* #see-also */}
+
+- [Capteurs raycaster](./raycaster.mdx) : des distances le long de rayons fixes plutôt que jusqu'à la surface la plus proche.
+- [Capteurs](./index.mdx) : lectures mesurées et vérité terrain, historique, et lectures en lot avec `scene.read_sensors()`.

@@ -1,0 +1,20 @@
+---
+sidebar_position: 0
+sidebar_label: 개요
+pagination_label: "물리"
+source_hash: 4fdebbd50eb3
+---
+
+# 물리
+
+이 페이지들은 API 아래에 있는 모델과 그 모델을 선택하는 옵션을 설명합니다. 결과가 예상과 다를 때, 또는 까다로운 접촉 문제나 커플링 문제를 조정할 때 읽습니다.
+
+:::tip[이론 배우기]
+유도 과정은 [Physics-Based Simulation](https://phys-sim-book.github.io/)(Li, Jiang 외)에 있습니다. 이론과 알고리즘을 다루는 무료 온라인 책입니다.
+:::
+
+<Diagram id="physics-substep" />
+
+`scene.step()` 한 번은 `substeps`개의 서브스텝을 실행합니다. 각 서브스텝에서 활성화된 모든 솔버는 자신의 엔티티(entity)를 `dt / substeps`만큼 진행하고, 커플러는 서로 다른 솔버의 엔티티가 맞닿는 곳에서 그 엔티티 사이의 힘을 주고받게 합니다. 엔티티의 재질이 그 엔티티를 담당할 솔버를 결정합니다.
+
+[커플링](../../guides/physics/coupling/index.mdx)은 커플러를 고르는 방법을, [미분 가능 시뮬레이션(differentiable simulation)](../differentiable-simulation.mdx)은 그래디언트가 스텝을 거슬러 흐르는 방식을 설명합니다.

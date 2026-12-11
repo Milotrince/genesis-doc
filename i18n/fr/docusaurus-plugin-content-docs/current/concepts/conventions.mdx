@@ -1,0 +1,117 @@
+---
+sidebar_position: 1
+source_hash: 83465fd8df14
+---
+
+# Conventions
+
+## Système de coordonnées et rotations {/* #coordinate-system-and-rotations */}
+
+<RotationExplorer />
+
+Genesis World utilise un repère du monde direct, avec l'axe Z vers le haut. Les axes en pointillés de la figure sont les axes du monde, vus du côté de la [caméra par défaut de la visionneuse](api:gs.options.ViewerOptions.camera_pos), qui regarde l'origine depuis `+X` : `+X` pointe vers l'observateur, `+Y` vers sa droite, et `+Z` vers le haut. La gravité pointe vers `-Z`.
+
+Une rotation est soit un quaternion, soit un jeu d'angles d'Euler, et la figure convertit l'un en l'autre quand vous faites glisser les curseurs. Les axes en trait plein sont le repère tourné.
+
+- **Les quaternions** s'écrivent `(w, x, y, z)` : `w` est la partie scalaire et `x, y, z` la partie vectorielle, dans la convention de Hamilton avec le scalaire en premier. Chaque API qui prend ou renvoie un quaternion utilise cet ordre.
+- **Les angles d'Euler** sont extrinsèques x-y-z, en degrés, comme dans SciPy : tournez autour de l'axe X du monde, puis de l'axe Y du monde, puis de l'axe Z du monde. Les morphs les prennent sous forme de `euler`, et `quat` l'emporte sur `euler` quand vous donnez les deux.
+
+```python
+# 90 degrees about +Z, written both ways
+gs.morphs.Box(size=(0.1, 0.1, 0.1), euler=(0, 0, 90))
+gs.morphs.Box(size=(0.1, 0.1, 0.1), quat=(0.7071, 0.0, 0.0, 0.7071))  # (w, x, y, z)
+```
+
+[`gs.euler_to_quat`](api:gs.euler_to_quat) convertit ces angles d'Euler en quaternion. Dans l'autre sens, passez la même convention à [`gs.quat_to_xyz`](api:gs.quat_to_xyz) sous la forme `gs.quat_to_xyz(quat, rpy=True, degrees=True)` : avec ses arguments par défaut, il renvoie des angles intrinsèques en radians.
+
+## Gravité {/* #gravity */}
+
+La [gravité](api:gs.options.SimOptions.gravity) vaut par défaut `(0, 0, -9.81)`, soit 9,81 m/s² selon `-Z`. Réglez-la pour toute la scène avec `gs.options.SimOptions(gravity=...)`, ou pour un solveur avec le champ `gravity` de ses options. Modifiez-la à l'exécution par le solveur, par exemple `scene.rigid_solver.set_gravity(gravity, envs_idx)`. [Système d'options](../guides/using-the-api/options-system.mdx#global-and-per-solver-settings) explique comment les deux niveaux se combinent.
+
+## Unités {/* #units */}
+
+Genesis World ne convertit aucune unité, et toutes ses valeurs par défaut sont en unités SI. Donnez donc chaque valeur en SI :
+
+- **Longueur** en mètres, **masse** en kilogrammes, **temps** en secondes.
+- **Angles** en radians, sauf les angles d'Euler d'un morph, qui sont en degrés.
+- **Grandeurs dérivées** en conséquence : masse volumique en kg/m³, force en newtons, couple en newtons-mètres, accélération en m/s².
+
+Le [pas de temps](api:gs.options.SimOptions.dt) est une durée en secondes :
+
+```python
+gs.options.SimOptions(dt=0.01)  # seconds
+```
+
+Quelques API utilisent une unité mieux adaptée à leur domaine. Les hélices d'un drone prennent leur vitesse en tr/min, et le capteur de grille de température renvoie des degrés Celsius. Leurs pages et leurs docstrings précisent l'unité.
+
+## Formes des tenseurs et lots {/* #tensor-shapes-and-batching */}
+
+Une scène construite avec `n_envs > 0` exécute autant d'[environnements parallèles](../guides/get-started/parallel-simulation.mdx), et chaque valeur propre à un environnement gagne une dimension de lot en tête. Nous écrivons les formes avec la dimension de lot entre crochets :
+
+```text
+distances  # shape ([n_envs,] n_probes)
+points     # shape ([n_envs,] n_probes, 3)
+```
+
+`[n_envs,]` signifie que la dimension est présente quand la scène est construite avec `n_envs > 0`, et absente sinon. Une scène construite avec `scene.build(n_envs=4096)` renvoie des tenseurs dont la dimension de tête vaut 4096. Une scène construite sans `n_envs` n'a pas de dimension de lot, ce qui diffère d'une dimension de lot de taille 1.
+
+## Arguments d'indice {/* #index-arguments */}
+
+`envs_idx` et les arguments d'indice d'une entité (entity), soit `dofs_idx_local`, `links_idx_local`, `qs_idx_local` et leurs semblables, acceptent les mêmes formes :
+
+- un entier, un `range` ou un `slice`
+- une liste, un tuple, un tableau NumPy ou un tenseur PyTorch d'indices
+- un tableau ou un tenseur booléen, utilisé comme masque, qui doit couvrir toute la dimension dans laquelle il sélectionne
+- `None`, qui sélectionne tout, et qui est la valeur par défaut
+
+Les indices négatifs comptent à partir de la fin, comme en Python : `envs_idx=-1` est donc le dernier environnement. [Nommage et indexation](../guides/using-the-api/naming-and-indexing.mdx) explique la différence entre indices locaux et globaux.
+
+## Types de données et précision {/* #data-types-and-precision */}
+
+L'API renvoie des **tenseurs PyTorch** sur le périphérique que `gs.init()` a choisi, `gs.device`. Leur dtype suit la précision de `gs.init()` :
+
+- **Les flottants** sont `float32` avec `precision="32"`, et `float64` avec `precision="64"`.
+- **Les indices** (d'entités, de segments, de degrés de liberté (dof) et d'environnements) sont `int32` quelle que soit la précision.
+
+`gs.init()` ne modifie ni le dtype ni le périphérique par défaut de PyTorch. Créez vos propres tenseurs avec `dtype=gs.tc_float` (ou `gs.tc_int`) et `device=gs.device`, pour qu'ils correspondent à ce que renvoie l'API et n'exigent aucune copie. [Initialisation et backends](../guides/using-the-api/initialization.mdx) explique comment choisir la précision.
+
+## Conversion d'axes à l'import {/* #axis-conversion-at-import-time */}
+
+Les formats de maillage ne s'accordent pas sur l'axe vertical, et OBJ et STL ne l'enregistrent pas du tout. L'option `file_meshes_are_zup` d'un morph de fichier indique la convention que suivent ses maillages :
+
+- **`True` :** le maillage a l'axe Z vers le haut, et Genesis World charge ses coordonnées telles quelles.
+- **`False` :** le maillage a l'axe Y vers le haut, et Genesis World le convertit avec `(X, Y, Z) → (X, -Z, Y)`.
+
+Non renseignée sur [`gs.morphs.Mesh`](api:genesis.options.morphs.Mesh), l'option suit le format. Un fichier glTF (`.gltf`, `.glb`) a l'axe [Y vers le haut par spécification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units) : Genesis World le convertit donc, et charge tous les autres formats avec l'axe Z vers le haut. Un morph URDF ou MJCF charge les maillages qu'il référence avec l'axe Z vers le haut, sauf si vous passez `file_meshes_are_zup=False`. Une scène USD enregistre son propre axe vertical, et [`gs.morphs.USD`](api:genesis.options.morphs.USD) ne prend donc pas cette option.
+
+```python
+obj = scene.add_entity(
+    gs.morphs.Mesh(
+        file="my_obj_file.obj",
+        file_meshes_are_zup=False,  # Y-up mesh, converted to Z-up on import
+    ),
+)
+obj.vgeoms[0].vmesh.metadata["imported_as_zup"]  # False: the Y-up conversion ran
+```
+
+Blender écrit un glTF avec l'axe Z vers le haut quand vous décochez son option d'export **+Y Up**. Réexportez-le avec **+Y Up**, sa valeur par défaut, plutôt que de passer `file_meshes_are_zup=True` : sur un fichier glTF, Genesis World respecte cette option en ajoutant une rotation de compensation à l'`offset_quat` du morph.
+
+### Une seule correspondance pour l'axe Y vers le haut {/* #one-y-up-mapping */}
+
+Plusieurs rotations envoient un maillage à l'axe Y vers le haut sur l'axe Z vers le haut, et elles diffèrent par l'axe qu'elles considèrent comme l'avant. Deux maillages étiquetés « Y vers le haut » peuvent donc s'importer avec des orientations différentes. Nous utilisons une seule correspondance, `(X, Y, Z) → (X, -Z, Y)`, qui est **Y vers le haut, -Z vers l'avant**. C'est la valeur par défaut des exportateurs de Blender, un outil courant pour les assets de robotique. Un maillage exporté depuis Blender avec ses réglages par défaut arrive donc avec l'orientation que vous voyiez dans Blender. Un fichier glTF y parvient de lui-même, et un fichier OBJ ou STL, ou un maillage référencé par un URDF, y parvient avec `file_meshes_are_zup=False`.
+
+<Figure src="/media/images/blender_gltf_export.png" alt="Panneau de l'exportateur glTF de Blender avec l'option de transformation +Y Up activée">
+  L'exportateur glTF de Blender avec **+Y Up** activé, sa valeur par défaut. Genesis World convertit le fichier à l'import, sans option à régler.
+</Figure>
+
+<Figure src="/media/images/blender_yup_export.png" alt="Panneau de l'exportateur Wavefront OBJ de Blender montrant les réglages d'axe vertical et d'axe avant">
+  L'exportateur OBJ de Blender fixe l'axe vertical et l'axe avant. Pour Y vers le haut et -Z vers l'avant, chargez le fichier avec `file_meshes_are_zup=False`. Pour Z vers le haut, gardez la valeur par défaut.
+</Figure>
+
+Le manuel de Blender documente les réglages de transformation des exportateurs [glTF](https://docs.blender.org/manual/en/2.83/addons/import_export/scene_gltf2.html#transform), [OBJ](https://docs.blender.org/manual/en/4.0/files/import_export/obj.html#object-properties) et [STL](https://docs.blender.org/manual/fr/3.6/addons/import_export/mesh_stl.html#transform).
+
+## Voir aussi {/* #see-also */}
+
+- [Physique](./physics/index.mdx) : les modèles et les algorithmes des solveurs.
+- [Chargement d'assets](../guides/assets/loading-assets.mdx) : les morphs et les fichiers de modèle en pratique.
+- [Initialisation et backends](../guides/using-the-api/initialization.mdx) : le backend, le périphérique et la précision.

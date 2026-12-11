@@ -1,0 +1,135 @@
+---
+sidebar_position: 1
+source_hash: e5bf53968d0c
+---
+
+# 编写高效的强化学习环境
+
+一块 GPU 上跑着数千个环境时，训练循环的吞吐量与其说取决于 `env.step()` 计算了什么，不如说取决于它多频繁地让 CPU 等待 GPU。你的环境代码以 Python 形式在 CPU 上运行，并把工作排入 GPU 的队列：`scene.step()` 和每一个张量运算都会在 GPU 执行它们之前就返回。只排入批量工作的步进让 GPU 一直忙碌，而第一个需要在 CPU 上取得数值的操作会让整条流水线停下来：
+
+<Diagram id="gpu-sync" />
+
+本页通篇以四足运动环境 [`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) 为参考。它构建 `n_envs` 份 Go2 机器人副本（见[并行仿真](../get-started/parallel-simulation.mdx)），其 `step` 从不与主机同步。
+
+## 性能模型 {/* #performance-model */}
+
+有三种习惯会损失吞吐量，而且更快的物理计算也弥补不回来：
+
+- **主机与设备同步：** 任何需要在 CPU 上取得张量数值的操作，都会阻塞到 GPU 清空队列为止。这包括 `.item()`、`.cpu()`、`.tolist()`、`bool(t)`、`print(t)`，以及输出大小取决于数据的 `.nonzero()`。每步一次，累积数千步，就会占据大部分墙钟时间。
+- **内存分配：** 在循环内创建的张量，无论来自 `torch.zeros()`、`torch.tensor()` 还是非原地运算，都要经过 CUDA 缓存分配器，而分配器在需要查找或释放内存时可能触发同步。
+- **对环境的 Python 循环：** 对环境做 `for` 循环，启动的 kernel 数是单次批量运算的 `n_envs` 倍，每次启动的固定开销会压过实际计算。
+
+三者的解决办法相同：对形状为 `([n_envs,] ...)` 的整块张量进行运算，让它们留在设备上，并且绝不在步进循环内把数值读回主机。
+
+## 让张量留在设备上 {/* #keep-tensors-on-the-device */}
+
+在 Genesis World 的设备上、用它的 dtype 分配每个缓冲区，这样之后就不需要搬移或转换。`gs.device` 是当前后端的设备，`gs.tc_float`、`gs.tc_int` 和 `gs.tc_bool` 是与 `gs.init()` 设定的精度相匹配的 torch dtype：
+
+```python title="examples/locomotion/go2_env.py"
+self.base_lin_vel = torch.empty((self.num_envs, 3), dtype=gs.tc_float, device=gs.device)
+# ...
+self.reset_buf = torch.ones((self.num_envs,), dtype=gs.tc_bool, device=gs.device)
+self.episode_length_buf = torch.empty((self.num_envs,), dtype=gs.tc_int, device=gs.device)
+```
+
+通过批量 getter 读取实体（entity）状态，它们返回设备上的张量，可以直接送入下一步运算。这里 `base_pos` 的形状为 `(n_envs, 3)`，`dof_pos` 和 `dof_vel` 的形状为 `(n_envs, n_motors)`：
+
+```python title="examples/locomotion/go2_env.py"
+self.base_pos = self.robot.get_pos()
+# ...
+self.dof_pos = self.robot.get_dofs_position(self.motors_dof_idx)
+self.dof_vel = self.robot.get_dofs_velocity(self.motors_dof_idx)
+```
+
+一次步进通常读取的刚体实体 getter 有 `get_pos` 和 `get_quat`（基座位姿，世界坐标系）、`get_vel` 和 `get_ang`（基座线速度和角速度），以及 `get_dofs_position` 和 `get_dofs_velocity`。要读取多个传感器，调用一次 `scene.read_sensors()` 或 `entity.read_sensors()`，它为每个传感器类别返回一个批量张量，而不要对每个传感器调用 `sensor.read()`（见[传感器](../sensing/index.mdx)）。
+
+## 预分配缓冲区并原地写入 {/* #preallocate-buffers-and-write-in-place */}
+
+`step` 和 `reset` 要写入的每个张量，都在 `__init__` 中按最终形状和 dtype 分配一次。每步都会被覆盖的缓冲区用 `torch.empty()`，因为清零是白费功夫；初始值有意义的地方，例如累加器，用 `torch.zeros()`。
+
+之后写入已有的存储。原地写入不分配任何内存，并保持张量的身份不变；当日志器、记录器或观测构建器持有它的视图时，这一点很重要：
+
+| 操作 | 写入内容 |
+|---|---|
+| `buf.zero_()`, `buf.fill_(x)` | 整个缓冲区 |
+| `dst.copy_(src)` | 把 `src` 写入 `dst` |
+| `buf.masked_fill_(mask, x)` | 在布尔掩码为真处写入 `x` |
+| `torch.where(mask, a, b, out=dst)` | 掩码为真处取 `a`，其余处取 `b`，写入 `dst` |
+
+Go2 环境的奖励遵循这种模式：先把 `rew_buf` 原地清零，再把每一项累加进去。循环只遍历少数几个奖励项，每一项都是对所有环境的一次批量运算：
+
+```python title="examples/locomotion/go2_env.py"
+self.rew_buf.zero_()
+for name, reward_func in self.reward_functions.items():
+    rew = reward_func() * self.reward_scales[name]
+    self.rew_buf += rew
+    self.episode_sums[name] += rew
+```
+
+## 用布尔掩码选择环境 {/* #select-environments-with-boolean-masks */}
+
+终止判断是同步最容易混进来的地方：`condition.nonzero()` 必须在主机上得知它返回多少个索引。全程把选择保持为形状为 `(n_envs,)` 的布尔掩码。用批量比较构建它，用 `|=` 合并条件，并把它作为 `envs_idx` 传入；Genesis World 的每个 setter 都接受掩码形式的 `envs_idx`：
+
+```python title="examples/locomotion/go2_env.py"
+self.reset_buf = self.episode_length_buf > self.max_episode_length
+self.reset_buf |= torch.abs(self.base_euler[:, 1]) > self.env_cfg["termination_if_pitch_greater_than"]
+self.reset_buf |= torch.abs(self.base_euler[:, 0]) > self.env_cfg["termination_if_roll_greater_than"]
+self.reset_buf |= self.scene.get_error_envs_mask()
+```
+
+最后一行把数值失败也纳入进来。[`scene.get_error_envs_mask()`](api:genesis.engine.scene.Scene.get_error_envs_mask) 返回自上次重置以来有求解器报告错误（例如 NaN 或接触溢出）的环境。被标记的错误会在下一次步进开始时抛出异常，直到该环境被重置，或由 [`scene.clear_errno(envs_idx)`](api:genesis.engine.scene.Scene.clear_errno) 清除。把这些环境和回合结束的环境一起重置，可以避免单个发散的环境让整个批次崩溃。
+
+## 不同步地重置 {/* #reset-without-synchronizing */}
+
+重置把初始状态写入选中的环境。把布尔掩码和一个预分配的源张量传给 setter：
+
+```python title="examples/locomotion/go2_env.py"
+self.robot.set_qpos(self.init_qpos, envs_idx=envs_idx, zero_velocity=True)
+```
+
+[`zero_velocity=True`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_qpos) 在同一次写入中清零速度，省去第二次 setter 调用。按完全重置或部分重置分支一次。要重置所有环境，传入 `envs_idx=None`，这会走 setter 的整体覆盖路径，也让你可以用 `zero_()` 和 `fill_()` 清空自己的缓冲区，而不必用掩码写入：
+
+```python title="examples/locomotion/go2_env.py"
+if envs_idx is None:
+    # ...
+    self.actions.zero_()
+    # ...
+    self.episode_length_buf.zero_()
+    self.reset_buf.fill_(True)
+else:
+    # ...
+    self.actions.masked_fill_(envs_idx[:, None], 0.0)
+    # ...
+    self.episode_length_buf.masked_fill_(envs_idx, 0)
+    self.reset_buf.masked_fill_(envs_idx, True)
+```
+
+要在部分环境中恢复已保存的状态，调用 `scene.reset(state, envs_idx=mask)`。
+
+## 施加指令 {/* #apply-commands */}
+
+Go2 策略为每个受驱动的关节输出一个动作，环境对其缩放并加上默认位姿的偏移，得到位置目标：
+
+```python title="examples/locomotion/go2_env.py"
+target_dof_pos = exec_actions * self.env_cfg["action_scale"] + self.default_dof_pos
+self.robot.control_dofs_position(target_dof_pos[:, self.actions_dof_idx], slice(6, 18))
+```
+
+第二个参数 `dofs_idx_local` 选择要驱动的自由度（dof）。`slice` 表示一段连续范围，无需通过索引张量去 gather。Go2 的 12 个受驱动自由度排在它的 6 个基座自由度之后，因此环境在初始化时计算一次 `actions_dof_idx = torch.argsort(self.motors_dof_idx)`，把按关节名称排序的策略输出重排为该 slice 的自由度顺序。
+
+像 `a * scale + b` 这样的表达式会为结果分配内存。在必须保持缓冲区身份的地方，用 `out=` 参数在预分配的张量中构建目标。改变形状的运算，例如用 `torch.concatenate` 拼装观测，必然要分配内存，保持原样即可。
+
+刚体实体的指令有：用于 PD 目标和力的 `control_dofs_position`、`control_dofs_velocity` 和 `control_dofs_force`，以及直接写入状态的 `set_dofs_position`、`set_dofs_velocity` 和 `set_qpos`。
+
+## 性能模式 {/* #performance-mode */}
+
+环境定型之后，用 `gs.init(performance_mode=True)` 初始化。Genesis World 随后针对场景固定的张量形状编译 kernel，步进更快，但场景一变就要重新编译。长时间训练时打开它，开发期间保持关闭，详见[初始化与后端](../using-the-api/initialization.mdx)。
+
+## 用性能分析器验证 {/* #verifying-with-the-profiler */}
+
+测量同步发生在哪里，而不是去猜。几步的 trace 会把它们显示为kernel 启动之间的空隙，即 GPU 在等待 CPU 的地方。[性能分析](./profiling.mdx#timing-gpu-kernels-with-the-pytorch-profiler)介绍如何生成 trace 以及如何阅读。
+
+## 另请参阅 {/* #see-also */}
+
+- [域随机化（domain randomization）](../policy-training/domain-randomization.mdx)：在各环境间改变物理参数，同时保持步进无同步。
+- [用强化学习（reinforcement learning）训练运动策略](../policy-training/examples/locomotion.mdx)：完整训练流程中的 Go2 环境。

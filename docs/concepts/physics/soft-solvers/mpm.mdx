@@ -1,0 +1,181 @@
+---
+sidebar_position: 1
+---
+
+# MPM
+
+The Material Point Method (MPM) simulates continuum materials with two representations at once: particles carry the mass, the velocity and the deformation of the material, and a background grid resolves the forces between them. Every substep moves the state from the particles to the grid and back:
+
+<Diagram id="mpm-substep" />
+
+The grid has no memory: Genesis World clears it after every substep, so the particles hold the whole state. Because the grid computes the forces, particles of different materials interact through it without any contact detection, and a material can fracture, flow, or merge freely. One MPM solver therefore runs elastic solids, plastics, sand, snow, liquids, and muscles side by side. [Deformation and stress](./index.mdx#deformation-and-stress) introduces the deformation gradient $\mathbf F$, its determinant $J$, the Lamé coefficients $\mu$ and $\lambda$, and the singular value decomposition $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$.
+
+## Particles and grid
+
+When you add an entity with an MPM material, the solver fills its morph with particles about `particle_size` apart, placed by the `sampler` of the material. Each particle $p$ stands for a volume $V_p$ equal to `particle_size` cubed and has the mass $m_p = \rho V_p$. Its state is:
+
+- **Position and velocity:** $\mathbf x_p$ and $\mathbf v_p$.
+- **Affine velocity field:** $\mathbf C_p$, a 3×3 matrix that approximates how the velocity varies around the particle. It carries the rotation and the shear of the neighborhood from one substep to the next, which a single velocity per particle would lose.
+- **Deformation gradient:** $\mathbf F_p$, from the rest shape to the current shape of the neighborhood.
+- **Plastic volume ratio:** $J^P_p$, read by the snow and sand models.
+
+The grid is a regular lattice of cells of size $\Delta x$ that covers the simulation domain. A particle exchanges with the 3×3×3 nodes around it, weighted by the quadratic B-spline $w_{ip}$ of its distance to each node $i$. The weights sum to one and vary smoothly as the particle moves, so a particle that crosses a cell boundary does not cause a jump in force.
+
+## One substep
+
+Genesis World implements moving least squares MPM (MLS-MPM), which uses $\mathbf C_p$ both to transfer the velocity field between particles and grid, as affine particle-in-cell (APIC) does, and to discretize the stress.
+
+### Deformation and stress
+
+The substep first advects the deformation gradient of each particle by its affine velocity field:
+
+$$\mathbf F^\text{trial}_p = (\mathbf I + \Delta t\, \mathbf C_p)\, \mathbf F_p.$$
+
+The material of the particle then applies its return mapping, which turns $\mathbf F^\text{trial}_p$ into the new $\mathbf F_p$ and updates $J^P_p$. An elastic material keeps $\mathbf F^\text{trial}_p$ unchanged, while a plastic one projects it back inside its yield surface. Finally the material gives the Kirchhoff stress $\boldsymbol\tau_p$ of the particle. When no material in the scene reads the singular value decomposition and the scene is not differentiable, the solver skips the decomposition and takes $J$ from the determinant of $\mathbf F^\text{trial}_p$.
+
+### Particle to grid
+
+Each particle scatters its mass and momentum to the nodes of its stencil. The stress enters as a momentum that the particle adds over the substep:
+
+$$
+m_i = \sum_p w_{ip}\, m_p, \qquad
+(m\mathbf v)_i = \sum_p w_{ip} \Big[ m_p \mathbf v_p + \big( m_p \mathbf C_p - \Delta t\, V_p \tfrac{4}{\Delta x^2}\, \boldsymbol\tau_p \big)(\mathbf x_i - \mathbf x_p) \Big].
+$$
+
+### Grid update
+
+Each node with mass turns its momentum into a velocity and adds gravity, $\mathbf v_i = (m\mathbf v)_i / m_i + \Delta t\, \mathbf g$, then any [force field](../../../guides/physics/force-fields.mdx). The legacy coupler, the default, runs this update, because the grid is where MPM exchanges momentum with the other solvers:
+
+- **Rigid geoms:** a node near a coupled rigid geom takes the collision velocity. Relative to the geom, the coupler reflects the velocity into it, scaled by [`coup_restitution`](api:genesis.engine.materials.rigid.Rigid.coup_restitution), reduces the tangential velocity by [`coup_friction`](api:genesis.engine.materials.rigid.Rigid.coup_friction) times that normal velocity, and applies the opposite momentum change to the link. The influence of the geom decays as $\min(e^{-d/s}, 1)$ with the signed distance $d$ from its surface, where $s$ is [`coup_softness`](api:genesis.engine.materials.rigid.Rigid.coup_softness).
+- **SPH and PBD particles:** the nodes and the particles inside a cell exchange momentum.
+- **Walls:** the velocity component into a wall of the domain is set to zero, and the components along the wall are kept.
+
+[`rigid_mpm`](api:gs.options.LegacyCouplerOptions.rigid_mpm), [`mpm_sph`](api:gs.options.LegacyCouplerOptions.mpm_sph), [`mpm_pbd`](api:gs.options.LegacyCouplerOptions.mpm_pbd), and [`fem_mpm`](api:gs.options.LegacyCouplerOptions.fem_mpm) of [`gs.options.LegacyCouplerOptions`](api:gs.options.LegacyCouplerOptions) enable each exchange. [Coupling](../../../guides/physics/coupling/index.mdx) describes them from the user side.
+
+### Grid to particle
+
+Each particle gathers the new velocity and affine field from its stencil, then moves:
+
+$$
+\mathbf v_p = \sum_i w_{ip}\, \mathbf v_i, \qquad
+\mathbf C_p = \tfrac{4}{\Delta x^2} \sum_i w_{ip}\, \mathbf v_i (\mathbf x_i - \mathbf x_p)^\top, \qquad
+\mathbf x_p \leftarrow \mathbf x_p + \Delta t\, \mathbf v_p.
+$$
+
+A particle that reaches a wall stops there. A velocity that is not finite flags its environment, which keeps the state it had before the substep, and the next `scene.step()` raises an error that asks for a shorter substep or different material parameters.
+
+## Materials
+
+Each MPM material is a return mapping and a stress. The figure below runs the same substep and the same models in 2D, where the factor 3 of the volumetric terms becomes 2, on a block dropped onto a rigid floor. Change the parameters while the block moves to see their effect, and lengthen the substep to see where the explicit integration diverges:
+
+<MpmPlayground />
+
+All materials take Young's modulus `E`, Poisson's ratio `nu`, and the density `rho`, from which Genesis World derives $\mu$ and $\lambda$. You can also give `mu` and `lam` directly.
+
+### Elastic
+
+[`gs.materials.MPM.Elastic`](api:genesis.engine.materials.MPM.elastic.Elastic) keeps $\mathbf F^\text{trial}$ as it is and selects its stress with [`model`](api:genesis.engine.materials.MPM.elastic.Elastic.model):
+
+- **`"corotation"`:** fixed corotated, $\psi = \mu\lVert \mathbf F - \mathbf R\rVert_F^2 + \tfrac{\lambda}{2}(J-1)^2$ with the rotation $\mathbf R = \mathbf U \mathbf V^\top$. The energy measures the distance from the nearest rotation, so a body that rotates without deforming carries no stress.
+- **`"neohooken"`:** Neo-Hookean, $\psi = \tfrac{\mu}{2}(\operatorname{tr}(\mathbf F^\top \mathbf F) - 3) - \mu \ln J + \tfrac{\lambda}{2}(\ln J)^2$. It reads $\mathbf F$ and $J$ alone and needs no singular value decomposition, so it costs less per particle. Its energy grows without bound as $J \to 0$, which resists strong compression, and it is undefined for an inverted particle.
+
+The Kirchhoff stresses that the solver evaluates are:
+
+$$
+\boldsymbol\tau_\text{corot} = 2\mu(\mathbf F - \mathbf R)\mathbf F^\top + \lambda J(J-1)\,\mathbf I,
+\qquad
+\boldsymbol\tau_\text{NH} = \mu\,\mathbf F \mathbf F^\top + (\lambda \ln J - \mu)\,\mathbf I.
+$$
+
+An elastic body has no damping in its model, so a dropped block keeps bouncing and vibrating, as in the figure.
+
+### Elasto-plastic
+
+[`gs.materials.MPM.ElastoPlastic`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic) applies a return mapping to the singular values of $\mathbf F^\text{trial}$, then the fixed corotated stress of the projected $\mathbf F$, whose volume term keeps the $J$ of $\mathbf F^\text{trial}$. [`use_von_mises`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic.use_von_mises) selects the yield criterion:
+
+- **von Mises** (`use_von_mises=True`): the return mapping reads the Hencky strain $\boldsymbol\varepsilon = \ln \boldsymbol\Sigma$, with each singular value bounded below by 0.05, and its deviatoric part $\hat{\boldsymbol\varepsilon} = \boldsymbol\varepsilon - \tfrac{1}{3}\operatorname{tr}(\boldsymbol\varepsilon)$. Once $\Delta\gamma = \lVert\hat{\boldsymbol\varepsilon}\rVert - \tau_Y / (2\mu)$ is positive, with $\tau_Y$ the [`von_mises_yield_stress`](api:genesis.engine.materials.MPM.elasto_plastic.ElastoPlastic.von_mises_yield_stress), it moves the strain back to the yield surface, $\boldsymbol\varepsilon \leftarrow \boldsymbol\varepsilon - \Delta\gamma\, \hat{\boldsymbol\varepsilon} / \lVert\hat{\boldsymbol\varepsilon}\rVert$. The projection changes the shape alone, so the volume stays elastic, and the body dents like clay or metal.
+- **Clamped singular values** (`use_von_mises=False`): each singular value is clamped to $[1 - \texttt{yield\_lower},\ 1 + \texttt{yield\_higher}]$, which caps the elastic compression and stretch. Any deformation beyond these bounds becomes permanent.
+
+### Sand
+
+[`gs.materials.MPM.Sand`](api:genesis.engine.materials.MPM.sand.Sand) is a Drucker-Prager model for granular media without cohesion. Its stress is St. Venant-Kirchhoff in the Hencky strain, $\boldsymbol\tau = \mathbf U\,\big(2\mu \ln\boldsymbol\Sigma + \lambda \operatorname{tr}(\ln\boldsymbol\Sigma)\,\mathbf I\big)\,\mathbf U^\top$. The return mapping sums the volumetric strain $\operatorname{tr}\boldsymbol\varepsilon$ with the volume the particle gained in earlier substeps, stored in $J^P$:
+
+- **Expansion** (the sum is positive): the particle separates from its neighbors. Its singular values reset to 1, so it carries no stress, and $J^P$ stores the gained volume.
+- **Compression:** the particle resists shear up to a cone whose slope grows with the pressure. The solver projects the strain onto the cone with $\Delta\gamma = \lVert\hat{\boldsymbol\varepsilon}\rVert + \tfrac{3\lambda + 2\mu}{2\mu}\, \operatorname{tr}(\boldsymbol\varepsilon)\, \alpha$, and $J^P$ returns to zero.
+
+The slope $\alpha = \sqrt{2/3}\; 2\sin\phi / (3 - \sin\phi)$ follows from the [`friction_angle`](api:genesis.engine.materials.MPM.sand.Sand.friction_angle) $\phi$, in degrees. A larger angle makes a steeper pile, and a small one lets the sand flow almost like a liquid.
+
+### Snow
+
+[`gs.materials.MPM.Snow`](api:genesis.engine.materials.MPM.snow.Snow) is the elasto-plastic material with clamped singular values, and it hardens as it compacts. The clamp scales $J^P$ by the volume it removes, $J^P \leftarrow J^P \prod_k \sigma_k / \hat\sigma_k$ with $\hat\sigma_k$ the clamped singular values, and the stress multiplies $\mu$ and $\lambda$ by
+
+$$h = e^{10(1 - J^P)}.$$
+
+A compressed particle has $J^P < 1$ and grows stiffer, so snow packs into a solid that holds its shape, while stretched snow softens and crumbles. `Snow(use_von_mises=True)` raises an error.
+
+### Liquid
+
+[`gs.materials.MPM.Liquid`](api:genesis.engine.materials.MPM.liquid.Liquid) is weakly compressible. Its return mapping discards the shape part of $\mathbf F$ and keeps the volume, $\mathbf F \leftarrow J^{1/3}\, \mathbf I$, so no shear accumulates from one substep to the next. The pressure comes from $\lambda J(J-1)$, so `E` and `nu` set how much the liquid compresses under its own weight: a stiffer liquid compresses less but needs a shorter substep.
+
+[`viscous`](api:genesis.engine.materials.MPM.liquid.Liquid.viscous) selects the shear term. With `viscous=False`, the default, the material sets $\mu = 0$. With `viscous=True`, it keeps the corotated term $2\mu(\mathbf F^\text{trial} - \mathbf R)\mathbf F^{\text{trial}\top}$ of the deformation within one substep. That term resists the rate of shear like a viscosity, and the liquid flows more slowly.
+
+### Muscle
+
+[`gs.materials.MPM.Muscle`](api:genesis.engine.materials.MPM.muscle.Muscle) adds an active stress along the fiber direction $\mathbf m$ of each particle to an elastic stress, which [`model`](api:genesis.engine.materials.MPM.muscle.Muscle.model) selects as for `Elastic`:
+
+$$\boldsymbol\tau = \boldsymbol\tau_\text{elastic} + E\, a\, \mathbf F \mathbf m \mathbf m^\top \mathbf F^\top,$$
+
+where $a$ is the actuation of the particle, which you set at each step for each of the [`n_groups`](api:genesis.engine.materials.MPM.muscle.Muscle.n_groups) fiber groups. [Muscle actuation](../../../guides/physics/muscle-actuation.mdx) covers the control loop.
+
+## Solver options
+
+The options of [`gs.options.MPMOptions`](api:gs.options.MPMOptions) set the resolution, the extent and the coupling of the grid. Pass them to the scene as `mpm_options`:
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=1e-2, substeps=32),
+    mpm_options=gs.options.MPMOptions(
+        lower_bound=(-0.5, -0.5, 0.0),  # meters
+        upper_bound=(0.5, 0.5, 1.0),
+    ),
+)
+```
+
+### Grid density and particle size
+
+[`grid_density`](api:gs.options.MPMOptions.grid_density) is the number of cells per meter, so $\Delta x = 1/\texttt{grid\_density}$. [`particle_size`](api:gs.options.MPMOptions.particle_size) defaults to $0.01 \cdot 64 / \texttt{grid\_density}$ m, which keeps about 1.6 particles per cell along each axis: 1 cm particles in 1.56 cm cells at the default density of 64. A finer grid resolves thinner features and sharper contact. It also multiplies the number of cells and the number of particles by the cube of the refinement, and it shortens the stable substep.
+
+### Domain
+
+[`lower_bound`](api:gs.options.MPMOptions.lower_bound) and [`upper_bound`](api:gs.options.MPMOptions.upper_bound) delimit the box the grid covers, in meters, rounded to whole cells. The particles stay three cells inside it, where the stencil of a particle still lies in the grid, so the walls the particles meet are slightly inside the bounds you give. The grid takes memory for the whole box, and the grid update visits every cell of it in every substep, so keep the box as tight as the motion allows. A grid of more than $10^9$ cells raises an error.
+
+### Substep
+
+MPM integrates the stress explicitly, so the substep must be shorter than the time an elastic wave takes to cross a cell. At build time, the solver warns when the substep exceeds $2\times10^{-2}\,\Delta x$ s, which is 0.31 ms at the default grid density. The default `dt` of 10 ms then needs 32 substeps, as in the example above. A stiffer material, a larger `nu`, or a snow that has hardened needs an even shorter substep, and a substep that is too long makes the velocities diverge within a few steps, as in the figure.
+
+The substep is [`dt`](api:gs.options.SimOptions.dt) divided by [`substeps`](api:gs.options.SimOptions.substeps) of [`gs.options.SimOptions`](api:gs.options.SimOptions). [`MPMOptions.dt`](api:gs.options.MPMOptions.dt) sets it for the MPM solver directly, and must then divide the step an integer number of times. [Tuning simulation parameters](../../../guides/physics/tuning.mdx) explains how to choose both.
+
+### CPIC
+
+A rigid geom thinner than a cell, such as a knife blade, lets the grid momentum pass through it: the nodes on both sides of the blade take momentum from the same particles. [`enable_CPIC`](api:gs.options.MPMOptions.enable_CPIC) enables compatible particle-in-cell (CPIC), which separates them. Each particle remembers on which side of each coupled geom it lies. A node on the other side of a geom neither receives momentum from that particle nor gives it a velocity. The particle takes its collision velocity with the geom instead, and the link receives the reaction. CPIC costs a signed distance query per node of each stencil and per coupled geom, and a scene with CPIC is not differentiable: [`requires_grad=True`](api:gs.options.SimOptions.requires_grad) with `enable_CPIC=True` raises an error.
+
+## Further reading
+
+The free book [Physics-Based Simulation](https://phys-sim-book.github.io/) derives the method step by step:
+
+- [Spatial and temporal discretization](https://phys-sim-book.github.io/material-point-method/spatial-and-temporal-discretization/mpm_disc.html): particles, the grid, the transfers and the update of the deformation gradient.
+- [Beyond elasticity: plasticity and viscosity](https://phys-sim-book.github.io/material-point-method/beyond-elasticity-plasticity-and-viscosity/mpm_plasticity.html): the return mapping and the yield conditions.
+- [Drucker-Prager elastoplasticity](https://phys-sim-book.github.io/material-point-method/case-study-plastic-material-models/drucker_prager.html): the sand model, with code.
+
+## References
+
+- Stomakhin, A. et al. "A Material Point Method for Snow Simulation." SIGGRAPH 2013.
+- Jiang, C. et al. "The Affine Particle-In-Cell Method." SIGGRAPH 2015.
+- Klár, G. et al. "Drucker-Prager Elastoplasticity for Sand Animation." SIGGRAPH 2016.
+- Hu, Y. et al. "A Moving Least Squares Material Point Method with Displacement Discontinuity and Two-Way Rigid Body Coupling." SIGGRAPH 2018.
+
+## See also
+
+- [Deformables and fluids](../../../guides/physics/deformables-and-fluids.mdx): building and running a scene with MPM entities, the next step.
+- [Coupling](../../../guides/physics/coupling/index.mdx): how MPM exchanges forces with the rigid solver and the other soft solvers.
+- [MPMSolver](../../../api/engine/solvers/mpm-solver.mdx): the reference of `MPMOptions`.

@@ -1,0 +1,111 @@
+---
+sidebar_position: 3
+---
+
+# Naming and indexing
+
+Genesis World numbers things in two separate systems. **Identifiers** (`name`, `uid`) say which entity you mean, and **indices** (`*_idx_local`, `*_idx`) say which item of a solver's arrays a call reads or writes. Both are integers or strings that look valid anywhere, so passing one where the other belongs runs without error and addresses the wrong data.
+
+<Diagram id="naming-indexing" />
+
+## Identify an entity
+
+Every entity has three identifying attributes:
+
+| Attribute | Type | Assigned by | Use it to |
+|---|---|---|---|
+| `name` | `str` | you, or generated from the morph type and the uid | look the entity up in the scene |
+| `uid` | UID object | Genesis World, at creation | match an entity to the log, through `uid.short()` |
+| `idx` | `int` | Genesis World, in the order entities are added | address the entity's data, inside Genesis World |
+
+Pass `name` to `scene.add_entity` to choose it. Names are unique within a scene, so a name you choose is the most readable way to find the entity again. The log prints the short form of a uid, its first 7 characters, so use the uid to find an entity that a log message names. The naming tutorial [`examples/tutorials/entity_name.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/entity_name.py) shows all three:
+
+```python title="examples/tutorials/entity_name.py"
+box = scene.add_entity(
+    morph=gs.morphs.Box(
+        pos=(0, 0, 0.5),
+        size=(0.2, 0.2, 0.2),
+    ),
+)
+# ...
+ground = scene.add_entity(
+    morph=gs.morphs.Plane(),
+    name="ground",
+)
+# ...
+# Lookup by name
+retrieved = scene.get_entity(name="ground")
+# ...
+# Lookup by short UID (7-character prefix shown in terminal)
+short_uid = box.uid.short()
+retrieved = scene.get_entity(uid=short_uid)
+# ...
+# List all entity names
+print(f"All entity names: {scene.entity_names}")
+```
+
+[`scene.get_entity`](api:gs.Scene.get_entity) raises when no entity matches. Within a rigid entity, links and joints have names too, and [`entity.get_link(name=...)`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_link) and [`entity.get_joint(name=...)`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_joint) find them.
+
+## Local and global indices in the API
+
+[Local and global indexing](../../concepts/index.mdx#local-and-global-indexing) explains why each entity has a local numbering of its items, offset from the global numbering of its solver. The offset of a rigid entity is `dof_start` for dofs, `link_start` for links, and `q_start` for the position coordinates. A joint's two index properties show the shift:
+
+```python
+joint.dofs_idx  # range(joint.dof_start, joint.dof_end): global
+joint.dofs_idx_local  # the same range minus entity.dof_start: local
+```
+
+The name of an argument tells you which numbering it expects:
+
+- **Entity methods take local indices,** in arguments named `dofs_idx_local`, `links_idx_local`, and `qs_idx_local`. `None` selects every item of the entity.
+- **Solver methods take global indices,** in arguments named `dofs_idx`, `links_idx`, and so on. Use them to act on several entities in one call.
+- **`envs_idx` has one numbering.** It selects environments across the whole scene, for entity and solver methods alike. See [Parallel simulation](../get-started/parallel-simulation.mdx).
+
+```python
+franka.set_dofs_position(position, dofs_idx_local=motors_dof_idx)
+franka.get_links_pos(links_idx_local=[0, 1])
+scene.rigid_solver.get_dofs_position(dofs_idx=[franka.dof_start + 2])
+```
+
+:::note
+
+An index property without the `_local` suffix is global: a joint's `dof_start`, a link's `idx`, an entity's `idx`.
+
+:::
+
+[Conventions](../../concepts/conventions.mdx#index-arguments) lists the forms an index argument accepts: an integer, a range, a slice, a sequence, an array, a tensor, or a boolean mask.
+
+## Naming in the solver source
+
+The rest of this page maps the names you meet when you read the solvers under [`genesis/engine/solvers/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/solvers). You need none of it to use the public API.
+
+**Data structures** group the arrays of a solver by the kind of item and the role of the data. A class is named `<Items><Role>`, with the item kind in the plural: `DofsState`, `LinksInfo`, `GeomsInfo`. The rigid solver gathers them in `dyn_state` and `dyn_info`, so the velocity of each dof is `dyn_state.dofs.vel` and the damping of each dof is `dyn_info.dofs.damping`. Each array declares its role:
+
+| Role | Holds | Example |
+|---|---|---|
+| `STATE` | What the next step starts from: positions, velocities, commands | `dyn_state.dofs.ctrl_mode` |
+| `INFO` | Model parameters that the setters write: mass, friction, gains, limits | `dyn_info.dofs.damping` |
+| `DERIVED` | Values a step recomputes from the state and the model: link poses, contacts | `dyn_state.links.pos` |
+| `CONSTANT` | Values computed once at build time | the support tables of the collider |
+| `SCRATCH` | Temporary arrays that a step writes before it reads them | `particles_reordered` in the SPH solver |
+
+**Loop variables** in a kernel are named `i_<letter>`, after the item they index. They are global indices:
+
+| Variable | Indexes |
+|---|---|
+| `i_b` | the environment (batch) |
+| `i_e` | entity |
+| `i_l` | link |
+| `i_j` | joint |
+| `i_d` | dof |
+| `i_g` | geom, with `i_ga` and `i_gb` for the two geoms of a collision pair |
+| `i_v` | vertex |
+| `i_p` | particle |
+
+Start reading from [`rigid_solver.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/solvers/rigid/rigid_solver.py), its data structures in [`rigid/data.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/genesis/engine/solvers/rigid/data.py), and the entity classes under [`genesis/engine/entities/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/entities).
+
+## See also
+
+- [Conventions](../../concepts/conventions.mdx): axes, rotations, units, and tensor shapes.
+- [Control your robot](../get-started/control-your-robot.mdx): local dof indices in a control loop.
+- [RigidEntity](../../api/engine/entity/rigid-entity/rigid-entity-class.mdx) and [RigidJoint](../../api/engine/entity/rigid-entity/rigid-joint.mdx): the `*_idx_local` methods and the index properties.

@@ -1,0 +1,32 @@
+---
+sidebar_position: 4
+---
+
+# Recording and playback
+
+Genesis World records simulation data through a recorder framework: register a recorder with the scene, describe *what* to sample, then step the scene as usual. The recorder samples on its own schedule and either writes the data to a file or draws it in a live plot, so you never thread logging code through your step loop.
+
+For the recording workflow and worked examples, see [Recording data](../../guides/sensing/recorders.mdx).
+
+## Components
+
+- **Recorder:** the base class that processes each sampled value. See [Recorder](./recorder.mdx).
+- **RecorderManager:** the per-scene coordinator that drives every registered recorder as the scene builds, steps, and resets. See [RecorderManager](./recorder-manager.mdx).
+- **File writers:** `NPZFile`, `CSVFile`, and `VideoFile` persist data to disk, and `TrajectoryFile` records the scene itself for replay. See [File writers](./file-writers.mdx).
+- **Plotters:** `PyQtLinePlot`, `MPLLinePlot`, `MPLImagePlot`, and `MPLVectorFieldPlot` visualize data live and can save the animation. See [Plotters](./plotters.mdx).
+
+Every recorder options class is exported from `gs.recorders`.
+
+## Components reference
+
+## Shared options
+
+Every recorder options class inherits these fields from `RecorderOptions`.
+
+<ApiObject target="genesis.options.recorders.RecorderOptions" />
+
+## See also
+
+- [Recording data](../../guides/sensing/recorders.mdx): task-oriented guide to recording sensor and custom data.
+- [Visualization and rendering](../visualization/index.mdx): cameras and other visual output.
+- [Engine](../engine/index.mdx): `scene.add_recorder`, `scene.start_recording`, and `scene.stop_recording`.

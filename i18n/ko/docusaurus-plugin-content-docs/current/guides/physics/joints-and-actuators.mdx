@@ -1,0 +1,71 @@
+---
+sidebar_position: 2
+source_hash: 969bff6e97ba
+---
+
+# 조인트와 액추에이터
+
+강체 엔티티(entity)의 각 **자유도**(**degree of freedom**, **dof**)에는 두 종류의 파라미터가 있습니다. 수동 파라미터는 조인트에 명령을 내리든 내리지 않든 작용하며, 강성, 감쇠, armature, 마찰 손실, 한계가 있습니다. 나머지는 그 자유도를 구동하는 PD 컨트롤러의 게인과 힘 범위입니다. Genesis World는 이 값을 URDF 또는 MJCF 파일에서 읽으며, `scene.build()` 이후에는 엔티티의 `set_dofs_*` 메서드로 어떤 값이든 덮어쓸 수 있습니다. 아래 그림은 조인트 하나를 PD 위치 제어로 1 rad 목표를 향해 강체 솔버와 같은 방식으로 스텝합니다. 로봇에 값을 설정하기 전에 타임스텝과 적분기를 골라 각 값이 하는 일을 확인합니다.
+
+<PDTuner />
+
+응답은 감쇠비 `kv / (2 sqrt(kp I))`를 따르며, 여기서 `I`는 조인트가 움직이는 관성입니다. 감쇠비가 1보다 작으면 오버슈트하며 진동하고, 1보다 크면 안정되기까지 더 오래 걸리며, 1이면 오버슈트 없이 가장 빠르게 안정됩니다. armature는 `I`에 더해지므로 조인트의 고유 진동수 `sqrt(kp / I)`를 낮춥니다. 따라서 가벼운 링크에 큰 `kp`를 주어도 큰 `dt`에서 안정적입니다. 기본 [`integrator`](api:genesis.options.solvers.RigidOptions.integrator)인 `approximate_implicitfast`는 속도 게인 `kv`를 암시적으로 처리하므로, 큰 `kv`도 어떤 `dt`에서든 안정적입니다. `Euler`에서는 `kv`를 명시적으로 처리하며, `dt * kv / I`가 약 2를 넘으면 스텝이 발산합니다.
+
+## 파라미터 설정 {/* #setting-a-parameter */}
+
+모든 `set_dofs_*` 메서드는 자유도마다 값 하나를 받고, 그 값을 엔티티 기준의 로컬 자유도 인덱스인 `dofs_idx_local`과 짝짓습니다. 대응하는 `get_dofs_*` 메서드로 값을 다시 읽습니다.
+
+```python
+franka.set_dofs_damping(np.full(7, 2.0), dofs_idx_local=np.arange(7))
+print(franka.get_dofs_damping())  # shape (n_dofs,), or ([n_envs,] n_dofs) with batch_dofs_info=True
+```
+
+파라미터는 빌드가 할당하는 배열에 저장되므로, 두 메서드 모두 `scene.build()` 전에 호출하면 예외를 발생시킵니다. 전체 시그니처는 [`RigidEntity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity)에 나와 있습니다.
+
+## 수동 파라미터 {/* #passive-parameters */}
+
+| 파라미터 | 설정 메서드 | 효과 | 읽어 오는 곳 |
+|---|---|---|---|
+| 강성 | [`set_dofs_stiffness`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_stiffness) | 자유도를 위치 0으로 되돌리는 스프링이며, 단위는 N·m/rad 또는 N/m입니다. | MJCF 조인트 `stiffness`. URDF는 0. |
+| 감쇠 | [`set_dofs_damping`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_damping) | 자유도의 속도에 반대하는 힘이며, 단위는 N·m·s/rad 또는 N·s/m입니다. | URDF `<dynamics damping>`, MJCF 조인트 `damping`. |
+| armature | [`set_dofs_armature`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_armature) | 기어박스를 통해 반영되는 모터 로터처럼 자유도 자체에 더해지는 관성이며, 단위는 kg·m² 또는 kg입니다. | MJCF 조인트 `armature`. 없으면 morph의 `default_armature`. |
+| 마찰 손실 | [`set_dofs_frictionloss`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_frictionloss) | 조인트의 건마찰입니다. 가해진 힘이 이 값을 넘을 때까지 자유도는 정지해 있습니다. | URDF `<dynamics friction>`, MJCF 조인트 `frictionloss`. |
+| 한계 | [`set_dofs_limit`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_limit) | 자유도의 위치 범위이며, [`RigidOptions.enable_joint_limit`](api:genesis.options.solvers.RigidOptions.enable_joint_limit)이 켜져 있는 동안 구속 조건으로 강제됩니다. | URDF `<limit>`, MJCF 조인트 `range`. |
+
+감쇠와 속도 게인 `kv`는 둘 다 진동을 줄이지만, 서로 다른 것을 모델링합니다. 감쇠는 명령이 없을 때도 작용하는 조인트의 물리적 저항에 맞추고, `kv`는 컨트롤러에 원하는 응답에 맞춥니다.
+
+armature는 조인트 좌표에서 관성을 모델링합니다. 그러므로 기어가 달린 액추에이터의 로터 관성은 링크에 질량을 더하지 말고 armature로 표현합니다. 질량을 더하면 링크의 무게와 링크가 접촉에서 가하는 힘도 바뀝니다. armature는 손가락이나 팔의 말단 조인트처럼 작고 빠른 링크에서 가장 중요합니다. armature가 없으면 시뮬레이션된 조인트가 하드웨어보다 빠르게 응답하고, 게인이 높은 컨트롤러는 큰 `dt`에서 적분하기 어려워집니다. 그래서 [`gs.morphs.URDF`](api:genesis.options.morphs.URDF) morph와 [`gs.morphs.MJCF`](api:genesis.options.morphs.MJCF) morph는 파일에 armature가 명시되지 않은 모든 회전 조인트와 직동 조인트에 0이 아닌 armature인 [`default_armature`](api:genesis.options.morphs.URDF.default_armature)를 부여합니다. 강체 솔버에서 MuJoCo 호환성을 켜면 이 값을 부여하지 않습니다. armature를 0으로 유지하려면 `default_armature=None`을 전달합니다.
+
+## 액추에이터 파라미터 {/* #actuator-parameters */}
+
+[`control_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_position)과 [`control_dofs_velocity`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_velocity)는 PD 컨트롤러로 자유도를 구동합니다. 위치 모드에서 컨트롤러의 힘은 `kp * (target_pos - pos) - kv * vel`이며, 힘 범위로 잘립니다. 이 컨트롤러의 파라미터도 자유도의 파라미터입니다.
+
+| 파라미터 | 설정 메서드 | 효과 | 읽어 오는 곳 |
+|---|---|---|---|
+| 위치 게인 | [`set_dofs_kp`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kp) | 위치 오차 단위당 힘입니다. | URDF `<safety_controller k_position>`, 없으면 100. MJCF 액추에이터, 없으면 0. |
+| 속도 게인 | [`set_dofs_kv`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_kv) | 속도 오차 단위당 힘입니다. | URDF `<safety_controller k_velocity>`, 없으면 10. MJCF 액추에이터, 없으면 0. |
+| 힘 범위 | [`set_dofs_force_range`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_force_range) | 액추에이터 힘의 하한과 상한이며, 단위는 N·m 또는 N입니다. | URDF `<limit effort>`, MJCF 액추에이터 `forcerange`와 조인트 `actuatorfrcrange`. 없으면 무제한. |
+
+URDF 기본값 100과 10은 특정 로봇에 맞춘 값이 아니며, 액추에이터가 없는 MJCF 조인트에는 게인이 전혀 없습니다. 그러므로 제어하는 모든 로봇의 게인을 설정합니다. [`control_dofs_force`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.control_dofs_force)는 PD 컨트롤러 없이 힘을 직접 가하며, 이 힘도 힘 범위로 잘립니다. [로봇 제어](../get-started/control-your-robot.mdx)에서 세 가지 모드를 나란히 보여 줍니다.
+
+PD 컨트롤러로 기술되지 않는 액추에이터는 아핀 액추에이터입니다. [`set_dofs_act_gain`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_gain)과 [`set_dofs_act_bias`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.set_dofs_act_bias)는 게인에 명령을 곱하고 바이어스를 더한 힘을 설정합니다. 바이어스는 상수 항, 위치 항, 속도 항의 합입니다. MJCF `<general>` 액추에이터가 이 형태를 취합니다. `set_dofs_kp`와 `set_dofs_kv`는 같은 게인과 바이어스에 값을 쓰므로, `set_dofs_act_gain` 다음에 `set_dofs_kp`를 호출하면 액추에이터가 다시 PD 컨트롤러가 됩니다.
+
+## 환경마다 다른 값 {/* #different-values-per-environment */}
+
+[`batch_dofs_info`](api:genesis.options.solvers.RigidOptions.batch_dofs_info)를 설정하지 않으면 배치의 모든 환경이 자유도마다 값 하나를 공유하며, 설정 메서드에 환경별 배열을 전달하면 예외가 발생합니다. 학습 환경마다 감쇠나 게인을 무작위화하는 경우처럼 환경마다 고유한 값을 주려면, 빌드 전에 `batch_dofs_info=True`를 설정하고 환경마다 한 행씩 전달합니다.
+
+```python
+scene = gs.Scene(rigid_options=gs.options.RigidOptions(batch_dofs_info=True))
+...
+scene.build(n_envs=1024)
+damping = torch.rand(1024, 7, device=gs.device) * 5.0  # shape (n_envs, n_dofs)
+franka.set_dofs_damping(damping, dofs_idx_local=np.arange(7))
+```
+
+배치된 파라미터는 환경마다 사본을 하나씩 저장하므로, 메모리를 더 사용하고 스텝이 더 많은 데이터를 읽습니다. 이종 씬에서는 자동으로 켜집니다. 작업 흐름은 [도메인 무작위화(domain randomization)](../policy-training/domain-randomization.mdx)에서 다룹니다.
+
+## 참고 항목 {/* #see-also */}
+
+- [시뮬레이션 파라미터 조정](./tuning.mdx): 증상별로 이 중 어떤 값을 바꿀지 설명합니다.
+- [강체](./rigid-bodies.mdx): 링크 질량, 밀도, 접촉 마찰을 다룹니다.
+- [등식 구속 조건](./equality-constraints.mdx): weld와 screw로 링크를 서로 묶습니다.

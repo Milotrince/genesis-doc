@@ -1,0 +1,168 @@
+---
+sidebar_position: 3
+source_hash: 45bf8081a678
+---
+
+# RL によるドローンのホバリング方策の学習
+
+<Video src="/media/videos/hover_env.mp4" label="学習した方策で一連の目標点へ飛行する Crazyflie クアッドローター" />
+
+このチュートリアルでは、ランダムに配置された目標点まで飛行し、そこで位置を保つよう、Crazyflie クアッドローターを強化学習（reinforcement learning、RL）で学習します。構成は Genesis World の RL の例に共通する 3 ファイル構成に従います。シミュレーションをタスクとして包む環境、学習スクリプト、評価スクリプトです。報酬は [Champion-level drone racing using deep reinforcement learning (Nature 2023)](https://www.nature.com/articles/s41586-023-06419-4.pdf) に倣っています。
+
+- [`examples/drone/hover_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_env.py) は `HoverEnv` タスクを定義します。
+- [`examples/drone/hover_train.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_train.py) は PPO を設定して学習します。
+- [`examples/drone/hover_eval.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/drone/hover_eval.py) はチェックポイントを読み込み、方策で飛行させます。
+
+方策は 4 つのローターの回転数だけでドローンを制御します。ローターの回転数がどのように推力と姿勢になるかは[ドローン](../../physics/drones.mdx)で説明しています。
+
+## タスク {/* #task */}
+
+ドローンは地面から 1 m の高さに出現します。各目標は、出現点から x と y の方向にそれぞれ最大 1 m 離れた位置に、同じ 1 m の高さで引かれます。ドローンが目標から `at_target_threshold`（0.1 m）以内に入ると、環境は新しい目標を引くので、1 つのエピソードで目標への飛行を何度も繰り返します。エピソードは最長 `episode_length_s`（15 s）続き、墜落すると早期に終了します。
+
+## 環境 {/* #environment */}
+
+`HoverEnv` は、on-policy のランナーが呼び出すメソッド `reset()`、`step(actions)`、`get_observations()` を持つ普通の Python クラスです。状態は形状 `(n_envs, ...)` のバッチ化されたテンソルに保持されるので、1 つのインスタンスで数千機のドローンを並列に飛ばせます。
+
+### シーンとドローン {/* #scene-and-drone */}
+
+コンストラクターは、制御レート 100 Hz、1 ステップあたり剛体のサブステップ 2 回のシーンをビルドし、地面、任意の目標マーカー、ドローンを追加します。
+
+```python title="examples/drone/hover_env.py"
+self.dt = 0.01  # run in 100hz
+# ...
+self.scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=self.dt,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        dt=self.dt / 2,
+        enable_collision=True,
+        enable_joint_limit=True,
+        constraint_solver=gs.constraint_solver.Newton,
+    ),
+    # ... visualization and viewer options ...
+)
+self.scene.add_entity(gs.morphs.Plane())
+# ... optional target marker, camera, and initial pose ...
+self.drone = self.scene.add_entity(
+    morph=gs.morphs.Drone(
+        file="urdf/drones/cf2x.urdf",
+    )
+)
+self.scene.build(n_envs=num_envs)
+```
+
+学習では 8192 環境を、評価では 1 環境をビルドします。
+
+### 行動 {/* #actions */}
+
+方策は `[-1, 1]` にクリップされた 4 つの数値を、ローターごとに 1 つ出力します。環境はそれぞれを、総推力が重力と釣り合うホバリング回転数 14468 RPM の 0.2 倍から 1.8 倍までのローター回転数に対応付けます。
+
+```python title="examples/drone/hover_env.py"
+self.actions = torch.clip(actions, -self.env_cfg["clip_actions"], self.env_cfg["clip_actions"])
+exec_actions = self.actions
+
+# 14468 is hover rpm
+self.drone.set_propellers_rpm((1 + exec_actions * 0.8) * 14468.429183500699)
+# ... move the target marker ...
+self.scene.step()
+```
+
+ホバリング回転数に対する割合で表すと、行動は小さく中心に寄った値になり、学習の初期が安定します。[`set_propellers_rpm()`](api:genesis.engine.entities.rigid_entity.drone_entity.DroneEntity.set_propellers_rpm) が回転数を力に変換します。
+
+### 観測 {/* #observations */}
+
+各ステップの後、環境は形状 `(n_envs, 17)` の 17 次元の観測を組み立てます。どの量も方策の入力を支配しないよう、各ブロックをおよそ `[-1, 1]` にスケールします。観測は順に、ワールド座標系での目標からドローンの位置を引いた差（3）、クォータニオン `(w, x, y, z)` で表した姿勢（4）、機体座標系での並進速度と角速度（各 3）、前のステップの行動（4）を含みます。
+
+```python title="examples/drone/hover_env.py"
+self.obs_buf = torch.cat(
+    [
+        torch.clip(self.rel_pos * self.obs_scales["rel_pos"], -1, 1),
+        self.base_quat,
+        torch.clip(self.base_lin_vel * self.obs_scales["lin_vel"], -1, 1),
+        torch.clip(self.base_ang_vel * self.obs_scales["ang_vel"], -1, 1),
+        self.last_actions,
+    ],
+    axis=-1,
+)
+```
+
+環境はベースのクォータニオンの逆で速度を機体座標系に回転させるので、方策はドローンの向きによらず同じ入力を受け取ります。
+
+### 報酬 {/* #rewards */}
+
+報酬は 5 つの項の和で、環境は各項に `dt` と、`hover_train.py` で設定した重みを掛けます。
+
+| 項 | 測るもの | 重み |
+|---|---|---|
+| `target` | 目標への接近、つまり前のステップからの二乗距離の減少 | `10.0` |
+| `smooth` | ステップ間の行動の変化の二乗。振動を抑えるためにペナルティを与えます | `-1e-4` |
+| `yaw` | ゼロに近い方位。`yaw_lambda = -10` として `exp(yaw_lambda * abs(yaw))` | `0.01` |
+| `angular` | 機体の角速度。回転を抑えるためにペナルティを与えます | `-2e-4` |
+| `crash` | 下記の墜落条件のいずれかに当てはまれば 1、それ以外は 0 | `-10.0` |
+
+### 終了とリセット {/* #termination-and-reset */}
+
+環境は、エピソードが時間切れになったとき、またはドローンが墜落したときにリセットされます。環境は次の場合を墜落と判定します。
+
+- ロールまたはピッチが 180 度を超えたとき。
+- 目標から x または y の方向に 3.0 m より遠いとき、または z の方向に 2.0 m より遠いとき。
+- 高さが 0.1 m より低く、地面にいるとき。
+
+環境は終了した環境だけを、新しい目標とともに出現時の姿勢に戻すので、バッチが最も遅いエピソードを待つことはありません。
+
+## 学習 {/* #training */}
+
+学習には [rsl-rl](https://github.com/leggedrobotics/rsl_rl) の PPO を使います。TensorBoard と一緒にインストールしてください。
+
+```bash
+pip install tensorboard "rsl-rl-lib>=5.0.0"
+```
+
+`hover_train.py` は Genesis World を GPU 上でパフォーマンスモードで初期化します。シーンの固定形状に合わせてカーネルをコンパイルするので、長い実行でステップが速くなります。スクリプトは `HoverEnv` をビルドし、`OnPolicyRunner` で包んで学習します。
+
+```python title="examples/drone/hover_train.py"
+gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
+# ... configuration and log directory ...
+env = HoverEnv(
+    num_envs=args.num_envs,
+    env_cfg=env_cfg,
+    obs_cfg=obs_cfg,
+    reward_cfg=reward_cfg,
+    command_cfg=command_cfg,
+    show_viewer=args.vis,
+)
+runner = OnPolicyRunner(env, train_cfg, log_dir, device=gs.device)
+runner.learn(num_learning_iterations=args.max_iterations, init_at_random_ep_len=True)
+```
+
+actor と critic はどちらも、幅 128 の隠れ層 2 つと tanh 活性化を持つ MLP で、`get_train_cfg()` で設定します。デフォルト値を明示して学習を開始します。
+
+```bash
+python examples/drone/hover_train.py -e drone-hovering -b 8192 --max-iterations 301
+```
+
+`-e` は実験名で、チェックポイントと設定は `logs/drone-hovering/` に保存されます。`-b` は環境数を、`--max-iterations` は PPO のイテレーション数を設定します。`-v` は最初の 10 環境とその目標をビューアーに表示します。学習の様子は TensorBoard で確認します。
+
+```bash
+tensorboard --logdir logs
+```
+
+<Figure src="/media/images/hover_curve.png" alt="学習イテレーションとともに上昇して横ばいになる TensorBoard の報酬曲線" />
+
+<Video src="/media/videos/training.mp4" label="ビューアーの中で目標マーカーに向かって飛ぶことを学ぶ複数の Crazyflie ドローン" />
+
+## 評価 {/* #evaluation */}
+
+`hover_eval.py` は保存した設定を読み込み直し、ドローン 1 機とビューアーで環境をビルドし、学習した方策で 1 エピソード飛行させます。
+
+```bash
+python examples/drone/hover_eval.py -e drone-hovering --ckpt 300 --record
+```
+
+`--ckpt 300` は `logs/drone-hovering/model_300.pt` を読み込みます。`--record` はカメラを追加し、飛行を `out/hover.mp4` に保存します。評価の実行が遅い場合は `--record` を外してください。
+
+## 関連項目 {/* #see-also */}
+
+- [ドローン](../../physics/drones.mdx): ローターの回転数がどのように推力、姿勢、ヨーを生むかを説明します。
+- [2 段階学習によるマニピュレーション](./manipulation.mdx): 模倣で学習する視覚方策を加えたパイプラインです。

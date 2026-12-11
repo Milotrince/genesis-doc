@@ -1,0 +1,177 @@
+---
+sidebar_position: 3
+source_hash: 03bb2e6a32f1
+---
+
+# USD アセットのインポート
+
+Genesis World は、[Universal Scene Description（USD）](https://openusd.org/)のファイル（`.usd`、`.usda`、`.usdc`、`.usdz`）を [`gs.morphs.USD`](api:genesis.options.morphs.USD) でインポートします。ステージの形状、マテリアル、`UsdPhysics` のジョイントを読み込むので、Isaac Sim などのツールが書き出すとおり、1 つのファイルに多関節ロボット、単一の物体、またはエンティティ（entity）が並ぶ部屋全体を収められます。
+
+USD ファイルを読み込む例は 2 つあります。[`examples/usd/import_stage.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/usd/import_stage.py) は多関節の冷蔵庫を 1 つ読み込んでそのジョイントを動かし、[`examples/usd/kitchen.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/usd/kitchen.py) は多数のエンティティからなるキッチンを読み込みます。
+
+## インストール {/* #installation */}
+
+USD のパースには `usd` の追加パッケージが必要で、これは `usd-core` をインストールします。
+
+```bash
+pip install "genesis-world[usd]"
+```
+
+`usd-core` は USD ファイルとその `UsdPreviewSurface` マテリアルを読み込みます。他のシェーダーで作ったマテリアルには[マテリアルのベイク](#material-baking)が必要です。
+
+## 最小の例 {/* #minimal-example */}
+
+`examples/usd/import_stage.py` からの次の抜粋は、初回の実行時に Hugging Face 上の Genesis World のアセットリポジトリから冷蔵庫をダウンロードし、それを読み込みます。
+
+```python title="examples/usd/import_stage.py"
+asset_path = snapshot_download(
+    repo_type="dataset",
+    repo_id="Genesis-Intelligence/assets",
+    revision="c50bfe3e354e105b221ef4eb9a79504650709dd2",
+    allow_patterns="usd/Refrigerator055/*",
+    max_workers=1,
+)
+
+# ...
+entities = scene.add_stage(
+    morph=gs.morphs.USD(
+        file=f"{asset_path}/usd/Refrigerator055/Refrigerator055.usd",
+        pos=(0, 0, 0.9),
+        euler=(0, 0, 180),
+    ),
+)
+
+scene.build()
+```
+
+`pos` の単位はメートルで、`euler` は外因性の x-y-z 角を度で保持します。
+
+[`scene.add_stage()`](api:genesis.engine.scene.Scene.add_stage) は、ファイル内の多関節体または自由な剛体ごとに 1 つの[エンティティ](../../api/engine/entity/index.mdx)を持つリストを返します。冷蔵庫は 1 つの多関節体なのでリストの要素は 1 つで、部屋なら多数の要素が返ります。
+
+## ステージ全体またはエンティティ 1 つの読み込み {/* #loading-a-stage-or-one-entity */}
+
+どちらの入口も同じ `gs.morphs.USD` の morph を受け取るので、このページのオプションはすべてどちらにも適用できます。
+
+- **`scene.add_stage(morph=gs.morphs.USD(...))`** はファイル内のすべてのエンティティを読み込み、リストとして返します。シーン全体と、中身を手で列挙したくないファイルに使います。
+- **`scene.add_entity(gs.morphs.USD(...))`** はエンティティを 1 つ読み込んで返します。`prim_path` の prim を読み、`prim_path` が `None` のときはステージのデフォルトの prim を読みます。ステージがデフォルトの prim を宣言していない場合は例外を送出します。
+
+## 多関節体と剛体 {/* #articulations-and-rigid-bodies */}
+
+Genesis World は、ステージの `UsdPhysics` のジョイントを運動学的ツリーに変換します。ジョイントでつながった剛体は 1 つの多関節体になり、ジョイントを持たない剛体は自由なエンティティになります。
+
+| USD スキーマ | Genesis World のジョイント | 自由度（degree of freedom） |
+|---|---|---|
+| `UsdPhysics.RevoluteJoint` | 回転 | 回転 1、制限付き |
+| `UsdPhysics.PrismaticJoint` | 直動 | 並進 1、制限付き |
+| `UsdPhysics.SphericalJoint` | 球 | 回転 3 |
+| `UsdPhysics.FixedJoint` | 固定 | 0 |
+| `UsdPhysics.Joint` | 軸ごとの `DriveAPI` と `LimitAPI` から読み取る。固定、回転、直動、球、自由のいずれか | 0 から 6。どの軸も設定されていなければ自由 |
+
+各多関節体のベースが固定か浮遊かは、アセットの宣言に従います。`fixed=True` はすべてのベースをワールドに溶接し、`fixed=False` はすべてのベースを自由にし、[`fixed=None`](api:genesis.options.morphs.USD.fixed) は記述どおりの状態を保ちます。`kitchen.py` は `fixed=False` を渡すので、食器洗い機のように固定として記述された機器も床に落ち、ドラッグできます。
+
+USD のステージは独自の上方向の軸（`upAxis`）と単位（`metersPerUnit`）を持ち、Genesis World はそれらをもとに、アセットを右手系で Z 軸が上、単位がメートルのワールドに変換します。そのため、`gs.morphs.USD` は `file_meshes_are_zup` を受け付けません。軸と単位の規則は[規約](../../concepts/conventions.mdx)で扱います。
+
+## 衝突ジオメトリ {/* #collision-geometry */}
+
+Genesis World は、他のメッシュと同じようにアセットのメッシュから衝突ジオメトリを作るので、[メッシュ処理](./mesh-processing.mdx)のオプションがステージ全体に適用されます。
+
+```python
+gs.morphs.USD(
+    file=usd_file,
+    convexify=False,  # keep concave collision geometry
+    decimate=True,  # still simplify it
+    align=False,  # keep the authored frames of the root links
+)
+```
+
+`UsdPhysics.MeshCollisionAPI` に `approximation` が記述されたメッシュ prim では、そのメッシュについて `approximation` がこれらのオプションを上書きします。
+
+| `approximation` | 衝突ジオメトリ |
+|---|---|
+| `convexHull` | 凸包 1 つ。分解しない |
+| `convexDecomposition` | 凸形状の部品。morph のしきい値に従って分解する |
+| `none` | 元の三角形メッシュ。符号付き距離場を通して衝突する |
+| `meshSimplification` | 間引いた三角形メッシュ。符号付き距離場を通して衝突する |
+| `sdf` | 三角形メッシュ。符号付き距離場を通して衝突する |
+| `boundingCube`、`boundingSphere` | メッシュに当てはめた箱または球 1 つ |
+
+`UsdPhysics` のマテリアルに結び付いたコライダーは、そのマテリアルの動摩擦係数を使い、静摩擦係数だけが記述されていればその値を使います。マテリアルの密度はリンクの質量を決めます。ステージに記述された衝突グループとフィルター対象のペアは、それらが指定するジオメトリの間の接触を無効にします。
+
+`align` は、自由な物体のルートリンクの座標系を、重心を原点とし慣性主軸に沿うように取り直します。[`align=None`](api:genesis.options.morphs.USD.align) では、Genesis World はジョイントを持たない自由な剛体の物体を整列させ、多関節モデルは記述どおりの座標系に保ちます。結果は[デバッグビュー](../viewer/visualization.mdx#debug-view)で確認します。デバッグビューは視覚メッシュの代わりに衝突ジオメトリを描画します。
+
+### 視覚 prim と衝突 prim {/* #visual-and-collision-prims */}
+
+Genesis World は、メッシュ prim が視覚ジオメトリか、衝突ジオメトリか、その両方かを名前から決めます。名前を 2 つのパターンのリスト [`collision_mesh_prim_patterns`](api:genesis.options.morphs.USD.collision_mesh_prim_patterns) と [`visual_mesh_prim_patterns`](api:genesis.options.morphs.USD.visual_mesh_prim_patterns) と `re.match` で照合します。
+
+```python
+gs.morphs.USD(
+    file="robot.usd",
+    collision_mesh_prim_patterns=[r"^([cC]ollision).*"],  # collision-only geometry
+    visual_mesh_prim_patterns=[r"^([vV]isual).*"],  # visual-only geometry
+)
+```
+
+これらはデフォルトのパターンで、Isaac Sim のアセットの prim 名に一致します。パーサーは次のように適用します。
+
+1. パーサーは prim の階層を上からたどり、パターンに一致した prim はその分類をサブツリー全体に引き継ぎます。
+2. 視覚のパターンにだけ一致する prim は視覚専用で、衝突のパターンにだけ一致する prim は衝突専用です。両方に一致する prim と、どちらにも一致しない prim は、視覚ジオメトリと衝突ジオメトリの両方です。これにより、命名規則のないメッシュだけのアセットも扱えます。
+3. パーサーは非表示の prim を飛ばします。`purpose = "guide"` の prim は視覚ジオメトリから外れますが、衝突ジオメトリとしては使えます。
+
+## ジョイントのダイナミクス {/* #joint-dynamics */}
+
+USD の中核の物理スキーマには、ジョイントの摩擦、armature、受動的な剛性と減衰の属性がないので、各エクスポーターは独自の名前でそれらを保存します。たとえば、Isaac Sim は `physxJoint:jointFriction` や `physxLimit:angular:stiffness` を書き出します。Genesis World は、特性ごとに属性名の候補のリストを順に試し、最初に存在するものを読みます。どれも存在しなければ値は 0 のままです。
+
+```python
+gs.morphs.USD(
+    file="robot.usd",
+    joint_friction_attr_candidates=[
+        "physxJoint:jointFriction",  # Isaac Sim
+        "physics:jointFriction",
+        "jointFriction",
+        "friction",
+    ],
+)
+```
+
+デフォルトのリストは Isaac Sim とコミュニティで一般的な名前を網羅しています。リストを上書きするのは、使っているエクスポーターがリストにない名前を使う場合だけにします。
+
+| morph のオプション | 設定先 | 意味 |
+|---|---|---|
+| `joint_friction_attr_candidates` | `dofs_frictionloss` | 受動的なジョイントの摩擦 |
+| `joint_armature_attr_candidates` | `dofs_armature` | ローターの慣性 |
+| `revolute_joint_stiffness_attr_candidates` | `dofs_stiffness` | 回転ジョイントの受動的な剛性。1 度あたりのトルク |
+| `revolute_joint_damping_attr_candidates` | `dofs_damping` | 回転ジョイントの受動的な減衰。1 度あたりのトルク × s |
+| `prismatic_joint_stiffness_attr_candidates` | `dofs_stiffness` | 直動ジョイントの受動的な剛性 |
+| `prismatic_joint_damping_attr_candidates` | `dofs_damping` | 直動ジョイントの受動的な減衰 |
+
+ファイルが armature を 0 のままにしている回転ジョイントと直動ジョイントは、ソルバーを安定させる [`default_armature`](api:genesis.options.morphs.USD.default_armature) を受け取ります。0 のままにするには `default_armature=None` を渡します。`UsdPhysics.DriveAPI` の PD ゲイン（`drive:<axis>:physics:stiffness` と `drive:<axis>:physics:damping`）はジョイントの `kp` と `kv` を設定し、`get_dofs_kp()` と `get_dofs_kv()` がそれらを読み戻します。
+
+## マテリアルのベイク {/* #material-baking */}
+
+Genesis World は、他のシェーダーネットワークで作ったマテリアルを、NVIDIA Omniverse Kit で `UsdPreviewSurface` にベイクします。これには CUDA GPU と Omniverse Kit 107 以降が必要です。Kit がない場合、Genesis World は `UsdPreviewSurface` だけをパースし、読めるマテリアルを持たない prim にはその `displayColor` を代わりに使います。
+
+1. Omniverse Kit をインストールします。
+
+   ```bash
+   pip install --extra-index-url https://pypi.nvidia.com/ omniverse-kit
+   ```
+
+2. Omniverse の EULA を、非対話的に一度だけ承諾します。
+
+   ```bash
+   export OMNI_KIT_ACCEPT_EULA=yes
+   ```
+
+Genesis World はベイクしたステージをキャッシュディレクトリ（[メッシュ処理](./mesh-processing.mdx#caching)を参照）にキャッシュし、以降の読み込みではそれを読みます。
+
+:::note
+
+`Baking process failed: ...` という警告の原因は、主に 3 つです。EULA が承諾されていない場合は、`OMNI_KIT_ACCEPT_EULA=yes` を設定してください。初回の起動が依存パッケージのインストール中にタイムアウトした場合は、インストールが終わってからプログラムを再実行してください。複数の Python 環境が競合する Kit の拡張機能を共有している場合は、共有の拡張機能フォルダー（Linux では `~/.local/share/ov/data/ext`）を削除して再試行してください。
+
+:::
+
+## 関連項目 {/* #see-also */}
+
+- [メッシュ処理](./mesh-processing.mdx): 衝突ジオメトリの作り方と、それを制御するオプション。
+- [ロボットの制御](../get-started/control-your-robot.mdx): 読み込んだ多関節体のジョイントの駆動。
+- [Morph](../../api/engine/entity/morph/index.mdx): `gs.morphs.USD` のすべてのオプション。

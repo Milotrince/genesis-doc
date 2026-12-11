@@ -1,0 +1,95 @@
+---
+sidebar_position: 1.5
+source_hash: a3031ff62bee
+---
+
+# シミュレーションパラメーターの調整
+
+剛体シーンで物体が吹き飛ぶ、振動する、滑る、すり抜けるといった不具合は、モデル、コマンド、または Genesis World の設定に起因します。まずモデルとコマンドを確認し、その後、下の順序で設定を 1 つずつ変更します。前の段階の設定の誤りは、後の段階の設定では補えないためです。エラーメッセージと、失敗した実行の記録については、[トラブルシューティング](../get-started/troubleshooting.mdx)を参照してください。
+
+## 症状から探す {/* #find-your-symptom */}
+
+| 症状 | 最初に確認する箇所 |
+|---|---|
+| NaN が出る、物体が飛び散る | [初期状態と衝突ジオメトリ](#before-changing-solver-settings)、次に[積分間隔](#time-step-and-substeps)を小さくする。 |
+| 薄い物体や高速な物体が互いにすり抜ける | [タイムステップとサブステップ](#time-step-and-substeps)で、衝突の厚みとサブステップあたりの移動量を比較する。 |
+| 静止した物体が振動する、少しずつずれる | [接触ジオメトリと摩擦モデル](#contact-behavior)、次に[ソルバーの収束](#solver-convergence-and-precision)。 |
+| 把持した物体が滑る、ねじれる | [摩擦と接触ジオメトリ](#contact-behavior)、およびグリッパーの[力の範囲](#joint-and-controller-behavior)。 |
+| ロボットの追従が遅い、発振する | [ジョイントの特性、ゲイン、コマンド](#joint-and-controller-behavior)。 |
+| 接触バッファの容量に関するエラーが出る | [トラブルシューティング](../get-started/troubleshooting.mdx)にある、バッファごとの手順。 |
+| 1 ステップの時間がかかりすぎる | サブステップや反復回数を減らす前に、[プロファイリング](../performance/profiling.mdx)で計測する。 |
+
+## ソルバーの設定を変更する前に {/* #before-changing-solver-settings */}
+
+1. 問題が再現する最小のスクリプトまでシーンを削ります。
+2. 単位、質量、慣性、ジョイント軸、ジョイントの可動範囲を、意図したモデルと照合します。
+3. `vis_options=gs.options.VisOptions(debug=True)` で衝突ジオメトリを表示し、初期状態での重なりと意図しない自己衝突を探します。
+4. コントローラーの目標値と力の上限を確認します。目標値の急な変化や、ジョイントの可動範囲を超える目標値も確認します。
+
+何かを変更する前に、成功の指標を決めます。たとえば、侵入深さ、ドリフト、追従誤差、タスクの達成、1 ステップの時間です。変更のたびに、同じ初期状態から同じコマンド列でスクリプトを再実行します。`.gstraj` の[記録](../using-the-api/checkpoints.mdx#checkpoint-and-trajectory-files)は元の失敗を示しますが、それを再生しても新しい設定は評価できません。フレームをシークすると、記録時のモデルパラメーターも復元されるためです。
+
+シーン、ソルバー、マテリアルのオプションは `scene.build()` で反映されるため、ビルドし直したシーン同士で比較します。ジョイントのパラメーターは、[ジョイントとアクチュエーター](./joints-and-actuators.mdx)の `set_dofs_*` メソッドで、ビルド後にも変更できます。
+
+## タイムステップとサブステップ {/* #time-step-and-substeps */}
+
+`SimOptions.dt` は、1 回の `scene.step()` で進むシミュレーション時間を秒単位で設定します。`SimOptions.substeps` は、そのステップを `dt / substeps` のより小さな積分間隔に分割します。制御ループが `scene.step()` ごとに 1 回コマンドを発行したまま、ソルバーにより小さな間隔を与えるには、`substeps` を増やします。`dt` を小さくしても間隔は縮みますが、ループ側で補正しない限り、コマンドのレートが変わります。
+
+間隔を小さくすると安定性と精度が向上し、シミュレーション時間 1 秒あたりのソルバーの計算量が増えます。薄い物体や高速な物体については、1 サブステップで移動する距離と、衝突ジオメトリの厚みを比較します。2 回の衝突判定の間にその厚みを越えられる場合は、間隔を小さくするか、衝突形状を厚くします。
+
+[`examples/rigid/bolt_nut_self_screw.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/bolt_nut_self_screw.py) は、接触だけでねじ山をかみ合わせます。0.02 秒のステップを 20 サブステップに分割し、接触の応答を硬くしています。
+
+```python title="examples/rigid/bolt_nut_self_screw.py"
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(
+        dt=0.02,
+        substeps=20,
+    ),
+    rigid_options=gs.options.RigidOptions(
+        # ...
+        constraint_timeconst=4e-3,
+    ),
+    # ...
+)
+```
+
+この例は、接触の剛性と積分間隔を組み合わせて選んでいます。汎用のプリセットとしてではなく、細かいねじ山の接触向けの設定として扱います。
+
+ソフトボディ（soft body）と粒子のソルバーは、通常、剛体より小さな間隔を必要とします。また、シーン内の時間に基づくソルバーは、すべて同じサブステップ間隔で進みます。ソルバーのオプションで `dt` を明示的に設定すると、その間隔が固定されます。その値は、シーンのステップを整数個のサブステップに分割し、`SimOptions.substeps` を含め、設定したほかのレートと整合している必要があります。そうでない場合、シーンはエラーを送出します。規則は[オプションシステム](../using-the-api/options-system.mdx)にあります。カップリングするシーンでは、[`examples/coupling/grasp_soft_cube.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/coupling/grasp_soft_cube.py) のように、意図するマテリアルとカプラーを使った例から始めます。その後、使用する剛性と解像度で安定性を確認します。
+
+## 接触の挙動 {/* #contact-behavior */}
+
+まず衝突ジオメトリを確認します。見えている表面と、接触する表面は異なる場合があるためです。morph の `convexify` と `decimate` オプションは、Genesis World が衝突メッシュをどう簡略化するかを制御します。粗い衝突形状が取りこぼす接触には、ジオメトリの変更が必要です。摩擦やソルバーの設定では補えません。
+
+マテリアルとソルバーのオプションは、接触の異なる部分に作用します。
+
+- **すべり摩擦。** [`gs.materials.Rigid`](api:genesis.engine.materials.rigid.Rigid) の `friction` 係数が設定します。把持が滑る場合は、接触点の位置とグリッパーの力の範囲も確認します。
+- **摩擦円錐（friction cone）。** [`RigidOptions.friction_cone`](api:gs.options.RigidOptions.friction_cone) は、ピラミッド近似と楕円錐のどちらかを選びます。楕円錐は厳密な等方性の円錐です。楕円錐を選ぶと [`impratio`](api:gs.options.RigidOptions.impratio) は高い値に解決され、その組み合わせで、積み重ねた物体や把持がゆっくりずれることなく保持されます。ただし、ソルブに時間がかかります。使用するシーンで、ドリフトと 1 ステップの時間の両方を計測します。楕円錐は `noslip_iterations` と併用できず、微分可能なシーンでも使えません。
+- **ねじり摩擦と転がり摩擦。** 接触点でのねじれと転がりに抵抗します。`RigidOptions` の `enable_torsional_friction` と `enable_rolling_friction` で有効にし（後者には前者が必要です）、強さはマテリアルの `friction_torsional` と `friction_rolling` で設定します。[`examples/rigid/torsional_grasp.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/torsional_grasp.py) は、これらを楕円錐と組み合わせています。
+
+`RigidOptions.constraint_timeconst` は、拘束が誤差を修正する時定数で、単位は秒です。値を小さくすると応答が硬くなりますが、下限は積分間隔の 2 倍です。それを下回ると、ソルブが不安定になります。変更する際は、侵入と振動を合わせて確認します。
+
+`use_gjk_collision=True` は、MPR 衝突検出器を GJK に置き換えます。GJK はより安定していますが、大幅に遅くなります。使用するジオメトリで接触が正しく得られない場合に両者を比較し、実行時間を計測します。この設定は検出器が報告する接触を変え、拘束ソルバーがそれらに応答する方法は変えません。
+
+主ソルブの後も滑りが残る場合は、`noslip_iterations` が補正パスを追加します。このパスは実験的な機能で、毎ステップの計算量が増えます。接触モデルとコマンドに問題がないことを確認してから試してください。摩擦の設定は[剛体](./rigid-bodies.mdx)で、すべてのオプションは [`RigidOptions`](api:genesis.options.solvers.RigidOptions) で説明しています。
+
+## ジョイントとコントローラーの挙動 {/* #joint-and-controller-behavior */}
+
+追従が遅い、または発振する場合は、接触のパラメーターより先に、コマンドとジョイントの特性を調べます。目標値はジョイントの可動範囲内に収め、指令位置や指令速度の急な跳びを避けます。
+
+受動的な減衰と速度ゲイン `kv` は、どちらも発振を抑えますが、モデル化しているものが異なります。減衰は、コントローラーが動作しているかどうかにかかわらず働く、ジョイントの運動に対する抵抗です。`kv` は、速度誤差に対するコントローラーの応答です。それぞれ、表しているものに合わせて調整します。armature はジョイント座標での慣性で、たとえばギアボックスを介して反映されるモーターの慣性です。その不足している慣性には、リンクの質量を変えるのではなく armature を追加します。軽いリンクが位置制御で発振する場合は、`kp` と積分間隔を合わせて確認し、`set_dofs_force_range` でアクチュエーターの力の上限を設定します。
+
+[ジョイントとアクチュエーター](./joints-and-actuators.mdx)は、これらの選択をモデルファイルのフィールドとセッターに対応付けています。[`examples/locomotion/go2_env.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/locomotion/go2_env.py) は、方策で駆動する環境でゲインとコマンドを設定しています。
+
+## ソルバーの収束と精度 {/* #solver-convergence-and-precision */}
+
+[`RigidOptions.iterations`](api:gs.options.RigidOptions.iterations) は、拘束ソルバーの反復回数の上限です。ソルバーは [`tolerance`](api:gs.options.RigidOptions.tolerance) を満たした時点で早期に終了します。ソルブが収束していない場合は上限を引き上げ、さらに増やしても結果が変わらなくなったら止めます。環境のバッチは毎ステップで最も遅い環境を待つため、反復回数を増やすとバッチ全体が遅くなります。また、反復回数で誤ったモデルは補えません。ソルブの仕組みは[拘束モデル](../../concepts/physics/rigid-solver/constraints.mdx)で説明しています。
+
+[`constraint_solver`](api:gs.options.RigidOptions.constraint_solver) はニュートン法と共役勾配法のどちらかを選び、[`integrator`](api:gs.options.RigidOptions.integrator) は剛体ソルバーの積分スキームを選びます。不安定性を診断する際は、まず積分間隔を確認し、その後、同じシーンとコマンドでこれらの選択を比較します。
+
+丸め誤差が問題の原因かどうかを確かめるには、`gs.init(precision="64")` で再実行します。精度は[初期化](../using-the-api/initialization.mdx#precision)時に固定されるため、比較には新しいプロセスが必要です。改善したい挙動と合わせて、実行時間とメモリも計測します。
+
+## 関連項目 {/* #see-also */}
+
+- [ジョイントとアクチュエーター](./joints-and-actuators.mdx): ジョイントとコントローラーのパラメーター、およびそのセッター。
+- [トラブルシューティング](../get-started/troubleshooting.mdx): エラーメッセージ、バッファの容量、失敗した実行の記録。
+- [プロファイリング](../performance/profiling.mdx): 1 ステップの時間の内訳を調べる方法。

@@ -1,0 +1,143 @@
+---
+sidebar_position: 3
+source_hash: 43e43c1e43cb
+---
+
+# 多 GPU 仿真与训练
+
+Genesis World 沿两个方向扩展。在一块 GPU 上，一个场景以批量[并行环境](../get-started/parallel-simulation.mdx)的形式同时运行同一世界的多个副本。跨 GPU 时，每个设备由一个进程运行自己的场景，并通过环境变量绑定到该设备：
+
+<Diagram id="multi-gpu-processes" />
+
+先用满第一块 GPU，再添加第二块。一块 GPU 能运行数千个环境，而更大的批次比跨进程边界更简单，也更快。当你需要的环境数超出一块 GPU 的容量，或者数据并行训练需要每个设备一个 worker 时，再横向扩展。两个示例展示了这两种模式：
+
+- [`examples/rigid/multi_gpu.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/multi_gpu.py) 用 `multiprocessing` 在每块 GPU 上运行一个独立的仿真。
+- [`examples/rigid/ddp_multi_gpu.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/ddp_multi_gpu.py) 用 PyTorch DDP 和 `torchrun` 在多块 GPU 上训练同一个模型。
+
+## 将进程绑定到一块 GPU {/* #pinning-a-process-to-one-gpu */}
+
+Genesis World 的一个场景只在一个设备上运行。每个进程初始化自己的运行时，构建自己的场景，并绑定到由三个环境变量选定的设备：
+
+| 变量 | 选定的对象 |
+|---|---|
+| `CUDA_VISIBLE_DEVICES` | CUDA 和 PyTorch 可见的 GPU；设为单个索引时，进程把该 GPU 看作 `cuda:0` |
+| `QD_VISIBLE_DEVICE` | Quadrants 使用的 GPU，Quadrants 是运行 Genesis World kernel 的编译器 |
+| `EGL_DEVICE_ID` | 离屏 EGL 渲染使用的 GPU，只对需要渲染图像的进程有影响 |
+
+:::warning
+
+在 `gs.init()` 之前设置这些变量。Genesis World 只在初始化时读取一次，之后再修改对正在运行的进程不起作用。
+
+:::
+
+把 `CUDA_VISIBLE_DEVICES` 和 `QD_VISIBLE_DEVICE` 设为同一个索引，让仿真和你的 PyTorch 张量位于同一个设备上。
+
+## 每块 GPU 一个仿真 {/* #one-simulation-per-gpu */}
+
+`multi_gpu.py` 为每块 GPU 启动一个进程。每个 worker 先设置自己那块 GPU 的变量，然后运行一个普通的单 GPU 程序：
+
+```python title="examples/rigid/multi_gpu.py"
+def run(gpu_id, func):
+    # Set environment args
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+    os.environ["QD_VISIBLE_DEVICE"] = str(gpu_id)
+    os.environ["EGL_DEVICE_ID"] = str(gpu_id)
+    # main script
+    func()
+
+
+if __name__ == "__main__":
+    # One simulation per GPU, a single one when there is no GPU
+    num_gpus = max(torch.cuda.device_count(), 1)
+
+    processes = []
+    for i in range(num_gpus):
+        p = multiprocessing.Process(target=run, args=(i, main))
+        processes.append(p)
+        p.start()
+```
+
+`main()` 调用 `gs.init(backend=gs.gpu)`，构建场景并步进，全程不出现 GPU 索引：绑定完全由环境变量完成。对于从不交换梯度的独立任务，例如 rollout、参数扫描或数据生成，使用这种模式。
+
+## 用 DDP 进行数据并行训练 {/* #data-parallel-training-with-ddp */}
+
+`ddp_multi_gpu.py` 用 PyTorch [DistributedDataParallel](https://docs.pytorch.org/docs/stable/notes/ddp.html)（DDP）训练策略。每个 rank 拥有一个完整的场景和自己的一批环境；DDP 在每个 rank 上保留一份模型副本，并在每次反向传播时对各 rank 的梯度取平均。有效批大小是每个 rank 的 `n_envs` 乘以 rank 数，因此增加 GPU 可以降低梯度噪声，而无需改动任何场景。
+
+用 `torchrun` 启动，它为每块 GPU 启动一个进程，并设置 DDP 读取的变量：
+
+```bash
+torchrun --standalone --nnodes=1 --nproc_per_node=2 examples/rigid/ddp_multi_gpu.py
+```
+
+不用 `torchrun` 时，脚本以单个 rank 训练。每个 worker 读取自己的 rank，绑定到对应的 GPU，并用 rank 作为 Genesis World 的随机种子，使不同 rank 的环境互不相同：
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+local_rank = int(os.environ.get("LOCAL_RANK", 0))
+os.environ["CUDA_VISIBLE_DEVICES"] = str(local_rank)
+os.environ["QD_VISIBLE_DEVICE"] = str(local_rank)
+# FIXME: Forcing rendering device is not working reliably on all machines
+# os.environ["EGL_DEVICE_ID"] = str(local_rank)
+
+# Each rank simulates its own batch of environments on its GPU, on CPU when there is none.
+gs.init(backend=gs.gpu, seed=local_rank)
+```
+
+示例没有设置 `EGL_DEVICE_ID`，因为绑定渲染 GPU 并非在每台机器上都可靠。无头仿真和训练不需要渲染，所以只有当每个 rank 都要渲染图像、并且你已确认它在你的硬件上可用时，才设置它。
+
+`scene.build()` 之后，worker 加入进程组。`CUDA_VISIBLE_DEVICES` 只留下一块可见的 GPU，即 `cuda:0`。没有 CUDA 时，worker 退回到 CPU 上的 `gloo` 后端，因为 DDP 只通过 NCCL 同步 CUDA 张量，通过 Gloo 同步 CPU 张量：
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+scene.build(n_envs=args.num_envs)
+
+# model, trained on the CUDA GPU of the rank, otherwise on CPU since gradients are only synchronized across CUDA
+# (NCCL) or CPU (Gloo) tensors, whatever device the scene runs on
+if torch.cuda.is_available():
+    gpu_id = 0
+    torch.cuda.set_device(gpu_id)
+    backend, device = "nccl", torch.device("cuda", gpu_id)
+else:
+    backend, device = "gloo", torch.device("cpu")
+if "WORLD_SIZE" in os.environ:
+    dist.init_process_group(backend=backend, init_method="env://")
+else:
+    # Launched without torchrun, the script trains as a single rank whose group needs no network rendezvous
+    dist.init_process_group(backend=backend, store=dist.HashStore(), rank=0, world_size=1)
+
+# ...
+model = TinyMLP(obs_dim, act_dim).to(device)
+model = DDP(model, device_ids=[device.index] if device.type == "cuda" else None)
+```
+
+训练循环步进场景，读取 Franka 的广义位置（形状为 `(n_envs, n_qs)`）作为观测，并由 DDP 在各 rank 之间对梯度取平均。在 GPU 后端上，状态本来就在设备上，因此没有数据经过主机：
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+for step in range(args.steps):
+    scene.step()
+    qpos = franka.get_qpos().to(device)
+
+    obs = qpos + torch.randn_like(qpos)
+
+    logits = model(obs)
+    target = qpos.sum(dim=1, keepdim=True)
+    loss = torch.nn.functional.mse_loss(logits, target)
+
+    optim.zero_grad(set_to_none=True)
+    loss.backward()  # DDP handles all-reduce, gradients are averaged
+    optim.step()
+    # ...
+```
+
+最后按顺序关闭。屏障让每个 rank 在进程组关闭前到达同一位置，避免某个 rank 提前结束时整体挂起：
+
+```python title="examples/rigid/ddp_multi_gpu.py"
+dist.barrier()  # sync all ranks before shutting down the process group
+dist.destroy_process_group()
+gs.destroy()
+```
+
+`gs.init()` 之后，`gs.device` 给出 Genesis World 使用的 PyTorch 设备，可用来把你自己的张量放到同一块 GPU 上。
+
+## 另请参阅 {/* #see-also */}
+
+- [并行仿真](../get-started/parallel-simulation.mdx)：在一块 GPU 上批量运行环境，以及 `([n_envs,] ...)` 形状约定。
+- [编写高效的强化学习（reinforcement learning）环境](./efficient-environments.mdx)：让每个 rank 保持忙碌。

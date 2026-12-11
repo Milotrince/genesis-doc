@@ -1,0 +1,126 @@
+---
+sidebar_position: 2
+source_hash: 9d647fca57c6
+---
+
+# 你好，Genesis World
+
+<Figure src="/media/images/hello_genesis.png" alt="Genesis World 查看器中静置在地面上的 Franka 机械臂" />
+
+下面是一个完整的 Genesis World 程序。它在地面上方加载一台 Franka 机械臂，让它在重力作用下落下：
+
+```python title="examples/tutorials/hello_genesis.py"
+import genesis as gs
+
+gs.init(backend=gs.cpu)
+
+scene = gs.Scene()
+
+plane = scene.add_entity(
+    gs.morphs.Plane(),
+)
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+
+scene.build()
+for i in range(1000):
+    scene.step()
+```
+
+同样的脚本见 [`examples/tutorials/hello_genesis.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/hello_genesis.py)。每个 Genesis World 仿真都按以下顺序执行这四步：初始化、描述场景、构建场景、步进场景。
+
+## 初始化 {/* #initialize */}
+
+`gs.init()` 在其他任何调用之前运行一次，因为它选择的设备决定了之后所有调用在哪里分配内存。它的主要参数是计算**后端**：
+
+```python
+gs.init(backend=gs.cpu)
+```
+
+`gs.cpu` 可以在任何平台上运行。`gs.gpu` 选择本机的 GPU（CUDA、ROCm 或 Metal），没有 GPU 时回退到 CPU。[并行仿真](./parallel-simulation.mdx)在 GPU 后端上运行。`gs.init()` 还设置浮点精度、日志级别和随机种子。[初始化与后端](../using-the-api/initialization.mdx)介绍了全部参数，包括用于长时间训练的 `performance_mode`。
+
+## 描述场景 {/* #describe-the-scene */}
+
+[`gs.Scene`](api:gs.Scene) 包含所有被仿真或被绘制的内容。它拥有一个仿真器和一个可视化器，仿真器运行各个物理求解器，可视化器绘制查看器和相机画面。
+
+```python
+scene = gs.Scene()
+```
+
+不带参数时，场景为无头模式并使用默认选项。传入选项对象可以修改物理和视图设置，传入 `show_viewer=True` 则打开交互窗口：
+
+```python
+scene = gs.Scene(
+    sim_options=gs.options.SimOptions(dt=0.01, gravity=(0, 0, -10.0)),
+    viewer_options=gs.options.ViewerOptions(
+        camera_pos=(3.5, 0.0, 2.5),
+        camera_lookat=(0.0, 0.0, 0.5),
+        camera_fov=40,
+    ),
+    show_viewer=True,
+)
+```
+
+[`SimOptions`](api:gs.options.SimOptions) 设置以秒为单位的时间步长 `dt`，以及以 m/s² 为单位的 `gravity`。由于世界坐标系是 Z 轴朝上，重力指向 `-Z`。[`ViewerOptions`](api:gs.options.ViewerOptions) 设置相机的初始位姿。[选项系统](../using-the-api/options-system.mdx)说明了各选项如何组合。
+
+### 添加实体（entity） {/* #add-entities */}
+
+**实体**是场景中的一个对象：一台机器人、一个箱子、一团流体。[`scene.add_entity()`](api:gs.Scene.add_entity) 返回该实体，你通过它自己的方法控制和读取它。
+
+```python
+plane = scene.add_entity(gs.morphs.Plane())
+franka = scene.add_entity(
+    gs.morphs.MJCF(file="xml/franka_emika_panda/panda.xml"),
+)
+```
+
+第一个参数是 **morph**：实体的几何形状和初始位姿。用基本几何体（`gs.morphs.Plane`、`Box`、`Sphere`、`Cylinder`）创建 morph，或从文件加载：
+
+| Morph | 加载内容 |
+|---|---|
+| [`gs.morphs.MJCF`](api:gs.morphs.MJCF) | MuJoCo `.xml` 模型 |
+| [`gs.morphs.URDF`](api:gs.morphs.URDF) | 机器人描述文件，`.urdf` 和 `.xacro` |
+| [`gs.morphs.USD`](api:gs.morphs.USD) | Universal Scene Description：`.usd`、`.usda`、`.usdc`、`.usdz`（[USD 导入](../assets/usd-import.mdx)） |
+| [`gs.morphs.Mesh`](api:gs.morphs.Mesh) | 不含关节的网格：`.obj`、`.stl`、`.glb`、`.gltf`（[朝上轴规则](../../concepts/conventions.mdx#axis-conversion-at-import-time)） |
+
+Genesis World 相对于你的工作目录和随附的 `genesis/assets` 目录解析相对文件路径，因此 `xml/franka_emika_panda/panda.xml` 加载的是 Genesis World 自带的 Franka 模型。
+
+morph 还接收位姿和缩放。用 `euler` 或 `quat` 给出朝向：
+
+```python
+franka = scene.add_entity(
+    gs.morphs.MJCF(
+        file="xml/franka_emika_panda/panda.xml",
+        pos=(0, 0, 0),  # m
+        euler=(0, 0, 90),  # extrinsic x-y-z, degrees
+        scale=1.0,
+    ),
+)
+```
+
+四元数为 `(w, x, y, z)`，标量在前。[约定](../../concepts/conventions.mdx)给出了两者的定义。
+
+:::note
+
+MJCF 文件声明机器人基座与世界之间的关节，URDF 文件则不声明。因此，除非你向 morph 传入 `fixed=True`，URDF 的基座可以在 6 个自由度（dof）上自由运动。`gs.morphs.Mesh` 同样如此。
+
+:::
+
+## 构建与步进 {/* #build-and-step */}
+
+```python
+scene.build()
+for i in range(1000):
+    scene.step()
+```
+
+Genesis World 针对场景的具体内容即时编译 GPU kernel，因此 [`scene.build()`](api:gs.Scene.build) 是一个显式步骤。它布局仿真数据、分配设备内存并编译 kernel。构建之后，你不能再添加实体。
+
+每次调用 [`scene.step()`](api:gs.Scene.step) 都把仿真推进一个 `dt`。打开查看器时，Genesis World 把步进速度控制在实时速度。传入 `gs.options.ViewerOptions(realtime_factor=None)` 可以让步进以硬件允许的最快速度运行。
+
+:::note
+
+新场景的第一次构建耗时较长，因为它要编译 kernel。Genesis World 缓存编译结果，之后构建同一场景时复用缓存，构建更快。Genesis World 在程序正常退出或按 `Ctrl-C` 时写入缓存，用 `Ctrl-\` 退出则会丢失缓存。
+
+:::
