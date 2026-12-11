@@ -1,0 +1,46 @@
+src/theme/ColorModeToggle/index.tsx
+  s_e7a586cc712e35::t_4b78f7d3e0d696 2,4,7-17,25,27
+src/components/home/Principles.tsx
+  s_e7a586cc712e35::t_f825a21c3cedc8 5-6,101-102
+src/components/CornerLines/index.tsx
+  s_e7a586cc712e35::t_286b8e9dd9a319 1-34
+src/theme/DocSidebar/Desktop/index.tsx
+  s_e7a586cc712e35::t_f825a21c3cedc8 1-2,5,7-12,14-17
+src/components/home/gallery.module.css
+  s_e7a586cc712e35::t_5264624b110334 57,60
+  s_e7a586cc712e35::t_f825a21c3cedc8 3,5
+src/theme/DocSidebar/Desktop/styles.module.css
+  s_e7a586cc712e35::t_f825a21c3cedc8 1-6,9-14
+  s_e7a586cc712e35::t_8001c9d24969f9 7-8
+src/css/custom.css
+  s_e7a586cc712e35::t_b9e17784338f75 103-105
+  s_e7a586cc712e35::t_5264624b110334 149,162,287-288,290
+  s_e7a586cc712e35::t_4b78f7d3e0d696 225-228
+  s_e7a586cc712e35::t_694a51b97fe485 261
+  s_e7a586cc712e35::t_2164cbadec6389 306,308,312,316,320
+src/components/home/principles.module.css
+  s_e7a586cc712e35::t_f825a21c3cedc8 3,5
+src/components/CornerLines/styles.module.css
+  s_e7a586cc712e35::t_286b8e9dd9a319 1-45
+src/theme/NavbarItem/DropdownNavbarItem/Desktop/index.tsx
+  s_e7a586cc712e35::t_b8466e7240bb42 13
+src/components/home/Gallery.tsx
+  s_e7a586cc712e35::t_f825a21c3cedc8 87-88
+  s_e7a586cc712e35::t_2320fef7b2b85b 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26b5477c04783de7d92721adc6085f6365007cad",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
