@@ -1,0 +1,27 @@
+i18n/fr/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_e7a586cc712e35::t_80f951dc197499 11
+i18n/fr/docusaurus-plugin-content-docs/current/guides/physics/coupling/index.mdx
+  s_e7a586cc712e35::t_5790533ee8818d 31
+i18n/fr/docusaurus-plugin-content-docs/current/guides/sensing/custom-sensors/sensor-pipeline.mdx
+  s_e7a586cc712e35::t_ca4cdab1898c0c 76
+i18n/fr/docusaurus-plugin-content-docs/current/guides/sensing/raycaster.mdx
+  s_e7a586cc712e35::t_12c70091c1bb91 47
+i18n/fr/docusaurus-plugin-content-docs/current/guides/viewer/viewer-plugins.mdx
+  s_e7a586cc712e35::t_2d52dfe95dea8c 164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37acbd18053a14031a73e9d676fa8ab4ffa22e6d",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
