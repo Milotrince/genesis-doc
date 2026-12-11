@@ -1,0 +1,27 @@
+STYLE_GUIDE.md
+  s_e7a586cc712e35::t_bbf2e09fb4fbce 680
+i18n/ja/docusaurus-plugin-content-docs/current.json
+  s_e7a586cc712e35::t_bbf2e09fb4fbce 51,55,59,71,79,83,87,91,95,99,103,107,123,127,131,135,139
+i18n/zh-Hans/docusaurus-plugin-content-docs/current.json
+  s_e7a586cc712e35::t_bbf2e09fb4fbce 51,55,59,71,79,83,87,91,95,99,103,107,123,127,131,135,139
+i18n/ko/docusaurus-plugin-content-docs/current.json
+  s_e7a586cc712e35::t_bbf2e09fb4fbce 67,71,75,87,95,99,103,107,111,115,119,123,139,143,147,151,155
+i18n/fr/docusaurus-plugin-content-docs/current.json
+  s_e7a586cc712e35::t_bbf2e09fb4fbce 67,71,95,103,107,111,119,123,139,143,147,151,155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17a3888524a537b5613a26ab631020e7576d29c1",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
