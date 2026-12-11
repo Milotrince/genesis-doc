@@ -1,0 +1,38 @@
+src/components/home/gallery.module.css
+  s_e7a586cc712e35::t_8154047b54bca9 65
+src/css/custom.css
+  s_e7a586cc712e35::t_8154047b54bca9 498
+  s_a5b891c2918807::t_345e23e927a042 583-584,587,596,600-601,820
+  s_e7a586cc712e35::t_b3e303f3a73b08 568
+src/components/api/styles.module.css
+  s_a5b891c2918807::t_345e23e927a042 8-9,74
+src/data/diagrams/scene-anatomy-narrow.json
+  s_e7a586cc712e35::t_8c7a13d99ab3f2 1-397,399-401,403-425
+  s_e7a586cc712e35::t_0f144a524849cb 398,402
+scripts/check-pages.mjs
+  s_e7a586cc712e35::t_a10669f67aa871 186,195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b2131ac255145256ed7f117aa383bf7ec92f80ce",
+  "prompts": {},
+  "sessions": {
+    "s_a5b891c2918807": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf782745-fe16-455b-835e-31ba4c60e998",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    },
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
