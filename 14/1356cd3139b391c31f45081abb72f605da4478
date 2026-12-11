@@ -1,0 +1,19 @@
+preview/src/pages/index.tsx
+  s_23a3ad81f7539c::t_fe27fcd144057f 1,11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "141356cd3139b391c31f45081abb72f605da4478",
+  "prompts": {},
+  "sessions": {
+    "s_23a3ad81f7539c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26645-9e6d-7af2-9d18-79f0b7dbd437",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
