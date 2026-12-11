@@ -1,7 +1,7 @@
 name: Docs content
 on:
   push:
-    branches: [main, 'release/**']
+    branches: [main, '[0-9]*.[0-9]*.[0-9]*']
     tags: ['v*']
   pull_request:
   workflow_dispatch:

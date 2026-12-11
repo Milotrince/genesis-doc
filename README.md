@@ -38,7 +38,7 @@ All page and message translations stay with their release. Stale translations fa
 
 ## Releases
 
-`release/1.5.0` maintains documentation for Genesis World 1.5.0. `v1.5.0` marks its initial publication.
+`1.5.0` maintains documentation for Genesis World 1.5.0. `v1.5.0` marks its initial publication.
 Documentation corrections advance the release branch and replace `/1.5.0/`, without moving the tag or creating documentation revision tags.
 `releases.json` lists supported engine releases. Add the version when creating its release branch, and update `doc-site.json` and `genesis-world.ref` together.
 
