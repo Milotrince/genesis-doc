@@ -1,0 +1,35 @@
+src/components/GridDashes/styles.module.css
+  s_e7a586cc712e35::t_4b018ec1c72182 33-36
+  s_e7a586cc712e35::t_2213a01afb4a91 3-5,8-9,21,25-26
+  s_e7a586cc712e35::t_4264ef1a0c27a9 27-28
+src/components/home/Principles.tsx
+  s_e7a586cc712e35::t_2213a01afb4a91 102
+src/components/home/gallery.module.css
+  s_e7a586cc712e35::t_2213a01afb4a91 3-4,6,12,60,71,73
+src/components/home/Gallery.tsx
+  s_e7a586cc712e35::t_2213a01afb4a91 94
+src/components/GridDashes/index.tsx
+  s_e7a586cc712e35::t_2213a01afb4a91 27-28,45
+  s_e7a586cc712e35::t_4b018ec1c72182 29,42
+src/components/home/principles.module.css
+  s_e7a586cc712e35::t_2213a01afb4a91 3-4,6,11,15,18,20,24-25
+  s_e7a586cc712e35::t_aac5ab88bd96dc 26-27
+src/components/home/install.module.css
+  s_e7a586cc712e35::t_2213a01afb4a91 6,15,30-31,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5721fc61e9dc80098eefbe75f4a30d175544c14f",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
