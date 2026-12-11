@@ -38,9 +38,12 @@ All page and message translations stay with their release. Stale translations fa
 
 ## Releases
 
-`1.5.0` maintains documentation for Genesis World 1.5.0. `v1.5.0` marks its initial publication.
-Documentation corrections advance the release branch and replace `/1.5.0/`, without moving the tag or creating documentation revision tags.
-`releases.json` lists supported engine releases. Add the version when creating its release branch, and update `doc-site.json` and `genesis-world.ref` together.
+Develop the latest documentation on `main`. Create a `v1.x.x` branch for each exact Genesis World release.
+Set `doc-site.json` to that version and `genesis-world.ref` to the commit of the matching Genesis World tag.
+Use `refs/heads/v1.x.x` when an explicit Git ref is needed. The documentation build records the commit; the content repo needs no matching tag.
+
+Apply documentation corrections to the release branch and publish its existing URL again. Carry applicable corrections to `main`.
+An engine patch release gets its own branch and URL. Add its version to `releases.json` on the release branch and `main`.
 
 The private publisher updates one release at a time and retains previous built artifacts for rollback.
 The version menu reads the published release list, so adding a release does not require rebuilding older releases.
