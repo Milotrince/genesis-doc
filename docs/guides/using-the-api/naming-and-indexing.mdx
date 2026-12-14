@@ -4,7 +4,13 @@ sidebar_position: 3
 
 # Naming and indexing
 
-Genesis World numbers things in two separate systems. **Identifiers** (`name`, `uid`) say which entity you mean, and **indices** (`*_idx_local`, `*_idx`) say which item of a solver's arrays a call reads or writes. Both are integers or strings that look valid anywhere, so passing one where the other belongs runs without error and addresses the wrong data.
+Genesis World numbers things in two separate systems:
+
+- **Identifiers** (`name` and `uid`) identify the entity that you mean.
+
+- **Indices** (`*_idx_local`, `*_idx`) identify which item of a solver's arrays a call reads or writes.
+
+Both are integers or strings that look valid anywhere. If you pass one where the other belongs, the code runs without error and addresses the wrong data.
 
 <Diagram id="naming-indexing" />
 
@@ -14,11 +20,11 @@ Every entity has three identifying attributes:
 
 | Attribute | Type | Assigned by | Use it to |
 |---|---|---|---|
-| `name` | `str` | you, or generated from the morph type and the uid | look the entity up in the scene |
-| `uid` | UID object | Genesis World, at creation | match an entity to the log, through `uid.short()` |
-| `idx` | `int` | Genesis World, in the order entities are added | address the entity's data, inside Genesis World |
+| `name` | `str` | You or generated from the morph type and the UID| Look the entity up in the scene |
+| `uid` | UID object | Genesis World, at creation | Match an entity to the log, through `uid.short()` |
+| `idx` | `int` | Genesis World, in the order entities are added | Address the entity's data, inside Genesis World |
 
-Pass `name` to `scene.add_entity` to choose it. Names are unique within a scene, so a name you choose is the most readable way to find the entity again. The log prints the short form of a uid, its first 7 characters, so use the uid to find an entity that a log message names. The naming tutorial [`examples/tutorials/entity_name.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/entity_name.py) shows all three:
+Pass `name` to `scene.add_entity` to choose the name. Names are unique within a scene, and a name that you choose is the most readable way to find the entity again. The log prints the short form of a uid, which is its first 7 characters. Use the UID to find an entity that a log message names. The naming tutorial [`examples/tutorials/entity_name.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/entity_name.py) shows all three:
 
 ```python title="examples/tutorials/entity_name.py"
 box = scene.add_entity(
@@ -73,11 +79,25 @@ An index property without the `_local` suffix is global: a joint's `dof_start`, 
 
 :::
 
-[Conventions](../../concepts/conventions.mdx#index-arguments) lists the forms an index argument accepts: an integer, a range, a slice, a sequence, an array, a tensor, or a boolean mask.
+[Conventions](../../concepts/conventions.mdx#index-arguments) lists the forms an index argument accepts: 
+
+- An integer
+
+- A range
+
+- A slice
+
+- A sequence
+
+- An array
+
+- A tensor
+
+- A boolean mask
 
 ## Naming in the solver source
 
-The rest of this page maps the names you meet when you read the solvers under [`genesis/engine/solvers/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/solvers). You need none of it to use the public API.
+The rest of this page maps the names that appear in the solvers under `genesis/engine/solvers/`. The public API does not require this map.
 
 **Data structures** group the arrays of a solver by the kind of item and the role of the data. A class is named `<Items><Role>`, with the item kind in the plural: `DofsState`, `LinksInfo`, `GeomsInfo`. The rigid solver gathers them in `dyn_state` and `dyn_info`, so the velocity of each dof is `dyn_state.dofs.vel` and the damping of each dof is `dyn_info.dofs.damping`. Each array declares its role:
 

@@ -115,7 +115,7 @@ so a positive $a$ contracts the element along $\mathbf d$, the deformed directio
 
 `FEM.Cloth` simulates a thin shell, and works with the [IPC coupler](../../../guides/physics/coupling/ipc-coupler.mdx) alone. The entity keeps the triangles of the welded surface mesh as its elements, without tetrahedralization. The IPC coupler simulates it as a strain-limiting Baraff-Witkin shell set by [`thickness`](api:genesis.engine.materials.FEM.cloth.Cloth.thickness), in meters, with a bending term when [`bending_stiffness`](api:genesis.engine.materials.FEM.cloth.Cloth.bending_stiffness) is set.
 
-Under the IPC coupler, the FEM solver skips its own forces and solve, and the coupler simulates every FEM entity itself: a volumetric one with its own stable Neo-Hookean model from `E` and `nu`, whatever `model` is. The integration, the damping and the solve options on this page then have no effect. Use the IPC coupler when FEM entities must stay free of interpenetration with each other, with cloth, or with rigid bodies.
+Under the Incremental Potential Contact (IPC) coupler, the Finite Element Method (FEM) solver skips its own forces and solve. The coupler simulates every FEM entity itself. It simulates a volumetric entity with its own stable Neo-Hookean model built from `E` and `nu`, whatever `model` is. The integration, damping, and solve options on this page then have no effect. Use the IPC coupler when FEM entities must stay free of interpenetration with each other, with cloth, or with rigid bodies.
 
 ## Further reading
 
