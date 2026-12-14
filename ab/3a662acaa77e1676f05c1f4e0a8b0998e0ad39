@@ -1,0 +1,19 @@
+src/data/showcase/generated.json
+  s_d7fe8ef0562bbb::t_bebcfddc1fa0a7 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab3a662acaa77e1676f05c1f4e0a8b0998e0ad39",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

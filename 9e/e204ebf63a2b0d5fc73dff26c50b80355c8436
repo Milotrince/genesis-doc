@@ -1,0 +1,28 @@
+scripts/i18n/glossary.ko.yaml
+  s_d7fe8ef0562bbb::t_21a3ab924164e0 1-3,9,12,16-17,19-32
+scripts/i18n/glossary.zh-Hans.yaml
+  s_d7fe8ef0562bbb::t_21a3ab924164e0 1-3,9,12,16-17,19-32
+STYLE_GUIDE.md
+  s_d7fe8ef0562bbb::t_d2bd0143bae0f3 677
+scripts/i18n/glossary.ja.yaml
+  s_d7fe8ef0562bbb::t_21a3ab924164e0 1-3,9,12,16-17,19-32
+scripts/i18n/glossary.fr.yaml
+  s_d7fe8ef0562bbb::t_901434f556b81c 36
+  s_d7fe8ef0562bbb::t_21a3ab924164e0 1-3,9,12,16-17,19-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ee204ebf63a2b0d5fc73dff26c50b80355c8436",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

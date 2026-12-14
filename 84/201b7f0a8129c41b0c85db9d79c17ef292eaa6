@@ -1,0 +1,27 @@
+src/theme/Footer/index.tsx
+  s_d7fe8ef0562bbb::t_cf6de153789948 47-49
+i18n/fr/code.json
+  s_d7fe8ef0562bbb::t_598b2e5c2105f8 1304-1311
+i18n/ja/code.json
+  s_d7fe8ef0562bbb::t_822ee9ddee23a4 1308-1315
+i18n/ko/code.json
+  s_d7fe8ef0562bbb::t_6170df815c760b 1304-1311
+i18n/zh-Hans/code.json
+  s_d7fe8ef0562bbb::t_eeab634a75e164 1308-1315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84201b7f0a8129c41b0c85db9d79c17ef292eaa6",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

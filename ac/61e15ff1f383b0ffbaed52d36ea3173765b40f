@@ -1,0 +1,21 @@
+.github/workflows/docs.yml
+  s_206cad954e3f08::t_27fd09a45d3863 4
+README.md
+  s_206cad954e3f08::t_38003bb2ea8881 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac61e15ff1f383b0ffbaed52d36ea3173765b40f",
+  "prompts": {},
+  "sessions": {
+    "s_206cad954e3f08": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26682-6dea-7690-8de1-3ad9ce34f7ed",
+        "model": "unknown"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

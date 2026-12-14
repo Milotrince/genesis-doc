@@ -1,0 +1,45 @@
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/equality-constraints.mdx
+  s_e7a586cc712e35::t_41f7fda333c718 44,54
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 11
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/index.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 71
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/deformables-and-fluids.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 110
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/tuning.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 15
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/index.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 15
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/get-started/control-your-robot.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 10
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/fem.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 117
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 12
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/sap-coupler.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 45
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/sph.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 8,99
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/assets/loading-assets.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 26
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/get-started/parallel-simulation.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 22
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/soft-solvers/index.mdx
+  s_e7a586cc712e35::t_0b3a58ddc23002 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fdb744c0c9fc0c57b966d1996ef7a31cdc701846",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

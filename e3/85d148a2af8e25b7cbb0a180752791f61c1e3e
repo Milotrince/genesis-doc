@@ -1,0 +1,105 @@
+docs/guides/policy-training/examples/index.mdx
+  s_d7fe8ef0562bbb::t_8bc0664bf1ad7e 11
+docs/guides/physics/joints-and-actuators.mdx
+  s_d7fe8ef0562bbb::t_4f630e34d081a9 64
+docs/guides/sensing/raycaster.mdx
+  s_d7fe8ef0562bbb::t_54de74b143368d 11,172
+i18n/ja/docusaurus-theme-classic/footer.json
+  s_d7fe8ef0562bbb::t_c92743fdc13e64 26-29
+docs/guides/physics/coupling/ipc-coupler.mdx
+  s_d7fe8ef0562bbb::t_3766637328b5e4 7,9,126
+docs/get-started/installation.mdx
+  s_d7fe8ef0562bbb::t_19bb0936eb1801 7,11
+  s_d7fe8ef0562bbb::t_94ee1262fa3022 49
+  s_d7fe8ef0562bbb::t_24e491e559ff18 12
+docs/guides/using-the-api/initialization.mdx
+  s_d7fe8ef0562bbb::t_5feff0205d7189 15,57
+docs/get-started/parallel-simulation.mdx
+  s_d7fe8ef0562bbb::t_47f765aea4673b 11
+i18n/zh-Hans/docusaurus-theme-classic/footer.json
+  s_d7fe8ef0562bbb::t_c92743fdc13e64 26-29
+docs/guides/assets/loading-assets.mdx
+  s_d7fe8ef0562bbb::t_2d6b3a3be51ac3 31
+  s_d7fe8ef0562bbb::t_4f630e34d081a9 70
+docs/concepts/index.mdx
+  s_d7fe8ef0562bbb::t_45a28b6ef8100b 91
+  s_d7fe8ef0562bbb::t_24da054cac6c4c 36
+  s_d7fe8ef0562bbb::t_7832d51ce8b3ae 83
+docs/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d7fe8ef0562bbb::t_a98b0a7667a796 20
+  s_d7fe8ef0562bbb::t_11821f933c58c7 33
+docs/guides/physics/drones.mdx
+  s_d7fe8ef0562bbb::t_4dd4bebdf48190 56
+docs/guides/sensing/index.mdx
+  s_d7fe8ef0562bbb::t_54de74b143368d 40
+docs/concepts/physics/soft-solvers/sph.mdx
+  s_d7fe8ef0562bbb::t_5881d6d51af17c 109
+docs/guides/using-the-api/naming-and-indexing.mdx
+  s_d7fe8ef0562bbb::t_5feff0205d7189 72
+docs/guides/sensing/custom-sensors/sensor-pipeline.mdx
+  s_d7fe8ef0562bbb::t_54de74b143368d 7
+docs/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_775b872b419528 15,17,124
+docusaurus.config.ts
+  s_d7fe8ef0562bbb::t_f703884638f767 208
+docs/guides/physics/tuning.mdx
+  s_d7fe8ef0562bbb::t_45690e7c1db0df 7,67
+docs/guides/robot-control/path-planning.mdx
+  s_d7fe8ef0562bbb::t_2fdc93ee4c279d 7,11
+docs/concepts/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_b9fe29868b811b 7
+docs/guides/assets/usd-import.mdx
+  s_d7fe8ef0562bbb::t_2d6b3a3be51ac3 115
+docs/guides/policy-training/domain-randomization.mdx
+  s_d7fe8ef0562bbb::t_8bc0664bf1ad7e 13,105,109
+docs/guides/physics/deformables-and-fluids.mdx
+  s_d7fe8ef0562bbb::t_c2e897fe2d7549 7,62
+docs/guides/viewer/interactive-debugging.mdx
+  s_d7fe8ef0562bbb::t_4f630e34d081a9 9
+docs/get-started/hello-genesis-world.mdx
+  s_d7fe8ef0562bbb::t_221085a5a6228a 30
+  s_d7fe8ef0562bbb::t_41047a4265ee15 40
+  s_d7fe8ef0562bbb::t_702ff6e1229ebf 123
+docs/guides/viewer/viewer-plugins.mdx
+  s_d7fe8ef0562bbb::t_54de74b143368d 121
+docs/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_20b76af6a66bd7 30,32
+  s_d7fe8ef0562bbb::t_c443afcb446844 7
+  s_d7fe8ef0562bbb::t_690349bbd28452 75
+docs/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_72b55d54e2006f 7
+docs/guides/physics/hybrid-entities.mdx
+  s_d7fe8ef0562bbb::t_85979677841449 17
+docs/guides/using-the-api/checkpoints.mdx
+  s_d7fe8ef0562bbb::t_fad9698c40c3e5 196
+docs/guides/robot-control/advanced-ik.mdx
+  s_d7fe8ef0562bbb::t_4a74ad6a44b41d 7
+docs/guides/robot-control/ik-and-motion-planning.mdx
+  s_d7fe8ef0562bbb::t_4a74ad6a44b41d 7
+docs/guides/assets/mesh-processing.mdx
+  s_d7fe8ef0562bbb::t_2d6b3a3be51ac3 68
+docs/guides/sensing/recorders.mdx
+  s_d7fe8ef0562bbb::t_54de74b143368d 123
+docs/guides/rendering/cameras.mdx
+  s_d7fe8ef0562bbb::t_54de74b143368d 37
+docs/guides/physics/rigid-bodies.mdx
+  s_d7fe8ef0562bbb::t_45690e7c1db0df 42
+docs/guides/physics/coupling/sap-coupler.mdx
+  s_d7fe8ef0562bbb::t_3766637328b5e4 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e385d148a2af8e25b7cbb0a180752791f61c1e3e",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

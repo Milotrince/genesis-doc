@@ -1,0 +1,32 @@
+src/clientModules/transitions.ts
+  s_e7a586cc712e35::t_5335a0838918c8 21-25
+  s_e7a586cc712e35::t_4f1e2d101030ea 1-20,26-38
+src/css/custom.css
+  s_e7a586cc712e35::t_fd1fafb22ced10 678
+  s_e7a586cc712e35::t_566df9131a4ab0 676-677,679-685,895,902
+  s_e7a586cc712e35::t_426b82daed3105 877-894,896-901,903
+docusaurus.config.ts
+  s_e7a586cc712e35::t_304580d2db9286 91
+src/components/home/Gallery.tsx
+  s_e7a586cc712e35::t_834e899b8c202f 32,87
+src/components/home/Install.tsx
+  s_e7a586cc712e35::t_2091b59c6750ab 12
+src/components/home/Principles.tsx
+  s_e7a586cc712e35::t_59ba7954254c82 101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc506208e9695e307b2f30ca4e8916402cac34e7",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "unknown"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

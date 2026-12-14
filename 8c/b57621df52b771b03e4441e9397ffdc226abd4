@@ -1,0 +1,25 @@
+scripts/i18n/guide.ko.md
+  s_e7a586cc712e35::t_8efc7affe6da6b 26
+scripts/i18n/guide.ja.md
+  s_e7a586cc712e35::t_8efc7affe6da6b 27
+scripts/i18n/guide.fr.md
+  s_e7a586cc712e35::t_8efc7affe6da6b 26
+scripts/i18n/guide.zh-Hans.md
+  s_e7a586cc712e35::t_8efc7affe6da6b 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8cb57621df52b771b03e4441e9397ffdc226abd4",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+scripts/check-pages.mjs
+  s_d7fe8ef0562bbb::t_35fa129569a42e 47-49
+i18n/ja/code.json
+  s_d7fe8ef0562bbb::t_5880ef94daae48 727-852
+i18n/zh-Hans/code.json
+  s_d7fe8ef0562bbb::t_5880ef94daae48 727-852
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b574ee07e9edf209f20c4cf5ae75304253a77a4",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

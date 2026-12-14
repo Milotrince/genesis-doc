@@ -1,0 +1,22 @@
+docusaurus.config.ts
+  s_d7fe8ef0562bbb::t_afdde55720970b 197,200
+src/css/custom.css
+  s_d7fe8ef0562bbb::t_798421ccc600b4 639-644
+  s_d7fe8ef0562bbb::t_c39b60b7d51f05 131,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19bcfd7a8a0f432127f6bb514d6b1462b64347dd",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

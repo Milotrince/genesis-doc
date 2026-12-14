@@ -1,0 +1,27 @@
+i18n/ko/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_b524800c9756ba 26-28
+docusaurus.config.ts
+  s_d7fe8ef0562bbb::t_b524800c9756ba 179
+i18n/zh-Hans/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_b524800c9756ba 29-32
+i18n/ja/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_b524800c9756ba 29-32
+i18n/fr/docusaurus-theme-classic/navbar.json
+  s_d7fe8ef0562bbb::t_b524800c9756ba 26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91c8f42e234a2837b5cd0045c9fc76f3818f3c0d",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

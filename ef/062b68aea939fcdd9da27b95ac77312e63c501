@@ -1,0 +1,71 @@
+src/components/visual/Gallery.tsx
+  s_d7fe8ef0562bbb::t_e37712ad4bd3e7 6-8,18
+src/data/gallery.json
+  s_d7fe8ef0562bbb::t_87901482fa33f0 1-173
+scripts/rtd-redirects.mjs
+  s_d7fe8ef0562bbb::t_d85beba672d67d 9,17
+i18n/ja/docusaurus-plugin-content-docs/current/guides/sensing/index.mdx
+  s_d7fe8ef0562bbb::t_ee0e65f6d91d59 2
+.github/workflows/bump-genesis-world.yml
+  s_d7fe8ef0562bbb::t_ffa47ade072728 1-59
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/theory/rigid-solver/forward-dynamics.mdx
+  s_d7fe8ef0562bbb::t_ee0e65f6d91d59 3
+src/data/sensors.json
+  s_d7fe8ef0562bbb::t_87901482fa33f0 1-91
+scripts/i18n/heading-ids.mjs
+  s_d7fe8ef0562bbb::t_2658a9886ed89f 28
+src/components/api/ApiEntry.tsx
+  s_d7fe8ef0562bbb::t_beac550385919f 23,34-35
+scripts/i18n/status.mjs
+  s_d7fe8ef0562bbb::t_d85beba672d67d 3-4,6,18,25,55-57
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/sensing/index.mdx
+  s_d7fe8ef0562bbb::t_ee0e65f6d91d59 2
+scripts/apigen/apigen/__main__.py
+  s_d7fe8ef0562bbb::t_9b2e774e5b88d8 128-130,132-133,141-143,160,232-234
+  s_d7fe8ef0562bbb::t_81d0c69eb506ba 420
+  s_d7fe8ef0562bbb::t_beac550385919f 396,421
+  s_d7fe8ef0562bbb::t_f6c469a014d672 131,594,598,600-601
+src/theme/SearchBar/index.tsx
+  s_d7fe8ef0562bbb::t_d48e7c30c6c3f4 2,37-44
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/rendering/cameras.mdx
+  s_d7fe8ef0562bbb::t_ee0e65f6d91d59 3
+src/theme/MDXComponents.tsx
+  s_d7fe8ef0562bbb::t_b74585a9bd9e91 8-9,14,18,28-29,35,39
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/drones.mdx
+  s_d7fe8ef0562bbb::t_ee0e65f6d91d59 3
+README.md
+  s_d7fe8ef0562bbb::t_1b72baddf02b54 36,39,48
+  s_d7fe8ef0562bbb::t_f356bb9077e481 69-71
+genesis-world.ref
+  s_d7fe8ef0562bbb::t_fb63c80b139c59 1
+.github/workflows/docs.yml
+  s_d7fe8ef0562bbb::t_2601e07e116f57 8-14,23,34-41,46,48-50,79-80,86-89,92-94,98,106
+src/components/visual/SensorPicker.tsx
+  s_d7fe8ef0562bbb::t_e37712ad4bd3e7 5-7,15
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/drones.mdx
+  s_d7fe8ef0562bbb::t_ee0e65f6d91d59 3
+STYLE_GUIDE.md
+  s_d7fe8ef0562bbb::t_46d7c0bd433dd5 18,553,589,620,680
+i18n/ja/docusaurus-plugin-content-docs/current/guides/rendering/cameras.mdx
+  s_d7fe8ef0562bbb::t_ee0e65f6d91d59 3
+scripts/check-pages.mjs
+  s_d7fe8ef0562bbb::t_893dab7f66806d 1-6,8,12,18,21-22,24,26-84,89-94,96-98,117-122,137-154,156-186,192-195
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/theory/rigid-solver/forward-dynamics.mdx
+  s_d7fe8ef0562bbb::t_ee0e65f6d91d59 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef062b68aea939fcdd9da27b95ac77312e63c501",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

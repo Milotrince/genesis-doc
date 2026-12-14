@@ -1,0 +1,51 @@
+i18n/ko/code.json
+  s_e7a586cc712e35::t_0ba807fbbd7be9 1248-1259
+src/components/home/Install.tsx
+  s_e7a586cc712e35::t_9202491368ee74 1-33
+src/components/home/install.module.css
+  s_e7a586cc712e35::t_9202491368ee74 1-50
+i18n/ko/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_e7a586cc712e35::t_9b7b6d632ed043 4
+src/pages/index.tsx
+  s_e7a586cc712e35::t_9202491368ee74 6,21
+src/theme/Footer/styles.module.css
+  s_e7a586cc712e35::t_524df7e6c2403a 30-31
+  s_e7a586cc712e35::t_78420fe75b81cd 32
+i18n/fr/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_e7a586cc712e35::t_9b7b6d632ed043 4
+src/components/home/home.module.css
+  s_e7a586cc712e35::t_a00aa4d5a1032c 6,45,67,203
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_e7a586cc712e35::t_9b7b6d632ed043 4
+src/components/home/InstallCommand.tsx
+  s_e7a586cc712e35::t_9202491368ee74 1-37
+i18n/fr/code.json
+  s_e7a586cc712e35::t_0ba807fbbd7be9 1248-1259
+i18n/zh-Hans/code.json
+  s_e7a586cc712e35::t_0ba807fbbd7be9 1252-1263
+i18n/ja/code.json
+  s_e7a586cc712e35::t_0ba807fbbd7be9 1252-1263
+src/components/home/HomeHero.tsx
+  s_e7a586cc712e35::t_9202491368ee74 13,279
+  s_e7a586cc712e35::t_a00aa4d5a1032c 8-9,229
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_e7a586cc712e35::t_9b7b6d632ed043 4
+src/theme/Footer/index.tsx
+  s_e7a586cc712e35::t_f993a499a84ae4 83,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea1a3fb37382f8e83ee75bedd9cc52e9a11ccb66",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

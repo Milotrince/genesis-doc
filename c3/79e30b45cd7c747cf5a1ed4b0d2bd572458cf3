@@ -1,0 +1,35 @@
+scripts/i18n/glossary.ko.yaml
+  s_e7a586cc712e35::t_b34f8f1a1a548d 1-4,37,49,67-98
+scripts/i18n/guide.zh-Hans.md
+  s_e7a586cc712e35::t_a03c5b0e2275a3 14-15,18-19,21,36,42,49,51,58,63
+scripts/i18n/guide.ja.md
+  s_e7a586cc712e35::t_a03c5b0e2275a3 13-14,17-18,21-22,37,43,50,52-53,60-62,64-66
+scripts/i18n/glossary.zh-Hans.yaml
+  s_e7a586cc712e35::t_b34f8f1a1a548d 1-4,30-31,57,59-79,91-98
+scripts/i18n/guide.ko.md
+  s_e7a586cc712e35::t_a03c5b0e2275a3 13-14,17-18,21,36,42,49-50,53,55,62-64,66-67
+scripts/i18n/glossary.ja.yaml
+  s_e7a586cc712e35::t_b34f8f1a1a548d 1-4,37,65,67-98
+STYLE_GUIDE.md
+  s_e7a586cc712e35::t_a03c5b0e2275a3 677
+scripts/i18n/glossary.fr.yaml
+  s_e7a586cc712e35::t_b34f8f1a1a548d 1-4,24,35,65-98
+scripts/i18n/guide.fr.md
+  s_e7a586cc712e35::t_a03c5b0e2275a3 13-14,17-18,20-21,36,42,49-50,53,62,64-65,67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c379e30b45cd7c747cf5a1ed4b0d2bd572458cf3",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "unknown"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

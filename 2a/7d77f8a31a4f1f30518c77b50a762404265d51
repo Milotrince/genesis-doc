@@ -1,0 +1,53 @@
+scripts/i18n/glossary.ja.yaml
+  s_e7a586cc712e35::t_e5b26eed70dedb 25
+  s_e7a586cc712e35::t_6854f0e71cca8d 55
+i18n/ja/docusaurus-plugin-content-docs/current/guides/sensing/tactile.mdx
+  s_e7a586cc712e35::t_6854f0e71cca8d 103,128
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/index.mdx
+  s_e7a586cc712e35::t_6854f0e71cca8d 33
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/ipc-coupler.mdx
+  s_e7a586cc712e35::t_6854f0e71cca8d 8,78,129
+i18n/ko/docusaurus-plugin-content-docs/current/guides/physics/tuning.mdx
+  s_e7a586cc712e35::t_6854f0e71cca8d 71,85
+i18n/ko/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_e7a586cc712e35::t_6854f0e71cca8d 16,20
+scripts/i18n/glossary.zh-Hans.yaml
+  s_e7a586cc712e35::t_6854f0e71cca8d 55
+  s_e7a586cc712e35::t_e5b26eed70dedb 25,76
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/sap-coupler.mdx
+  s_e7a586cc712e35::t_6854f0e71cca8d 107
+scripts/i18n/glossary.fr.yaml
+  s_e7a586cc712e35::t_6854f0e71cca8d 37,56
+  s_e7a586cc712e35::t_e5b26eed70dedb 16,26
+scripts/i18n/glossary.ko.yaml
+  s_e7a586cc712e35::t_6854f0e71cca8d 55
+  s_e7a586cc712e35::t_e5b26eed70dedb 25
+i18n/ko/docusaurus-plugin-content-docs/current/guides/sensing/tactile.mdx
+  s_e7a586cc712e35::t_6854f0e71cca8d 103
+STYLE_GUIDE.md
+  s_e7a586cc712e35::t_2d663fd468be44 676-677
+scripts/i18n/guide.fr.md
+  s_e7a586cc712e35::t_8ea166e985f10c 59,61
+scripts/i18n/guide.ja.md
+  s_e7a586cc712e35::t_7638d97f5942d0 19-20,65
+scripts/i18n/guide.ko.md
+  s_e7a586cc712e35::t_70affe1e20818a 19
+scripts/i18n/guide.zh-Hans.md
+  s_e7a586cc712e35::t_8ff81193436099 58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a7d77f8a31a4f1f30518c77b50a762404265d51",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_bc00de562eee28 8,12,22,33,35,43-44,47-49,51,56,69,79,81,87,94,103,105,109,121,131
+  s_d7fe8ef0562bbb::t_e078fe4d8677ae 65,125,134
+  s_d7fe8ef0562bbb::t_cce05c77d5cdda 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_9261fa63ea3cd4 8,12,22,33,35,43,47-49,51,56,69,79,81,87,94,103,105,109,121,131,138
+  s_d7fe8ef0562bbb::t_e078fe4d8677ae 65,125,134
+  s_d7fe8ef0562bbb::t_3dcfc986ad5334 3
+i18n/fr/docusaurus-plugin-content-docs/current/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_e078fe4d8677ae 65,125
+  s_d7fe8ef0562bbb::t_7f835f79751f91 12,33,51,69,79,87,103,109,121
+  s_d7fe8ef0562bbb::t_d47ea1776596e6 134
+  s_d7fe8ef0562bbb::t_cae36a4f129123 8,22,35,43-44,47-49,56,81,94,105,131
+  s_d7fe8ef0562bbb::t_4a746b4156596e 3
+docs/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_3df4a1f7c9ea29 7,11,21,32,34,42-43,46-48,50,55,68,78,80,86,93,102,104,108,120,130
+  s_d7fe8ef0562bbb::t_493b18714af121 64,124,133
+i18n/ko/docusaurus-plugin-content-docs/current/guides/performance/profiling.mdx
+  s_d7fe8ef0562bbb::t_e078fe4d8677ae 65,125,134
+  s_d7fe8ef0562bbb::t_b8b6b75b257037 8,12,22,33,35,43,47-49,51,56,69,79,81,87,94,103,105,109,121,131
+  s_d7fe8ef0562bbb::t_57dfaa01fc5fb5 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cda6c247d7329683c7ecd5492ab640b040f91dc2",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

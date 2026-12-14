@@ -1,0 +1,40 @@
+src/pages/index.tsx
+  s_d7fe8ef0562bbb::t_82e7022f528844 58-74
+src/components/home/HomeHero.tsx
+  s_d7fe8ef0562bbb::t_f59290169ec2c0 44,48,56-59,61-68,70,81,94-99,119,136-143,145-163,167-176,178-197,199
+src/data/showcase/generated.json
+  s_d7fe8ef0562bbb::t_155cf7626dd694 30-34
+i18n/zh-Hans/code.json
+  s_d7fe8ef0562bbb::t_846e4830d168b3 1080-1095
+src/pages/index.module.css
+  s_d7fe8ef0562bbb::t_dcf7ba67c56704 4
+  s_d7fe8ef0562bbb::t_dc3420cec4d572 5,7-9,13,17,22-30
+  s_d7fe8ef0562bbb::t_c8234866b53916 6
+scripts/landing/build_hero_video.py
+  s_d7fe8ef0562bbb::t_57a825b8048614 69-76
+i18n/ja/code.json
+  s_d7fe8ef0562bbb::t_846e4830d168b3 1080-1095
+src/components/home/home.module.css
+  s_d7fe8ef0562bbb::t_3eed2332cfc454 98
+  s_d7fe8ef0562bbb::t_8c58963aa98737 133
+  s_d7fe8ef0562bbb::t_d29d3b3f8f2825 164
+  s_d7fe8ef0562bbb::t_2e0f37fcad78b4 3-4,6-7,15,19-20,23,28-32,36-37,41,50,54,75-76,80,82,85-86,89-90,93-97,99-124,126-132,134-149,153-155,158,160-163,165,167-178,181-183,186-188,191-192
+  s_d7fe8ef0562bbb::t_f758b0e88cd8ae 77,81
+  s_d7fe8ef0562bbb::t_dcf7ba67c56704 24,125,166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c0290f86859794575114662e8e1f826b03dfaf7",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+scripts/i18n/guide.ja.md
+  s_e7a586cc712e35::t_f3a23e92da273f 1-76
+scripts/i18n/glossary.zh-Hans.yaml
+  s_e7a586cc712e35::t_afa553b9b923be 1-2
+STYLE_GUIDE.md
+  s_e7a586cc712e35::t_afa553b9b923be 677
+scripts/i18n/guide.fr.md
+  s_e7a586cc712e35::t_afa553b9b923be 12,65
+  s_e7a586cc712e35::t_e9a225b450a416 1-11,13-64,66-72
+scripts/i18n/glossary.ja.yaml
+  s_e7a586cc712e35::t_afa553b9b923be 1-2,29-30,33,42
+scripts/i18n/glossary.ko.yaml
+  s_e7a586cc712e35::t_afa553b9b923be 1-2
+scripts/i18n/glossary.fr.yaml
+  s_e7a586cc712e35::t_afa553b9b923be 1-2
+scripts/i18n/guide.ko.md
+  s_e7a586cc712e35::t_03522058adceff 1-74
+scripts/i18n/guide.zh-Hans.md
+  s_e7a586cc712e35::t_06a2621c12ea25 1-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c4be2af1d8e5379ffd27752bf9840dce6cb11fb",
+  "prompts": {},
+  "sessions": {
+    "s_e7a586cc712e35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04666286-2b5e-4a7f-8ffb-0c3f694524ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

@@ -1,0 +1,59 @@
+docs/guides/physics/coupling/index.mdx
+  s_d7fe8ef0562bbb::t_8bf3d81892a53e 23
+docs/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_8bf3d81892a53e 23
+docs/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_d7fe8ef0562bbb::t_8bf3d81892a53e 55
+docs/guides/robot-control/advanced-ik.mdx
+  s_d7fe8ef0562bbb::t_722bf74be10695 7
+docs/gallery/index.mdx
+  s_d7fe8ef0562bbb::t_bda86932f89cf4 4
+docs/get-started/parallel-simulation.mdx
+  s_d7fe8ef0562bbb::t_8bf3d81892a53e 35
+docs/concepts/physics/index.mdx
+  s_d7fe8ef0562bbb::t_722bf74be10695 8,11,18
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_b54b5e2ed60c0b 3
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/index.mdx
+  s_d7fe8ef0562bbb::t_a61a92836707d9 4,9,12,19
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_d7fe8ef0562bbb::t_d64d46adedaa8c 3
+i18n/ja/docusaurus-plugin-content-docs/current/gallery/index.mdx
+  s_d7fe8ef0562bbb::t_16fd45e6dc99b6 4-5
+i18n/ja/docusaurus-plugin-content-docs/current/get-started/parallel-simulation.mdx
+  s_d7fe8ef0562bbb::t_b3ed23aaf393c7 3
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/coupling/index.mdx
+  s_d7fe8ef0562bbb::t_28bcbba1fc1851 2
+i18n/ja/docusaurus-plugin-content-docs/current/guides/robot-control/advanced-ik.mdx
+  s_d7fe8ef0562bbb::t_2ccbb374d8b56a 3,8
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_d7fe8ef0562bbb::t_98fe2a6861a4e7 3,24
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/index.mdx
+  s_d7fe8ef0562bbb::t_19499d7f562065 4,9,12,19
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_d7fe8ef0562bbb::t_043d069065e48e 3,56
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/gallery/index.mdx
+  s_d7fe8ef0562bbb::t_12db8188dde039 4-5
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/get-started/parallel-simulation.mdx
+  s_d7fe8ef0562bbb::t_08430207ba72fa 3,36
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/coupling/index.mdx
+  s_d7fe8ef0562bbb::t_9a48ebd2d2792b 2,27
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/robot-control/advanced-ik.mdx
+  s_d7fe8ef0562bbb::t_6c216ca851ac17 3,8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a99f76d961950692566d7739656b642b894fff8",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

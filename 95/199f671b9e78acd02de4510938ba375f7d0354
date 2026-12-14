@@ -1,0 +1,34 @@
+src/remark/api-symbols.mjs
+  s_d7fe8ef0562bbb::t_d91d9341158f8c 1-58
+src/css/custom.css
+  s_d7fe8ef0562bbb::t_727d34ff14577f 269
+docusaurus.config.ts
+  s_d7fe8ef0562bbb::t_727d34ff14577f 2,13,94-109
+  s_d7fe8ef0562bbb::t_883085c53d4f76 110
+src/components/diagram/diagram.module.css
+  s_d7fe8ef0562bbb::t_727d34ff14577f 25-33
+STYLE_GUIDE.md
+  s_d7fe8ef0562bbb::t_568b87d386cfeb 564
+src/components/diagram/layout.ts
+  s_d7fe8ef0562bbb::t_727d34ff14577f 235,237-241,305-308
+src/remark/api-links.mjs
+  s_d7fe8ef0562bbb::t_08b9c4fa7caa9b 1,3,5-9,12-24,26-31
+src/components/diagram/Diagram.tsx
+  s_d7fe8ef0562bbb::t_727d34ff14577f 2,44-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95199f671b9e78acd02de4510938ba375f7d0354",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

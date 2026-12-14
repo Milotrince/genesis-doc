@@ -1,0 +1,113 @@
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/muscle-actuation.mdx
+  s_d7fe8ef0562bbb::t_60aedfb7b6e6b2 3,62
+docs/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_1776c311c25e7e 1-42,44-94,96-107,109-113,115-120,122-168
+  s_d7fe8ef0562bbb::t_ed51372aac8af6 43,95,108,114,121
+src/components/visual/PbdCloth.tsx
+  s_d7fe8ef0562bbb::t_83d03ff35ca4ed 1-236,238-251,258-506,508-519
+  s_d7fe8ef0562bbb::t_2b04e113b06a52 252-257
+  s_d7fe8ef0562bbb::t_da12f143d688e5 237,507
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/physics/soft-solvers/sph.mdx
+  s_d7fe8ef0562bbb::t_42a180f1adeaef 1-156
+src/components/visual/sph.module.css
+  s_d7fe8ef0562bbb::t_286e621d5ace30 1-38
+i18n/ja/docusaurus-plugin-content-docs/current/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_94b0baf0d3046a 3,23-26
+docs/physics/soft-solvers/mpm.mdx
+  s_d7fe8ef0562bbb::t_cba9f3e53109ad 1-21,23-55,57-75,77-100,102-120,122-152,154-156,158-188
+  s_d7fe8ef0562bbb::t_b8797f90e968d0 22,56,101,153,157
+  s_d7fe8ef0562bbb::t_80a62cadf6aa12 76,121
+src/theme/MDXComponents.tsx
+  s_d7fe8ef0562bbb::t_b4187d760666bb 10,14-15
+  s_d7fe8ef0562bbb::t_29e04249d98b4c 22
+  s_d7fe8ef0562bbb::t_df1a6f1aaccb2b 34,39-40
+  s_d7fe8ef0562bbb::t_8101a77126aa2c 47
+i18n/zh-Hans/code.json
+  s_d7fe8ef0562bbb::t_9bd00f9f3d08f5 1092-1299
+docs/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_94b0baf0d3046a 22-25
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/physics/soft-solvers/fem.mdx
+  s_d7fe8ef0562bbb::t_fcdef298bc8c4d 1-146
+i18n/ja/code.json
+  s_d7fe8ef0562bbb::t_9bd00f9f3d08f5 1092-1299
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_fe8d199f6d7ca0 1-169
+src/components/visual/pbd.module.css
+  s_d7fe8ef0562bbb::t_901c7304a3b63b 1-45
+src/components/visual/MpmPlayground.tsx
+  s_d7fe8ef0562bbb::t_af317042b36c09 1-46,48-49,57-281,284-291,299-392,395,406-445,447-547,549,551-567,569-658,661-687,689-691
+  s_d7fe8ef0562bbb::t_de12c75a445572 393-394,396-405,659-660
+  s_d7fe8ef0562bbb::t_ad553f3edb5d56 446,548,550,688
+  s_d7fe8ef0562bbb::t_84717498cf31d2 568
+  s_d7fe8ef0562bbb::t_3b5be9419d5ab1 47
+  s_d7fe8ef0562bbb::t_19692683fc1fda 50-56,282-283,292-298
+docs/physics/soft-solvers/fem.mdx
+  s_d7fe8ef0562bbb::t_6f0905d3d40ef7 44,56,120,124,126
+  s_d7fe8ef0562bbb::t_4bf637a853d0de 64
+  s_d7fe8ef0562bbb::t_17d03a967ce5eb 1-43,45-55,57-63,65-119,121-123,125,127-145
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/physics/soft-solvers/mpm.mdx
+  s_d7fe8ef0562bbb::t_add4e440b35f09 1-189
+docs/physics/soft-solvers/sph.mdx
+  s_d7fe8ef0562bbb::t_6e79ec3132f6b9 89,91
+  s_d7fe8ef0562bbb::t_4a5181302f02b0 70
+  s_d7fe8ef0562bbb::t_ccd1d6887f15c0 139
+  s_d7fe8ef0562bbb::t_05a5ec0148bdf7 104
+  s_d7fe8ef0562bbb::t_7d3bd73c29a60c 34
+  s_d7fe8ef0562bbb::t_b940181104d286 94
+  s_d7fe8ef0562bbb::t_49f36973704c57 86
+  s_d7fe8ef0562bbb::t_99574789d899d1 145
+  s_d7fe8ef0562bbb::t_4e9ea6688278b0 72
+  s_d7fe8ef0562bbb::t_447d57c527df00 1-18,20-33,35-51,53-62,64-69,71,73-85,87-88,90,92-93,95-103,105-120,122-124,126-138,140-144,146-155
+  s_d7fe8ef0562bbb::t_6aba15b419e325 121
+  s_d7fe8ef0562bbb::t_1dc04494e164bd 63
+  s_d7fe8ef0562bbb::t_0810f9aacbb317 19
+  s_d7fe8ef0562bbb::t_e781d4daed173d 52
+  s_d7fe8ef0562bbb::t_5db5d215adae2f 125
+i18n/ja/docusaurus-plugin-content-docs/current/physics/soft-solvers/fem.mdx
+  s_d7fe8ef0562bbb::t_442fac6ec381f8 1-146
+src/components/visual/FemBeam.tsx
+  s_d7fe8ef0562bbb::t_baba7db5f5fc49 1-10,14-331,336,338-339,344-438,440-566,568-585
+  s_d7fe8ef0562bbb::t_280296354e055b 332-335,337,340-343
+  s_d7fe8ef0562bbb::t_dda85551cf6c8d 11-13
+  s_d7fe8ef0562bbb::t_ae5bc854ee2b21 439,567
+src/components/visual/fem.module.css
+  s_d7fe8ef0562bbb::t_ff845f4a4cc605 1-61
+src/components/visual/mpm.module.css
+  s_d7fe8ef0562bbb::t_ad553f3edb5d56 1-19
+i18n/ja/docusaurus-plugin-content-docs/current/physics/soft-solvers/pbd.mdx
+  s_d7fe8ef0562bbb::t_ebd9bfa484dda1 1-169
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/muscle-actuation.mdx
+  s_d7fe8ef0562bbb::t_60aedfb7b6e6b2 3,62
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/physics/soft-solvers/index.mdx
+  s_d7fe8ef0562bbb::t_94b0baf0d3046a 3,23-26
+docs/guides/physics/muscle-actuation.mdx
+  s_d7fe8ef0562bbb::t_60aedfb7b6e6b2 61
+src/components/visual/SphDamBreak.tsx
+  s_d7fe8ef0562bbb::t_09df00a9669dc3 583
+  s_d7fe8ef0562bbb::t_23d0537e2e3308 476
+  s_d7fe8ef0562bbb::t_8583e43b68204b 643-652
+  s_d7fe8ef0562bbb::t_3929af1869b187 1-24,28-475,477-582,584-642,653-691
+  s_d7fe8ef0562bbb::t_7d3330884b45b3 25-27
+i18n/ja/docusaurus-plugin-content-docs/current/physics/soft-solvers/mpm.mdx
+  s_d7fe8ef0562bbb::t_46b81dbb44363b 1-60,62-135,137-187,189
+  s_d7fe8ef0562bbb::t_f475015a50be00 61,136,188
+i18n/ja/docusaurus-plugin-content-docs/current/physics/soft-solvers/sph.mdx
+  s_d7fe8ef0562bbb::t_fe15a2a4cbf374 155-156
+  s_d7fe8ef0562bbb::t_f3e80bfeaf76ce 1-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efc7a5c985c827365fab863618556ca1eec62560",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+i18n/fr/docusaurus-plugin-content-docs/current/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_f4ef800055acf5 3
+  s_d7fe8ef0562bbb::t_2e9347215edc14 8
+i18n/ja/docusaurus-plugin-content-docs/current/get-started/installation.mdx
+  s_d7fe8ef0562bbb::t_8f7edebf700519 3
+  s_d7fe8ef0562bbb::t_2e9347215edc14 12,14-20,26,32-37,39,54,56,58
+i18n/ko/docusaurus-plugin-content-docs/current/get-started/installation.mdx
+  s_d7fe8ef0562bbb::t_2e9347215edc14 12,14-20,26,32-37,39,54,56,58
+  s_d7fe8ef0562bbb::t_8f7edebf700519 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_2e9347215edc14 8
+  s_d7fe8ef0562bbb::t_f4ef800055acf5 3
+i18n/ja/docusaurus-plugin-content-docs/current/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_f4ef800055acf5 3
+  s_d7fe8ef0562bbb::t_2e9347215edc14 8
+docs/get-started/installation.mdx
+  s_d7fe8ef0562bbb::t_d48a1ff272103b 31-36,53,55,57
+  s_d7fe8ef0562bbb::t_2e9347215edc14 11,13-19,25,38
+i18n/ko/docusaurus-plugin-content-docs/current/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_f4ef800055acf5 3
+  s_d7fe8ef0562bbb::t_2e9347215edc14 8
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/get-started/installation.mdx
+  s_d7fe8ef0562bbb::t_2e9347215edc14 12,14-20,26,32-37,39,54,56,58
+  s_d7fe8ef0562bbb::t_8f7edebf700519 3
+i18n/fr/docusaurus-plugin-content-docs/current/get-started/installation.mdx
+  s_d7fe8ef0562bbb::t_8f7edebf700519 3
+  s_d7fe8ef0562bbb::t_2e9347215edc14 12,14-20,26,32-37,39,54,56,58
+docs/get-started/troubleshooting.mdx
+  s_d7fe8ef0562bbb::t_d48a1ff272103b 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ffd09a71b9688f663b08a73d2cc7122b8fe97679",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

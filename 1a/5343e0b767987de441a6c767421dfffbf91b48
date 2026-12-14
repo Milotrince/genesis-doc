@@ -1,0 +1,23 @@
+.readthedocs.yaml
+  s_d7fe8ef0562bbb::t_b5fa29dd2fc19d 1-3,9,11-13
+STYLE_GUIDE.md
+  s_d7fe8ef0562bbb::t_c48bd77acb4a18 6
+.github/pull_request_template.md
+  s_d7fe8ef0562bbb::t_d792f9de40c91b 17-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a5343e0b767987de441a6c767421dfffbf91b48",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

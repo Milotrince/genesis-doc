@@ -1,0 +1,34 @@
+src/components/diagram/layout.ts
+  s_d7fe8ef0562bbb::t_f0db22f257125e 297
+  s_d7fe8ef0562bbb::t_34bb1ff70978cd 60-61,203-204,246-249,256,259,275-276,295
+src/components/diagram/Diagram.tsx
+  s_d7fe8ef0562bbb::t_9444d387f7035a 2,11-36,41-53
+docusaurus.config.ts
+  s_d7fe8ef0562bbb::t_5c654a2bff4bee 32
+  s_d7fe8ef0562bbb::t_ea5b1dcac22ff2 4
+  s_d7fe8ef0562bbb::t_f13068b4b9b9ae 29-31,33-45,87,122
+src/css/custom.css
+  s_d7fe8ef0562bbb::t_06fbcfa1252018 71
+  s_d7fe8ef0562bbb::t_421878381ea521 133
+src/clientModules/sidebarHover.ts
+  s_d7fe8ef0562bbb::t_957a50250f3bb4 6,10-13,19
+  s_d7fe8ef0562bbb::t_fa3dbafd8f5b8c 1-5,7-9,14-18,20-22
+src/components/diagram/diagram.module.css
+  s_d7fe8ef0562bbb::t_b77882c50fb543 11-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc241087b00db93fb9794ae24809c3650da3282d",
+  "prompts": {},
+  "sessions": {
+    "s_d7fe8ef0562bbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cc17cb-75f7-4041-8933-c5b13504d876",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
