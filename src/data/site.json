@@ -54,6 +54,10 @@
       "title": "Community",
       "items": [
         {
+          "label": "GitHub",
+          "href": "https://github.com/Genesis-Embodied-AI/genesis-world"
+        },
+        {
           "label": "Contributing",
           "href": "https://github.com/Genesis-Embodied-AI/genesis-world?tab=contributing-ov-file"
         },
@@ -71,15 +75,7 @@
       "title": "More",
       "items": [
         {
-          "label": "GitHub",
-          "href": "https://github.com/Genesis-Embodied-AI/genesis-world"
-        },
-        {
-          "label": "PyPI",
-          "href": "https://pypi.org/project/genesis-world/"
-        },
-        {
-          "label": "Genesis AI",
+          "label": "genesis.ai",
           "href": "https://www.genesis.ai/"
         }
       ]
