@@ -1,7 +1,7 @@
 {
   "home.description": {
-    "message": "Documentation de Genesis World, une plateforme de simulation pour l'IA physique.",
-    "description": "source_hash: 3e8b1db07186"
+    "message": "Documentation de Genesis World, le simulateur où les robots apprennent à se déplacer, à voir et à manipuler le monde.",
+    "description": "source_hash: f9595f8561ea"
   },
   "api.section.properties": {
     "message": "Propriétés et attributs",
@@ -108,8 +108,8 @@
     "description": "source_hash: 9ef4b69c4eb7"
   },
   "home.lead": {
-    "message": "La simulation multiphysique pour l'IA physique.",
-    "description": "source_hash: 7c675c290ef4"
+    "message": "Un monde numérique où les robots jouent et apprennent.",
+    "description": "source_hash: 1d74a7ec64a8"
   },
   "home.cta.start": {
     "message": "Bien démarrer",
@@ -1193,10 +1193,6 @@
   "footer.tagline": {
     "message": "Simulateur multiphysique pour l'IA physique.",
     "description": "source_hash: 66f20b9fb63e"
-  },
-  "footer.humans": {
-    "message": "Fait par des humains, pour des humains.",
-    "description": "source_hash: 0b7ea92c0bec"
   },
   "home.hero.scenes": {
     "message": "Scènes",
