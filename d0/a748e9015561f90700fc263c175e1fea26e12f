@@ -1,0 +1,29 @@
+i18n/zh-Hans/code.json
+  s_91210af56e2955::t_c827c3bb843f88 3-4,7-8
+src/data/site.json
+  s_91210af56e2955::t_c827c3bb843f88 3
+i18n/fr/code.json
+  s_91210af56e2955::t_c827c3bb843f88 3-4,111-112
+i18n/ja/code.json
+  s_91210af56e2955::t_c827c3bb843f88 3-4,7-8
+i18n/ko/code.json
+  s_91210af56e2955::t_c827c3bb843f88 3-4,111-112
+i18n/en/code.json
+  s_91210af56e2955::t_c827c3bb843f88 3,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0a748e9015561f90700fc263c175e1fea26e12f",
+  "prompts": {},
+  "sessions": {
+    "s_91210af56e2955": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "66e9ad60-7843-4ae3-a891-b9b82873edc8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
