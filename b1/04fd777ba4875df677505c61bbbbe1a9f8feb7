@@ -1,0 +1,38 @@
+source/user_guide/interaction/visualization.md
+  s_6baffba665f7a3::t_876e326f694f5c 101,107
+source/api_reference/engine/entity/morph/primitive/capsule.md
+  s_6baffba665f7a3::t_00c5d3f6a876fa 1-5
+source/user_guide/interaction/interactive_debugging.md
+  s_6baffba665f7a3::t_10726a766f63c1 86-88
+  s_6baffba665f7a3::t_5e14c0cef3a8e3 116
+source/api_reference/engine/entity/morph/primitive/index.md
+  s_6baffba665f7a3::t_fb13ced0674cb9 3,12,14
+source/user_guide/physics/rigid_bodies.md
+  s_6baffba665f7a3::t_fb80e98b67314d 58
+source/user_guide/overview/troubleshooting.md
+  s_6baffba665f7a3::t_a0e71b8ff1ccd2 11-13
+source/api_reference/engine/entity/morph/primitive/ellipsoid.md
+  s_6baffba665f7a3::t_18358022003d44 1-5
+source/user_guide/assets/loading_assets.md
+  s_6baffba665f7a3::t_83b40745500429 14
+source/user_guide/theory/rigid_solver/collision_detection.md
+  s_6baffba665f7a3::t_008e4d109c4016 27
+source/user_guide/getting_started/hello_genesis.md
+  s_6baffba665f7a3::t_1f22d18c142ef5 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b104fd777ba4875df677505c61bbbbe1a9f8feb7",
+  "prompts": {},
+  "sessions": {
+    "s_6baffba665f7a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "229cd515-7b23-415d-b9d4-581a855545a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
