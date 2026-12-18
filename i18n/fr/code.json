@@ -108,8 +108,8 @@
     "description": "source_hash: 9ef4b69c4eb7"
   },
   "home.lead": {
-    "message": "Un monde numérique où les robots jouent et apprennent.",
-    "description": "source_hash: 1d74a7ec64a8"
+    "message": "Un monde numérique\noù les robots jouent et apprennent.",
+    "description": "source_hash: 4d5f7dbe7424"
   },
   "home.cta.start": {
     "message": "Bien démarrer",
