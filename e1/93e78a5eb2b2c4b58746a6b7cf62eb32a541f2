@@ -1,0 +1,73 @@
+docs/concepts/conventions.mdx
+  s_91210af56e2955::t_8c39b050a9bf46 66
+docs/concepts/index.mdx
+  s_91210af56e2955::t_4ab830b99e944e 35,37,39-43,47-49,68
+docs/guides/get-started/control-your-robot.mdx
+  s_91210af56e2955::t_9328c31a5e8ab9 68
+docs/guides/using-the-api/naming-and-indexing.mdx
+  s_91210af56e2955::t_54f3a288402d38 5,7,11,18,46,62,80-81
+i18n/en/code.json
+  s_91210af56e2955::t_3ceb61b0b3c668 90
+i18n/fr/code.json
+  s_91210af56e2955::t_9c32cf67783571 1194-1195
+i18n/fr/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_91210af56e2955::t_13378c76e89741 3,67
+i18n/fr/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_91210af56e2955::t_372be8900260c4 4,36,38,40-44,48-50
+i18n/fr/docusaurus-plugin-content-docs/current/guides/get-started/control-your-robot.mdx
+  s_91210af56e2955::t_b146b580a153ab 3,69
+i18n/fr/docusaurus-plugin-content-docs/current/guides/using-the-api/naming-and-indexing.mdx
+  s_91210af56e2955::t_d21d434b120379 3,6,8,12,19,47,63,81-82
+i18n/ja/code.json
+  s_91210af56e2955::t_6301bc8317e4de 1198-1199
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_91210af56e2955::t_df4392ae204075 3,67
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_91210af56e2955::t_6e97bef01ac219 4,36,38,40-44,48-50,69
+i18n/ja/docusaurus-plugin-content-docs/current/guides/get-started/control-your-robot.mdx
+  s_91210af56e2955::t_9be19f8a485aaa 3,69
+i18n/ja/docusaurus-plugin-content-docs/current/guides/using-the-api/naming-and-indexing.mdx
+  s_91210af56e2955::t_63f23786ef327f 3,6,8,12,19,47,63,81-82
+i18n/ko/code.json
+  s_91210af56e2955::t_74216d183d79a1 1194-1195
+i18n/ko/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_91210af56e2955::t_df56813425d9d5 3,67
+i18n/ko/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_91210af56e2955::t_586c2b2926df83 4,36,38,40-44,48-50,69
+i18n/ko/docusaurus-plugin-content-docs/current/guides/get-started/control-your-robot.mdx
+  s_91210af56e2955::t_6b6faa7ca32fb8 3,69
+i18n/ko/docusaurus-plugin-content-docs/current/guides/using-the-api/naming-and-indexing.mdx
+  s_91210af56e2955::t_02e6b0729ab30e 3,6,8,12,19,47,63,81-82
+i18n/zh-Hans/code.json
+  s_91210af56e2955::t_1fbc580549ad97 1198-1199
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/conventions.mdx
+  s_91210af56e2955::t_5d289dc87aad34 3,67
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/index.mdx
+  s_91210af56e2955::t_99cfb1a713e00e 4,36,38,40-44,48-50
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/get-started/control-your-robot.mdx
+  s_91210af56e2955::t_3764e70c020619 3,69
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/using-the-api/naming-and-indexing.mdx
+  s_91210af56e2955::t_3a6f226985c60b 3,6,8,12,19,47,63,81-82
+src/components/index.ts
+  s_91210af56e2955::t_6b60708948b1be 6,23
+src/data/diagrams/scene-lifecycle-narrow.json
+  s_91210af56e2955::t_4963d599c181b0 2-3,5-9,11,13,15-19,21-26,28-33,35,37-41,44-48,50-54,57,59-63,66-70,72-76,79,81-85,87-98,101,103-107,110-114,116-119,122,124-128,131-135,137-140,145-146,148,151-154,157-160,163-172
+src/data/diagrams/scene-lifecycle.json
+  s_91210af56e2955::t_7beae8a7b3c5cf 1-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e193e78a5eb2b2c4b58746a6b7cf62eb32a541f2",
+  "prompts": {},
+  "sessions": {
+    "s_91210af56e2955": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "66e9ad60-7843-4ae3-a891-b9b82873edc8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
