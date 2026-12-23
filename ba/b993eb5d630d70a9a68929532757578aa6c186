@@ -1,0 +1,32 @@
+scripts/landing/build_hero_video.py
+  s_d82c7d2f4c4644::t_344abe0cf30fa1 7-8,12,21-22,25-74,89,100-103
+  s_d82c7d2f4c4644::t_4f0d99b85448a8 104
+src/data/showcase/generated.json
+  s_d82c7d2f4c4644::t_71526d465a541c 3
+  s_d82c7d2f4c4644::t_630e62f979bbdb 4-7
+src/data/showcase/shots.json
+  s_d82c7d2f4c4644::t_a10ebfdbbe5a84 5-9,12-16,18,21,51,53-57,60-64,66,70-71,74,76-80,83-87,89,91-93,96,113-114,142-162
+  s_d82c7d2f4c4644::t_344abe0cf30fa1 23-48,116-141
+  s_d82c7d2f4c4644::t_71526d465a541c 3
+  s_d82c7d2f4c4644::t_63602c13bf1a99 115
+static/media/landing/drone_gates.json
+  s_d82c7d2f4c4644::t_940b0c7bba34e1 1
+static/media/landing/g1_juggling.json
+  s_d82c7d2f4c4644::t_762c42169c67c5 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bab993eb5d630d70a9a68929532757578aa6c186",
+  "prompts": {},
+  "sessions": {
+    "s_d82c7d2f4c4644": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cdf2dfd9-8a1e-4f0a-843e-e0900b1fa7fd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": null
+    }
+  }
+}
