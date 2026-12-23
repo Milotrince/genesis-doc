@@ -43,7 +43,7 @@ The brand voice has three tones, and each one has a plain meaning on a docs page
 |---|---|---|---|
 | Precise (no filler) | State the outcome, then explain it | Give exact versions, numbers, and commands. Use the active voice. | Open with background. Write "various improvements". |
 | Restrained (nothing extra) | Let the results carry the excitement | Report the benchmark and stop | Use superlatives, exclamation marks, or emoji |
-| Deliberate (lead, don't follow) | Decide what the reader should do next, and say it | End on one clear next step. Explain choices: "We chose X because Y." | Leave a thread open with "we'll look into it" |
+| Deliberate (lead, don't follow) | Decide what the reader should do next, and say it | End on one clear next step. Explain choices: "Genesis World uses X because Y." | Leave a thread open with "we'll look into it" |
 
 **State limitations as facts.** A known limitation is information the reader needs, so state it plainly and
 point to the tracking issue: ✅ "Soft-body contact is not supported yet. Tracking in #123." Hedging is the vague
@@ -70,9 +70,10 @@ Three forms carry almost all of them.
 
 - **You** for the reader: "You can pin individual particles after building", "Anything you omit uses its
   defaults." A step in a numbered procedure is a bare imperative: "Install PyTorch."
-- **Genesis World** for what the software does: "Genesis World compiles the kernels on the first build."
-- **We** for the Genesis World team, the people who made the decisions and conventions: "We follow SciPy's extrinsic x-y-z
-  convention for Euler angles", "We call one copy of the scene an environment."
+- **Genesis World** for what the software does, and for its conventions and defaults: "Genesis World compiles
+  the kernels on the first build", "Genesis World uses one Y-up mapping."
+- **We** for the Genesis World team, where people speak to the reader: a recommendation ("We recommend Nyx over
+  the LuisaCompute ray tracer") or an invitation to contribute.
 
 An imperative replaces an instruction, and never a statement of fact or of capability: "Almost every component
 is configured through an Options class" describes the library, and "Configure almost every component through an
@@ -84,10 +85,11 @@ Cut a relative clause whose only content is that the value came from the reader:
 you supply", "the `n_envs` you passed", "the mesh file you gave it". Naming the option already says where its
 value comes from, and the clause pushes the fact to the end of the sentence. ✅ "rotated by `euler_offset`."
 
-"We" is how the reader hears that a person chose this, so use it for our conventions, our defaults, our
-recommendations, and the things we support. What it never does is escort the reader: "let's walk through it
-together", "now we will look at the viewer", "if you are patient enough, let's continue". The reader is
-reading, not accompanying you.
+Do not use "we" or "our" for a convention, a default, or a component. The reader needs to know what the software
+does, and "Genesis World" names it. ✅ "Genesis World uses one options object per component." ❌ "We chose one
+object per component." ✅ "Nyx, the Genesis World path tracer" ❌ "Nyx, our path tracer". Never use "we" to escort
+the reader: "let's walk through it together", "now we will look at the viewer". The reader is reading, not
+accompanying you.
 
 Keep the verbs active. "Parallelism is turned on when the scene is built" has nobody in it, while "enable
 parallelism at build time" is both shorter and an instruction. When you catch yourself writing "is handled",
@@ -95,19 +97,18 @@ parallelism at build time" is both shorter and an instruction. When you catch yo
 imperative. This holds for headings too: prefer "Composing a scene from options" over "A scene is assembled
 from options".
 
-Flip a passive only when it hides an actor the reader needs. A passive whose subject is already the topic of
-the paragraph stays as it is, because promoting the machinery demotes the thing the paragraph is about: after
-two sentences about a sleeping island, "A sleeping island is skipped by the solve and by the broad phase" is
-the right sentence and "The solve and the broad phase both skip a sleeping island" is not. Check what the new
-subject does to the sentence after the flip, too: a modifier that trailed the old subject now trails the new
-one.
+Name the actor even when the subject of the passive is the topic of the paragraph. ✅ "The constraint solve and
+the broad phase skip a sleeping island." ❌ "A sleeping island is skipped by the constraint solve and by the broad
+phase." Keep a passive only when the actor is unknown or does not matter to the reader: "The state is batched
+over environments." After the change, check the next sentence: a pronoun or a modifier that referred to the old
+subject may now refer to the new one.
 
 ### Explain, then instruct
 
 Every non-obvious step gets its reason in the same sentence as the instruction, and the reason goes first when
 it is what makes the instruction make sense.
 
-- ✅ "Genesis World compiles GPU kernels just-in-time, so `scene.build()` is an explicit step: it allocates
+- ✅ "Genesis World compiles GPU kernels just-in-time, so `scene.build()` is an explicit step. It allocates
   device memory, creates the simulation data fields, and triggers that compilation."
 - ❌ "Call `scene.build()`. It allocates memory and compiles kernels."
 
@@ -165,10 +166,22 @@ and a reason attached to an instruction, never from ornament. Specifically:
 Short sentences are the goal, and telegraph style is how they go wrong: every sentence five words long,
 starting with a verb, sitting on its own line. Write a paragraph that makes one point and then stops.
 
-Keep the sentences short, and connect the clauses that belong together. A "because" or a "so" in the middle of a sentence is
-usually clearer than the same content split across a full stop, because it names the relationship instead of
-leaving the reader to infer it. Fragments belong in a list, a table, or a code comment, and read as curt in
-prose.
+**Give each fact its own sentence.** Split a sentence that joins two independent facts with "and", a comma, or a
+colon.
+
+- ✅ "Pre-step callbacks run first. Any of them can skip the step."
+- ❌ "Pre-step callbacks run first, and any of them can skip the step."
+
+**Keep the word that names the relationship.** When one fact causes the other, keep "because" or "so" inside a
+short sentence. When the sentence is long, split it and put "therefore" in the second half. A split that drops the
+connecting word makes the reader guess how the two facts relate.
+
+- ✅ "The weights vary smoothly as the particle moves. A particle that crosses a cell boundary therefore causes no
+  jump in force."
+- ❌ "The state is exposed only at step boundaries. The physics runs at a finer interval than the controller."
+
+"Therefore" goes next to the verb, without a semicolon: "Every integrator therefore treats joint damping
+implicitly." Fragments belong in a list, a table, or a code comment, and read as curt in prose.
 
 - ✅ "The first build is slow because Genesis World compiles GPU kernels on the fly. Later runs load them
   from cache and start immediately."
@@ -177,7 +190,8 @@ prose.
 
 Bold-lead bullets are a real format, and a page made entirely of them is a slide deck. Use them where the lead
 phrase is the index the reader scans for, as in the lists on this page, and write paragraphs everywhere else.
-When a page runs three bulleted sections back to back, at least one of them wanted to be prose.
+When a page runs three bulleted sections back to back, at least one of them wanted to be prose. §4 says when a
+sentence becomes a list.
 
 ### Anti-patterns
 
@@ -225,8 +239,9 @@ The habit, then the replacement.
   design". These read as analysis and carry no fact. Delete, or replace with the fact.
 - **Hyphenated adjective pileups.** "a high-quality, well-tested, production-ready renderer". Keep one
   modifier, and pick the one you can defend.
-- **Bullet lists of bare noun phrases.** A list whose items have no verbs wants to be prose. Parameter
-  tables and format lists are the exception.
+- **Bullet lists of unrelated noun phrases.** A list of noun phrases works when a complete sentence introduces it
+  and every item is the same kind of thing, such as the parts of a constraint or the backends of `gs.gpu`. Write
+  prose when the reader has to work out what the items share.
 - **Synonym cycling.** Rotating "environment", "world", and "instance" for one concept makes the reader
   wonder whether you meant three things. Pick the term from §6 and repeat it.
 
@@ -236,7 +251,7 @@ Drop "not X", "unlike Y", and "does not …" unless the negation is the literal 
 genuinely arrives believing the opposite. If a property is not mentioned, it does not exist, and defending
 against an objection nobody raised only plants it.
 
-- ✅ "`scene.add_camera()` returns a camera you drive yourself: call `render()` for pixels and
+- ✅ "`scene.add_camera()` returns a camera you drive yourself. Call `render()` for pixels and
   `start_recording()` for video."
 - ❌ "`scene.add_camera()` does not return a sensor. Unlike a camera sensor, you do not read it with
   `read()`; instead you drive it yourself."
@@ -306,7 +321,7 @@ After:
 > [libuipc](https://github.com/spiriMirror/libuipc) library. It advances every coupled body through a single
 > smooth potential whose barrier term grows without bound as two surfaces approach, so contact under IPC
 > stays intersection-free however hard you press two bodies together. IPC costs more per step than the legacy
-> coupler, so we keep legacy as the default and let you select IPC per scene.
+> coupler, so legacy is the default and you select IPC per scene.
 >
 > Use it for cloth with self-collision, for FEM solids pressed hard against each other, and for a gripper
 > closing on a deformable object. For mixed continuum scenes (MPM, SPH, PBD) or coarse rigid contact, stay on
@@ -315,8 +330,8 @@ After:
 The mechanism is stated once and made to carry its own consequence ("so contact under IPC stays…")
 instead of being circled a second time. Defining IPC by what the other two couplers do is gone, and with it
 the need to hold three models in your head to learn one. "Robustness" gives way to the property it stood in
-for, the cost sits next to the benefit where a reader deciding between couplers needs it, and "we keep legacy as
-the default" tells them that was our call rather than an accident.
+for, the cost sits next to the benefit where a reader deciding between couplers needs it, and the
+sentence that names the default also gives its reason.
 
 ### Rewrite rather than patch
 
@@ -325,6 +340,10 @@ patterns above at once, and especially when its sentences all run to the same le
 prose that reads as edited by machine, because that is what it is. Rewrite the paragraph from the fact it is
 trying to convey. The same applies to your own edits: if a change does not alter what a sentence says or how it
 reads, it is churn, so leave the original alone.
+
+After an edit for readability, compare each sentence with the original. The subject, the conditions, and the cause of
+each fact must be the same. "MPR needs only one query from a shape: its support function" and "MPR needs only one
+query from a shape and its support function" differ by one word and state different algorithms.
 
 For a fuller catalog of the machine-writing patterns this guide draws on, see
 [avoid-ai-writing](https://github.com/conorbronsdon/avoid-ai-writing).
@@ -416,7 +435,16 @@ A configuration class that is itself the public API with no separate built objec
 
 **Active voice, present tense.** "Genesis World compiles the kernels on the first build," not "the kernels will be compiled." Describe what the software *does*, as a fact about the present.
 
-**One idea per sentence, and no nesting.** A parenthetical inside a parenthetical, or a third subordinate clause, is a sentence that wants to be two. Splitting is not the same as chopping: join the halves with the word that names their relationship ("because", "so", "while") rather than leaving two stubs side by side. See §2 on rhythm.
+**One idea per sentence, and no nesting.** A parenthetical inside a parenthetical, or a third subordinate clause, is a sentence that wants to be two. Splitting is not the same as chopping: keep the word that names the relationship between the halves ("because", "so", "therefore"). See §2 on rhythm.
+
+**Put the condition or the purpose before the action.** The reader then knows whether the sentence applies before they act on it. ✅ "To see where the explicit integration diverges, lengthen the substep." ❌ "Lengthen the substep to see where the explicit integration diverges." ✅ "When the support point is ambiguous, GJK perturbs the query."
+
+**Write out the words that a fluent reader would fill in.** A reader with English as a second language, and a translator, should not have to restore them.
+
+- **Relative clauses:** "the short form of a UID, which is its first 7 characters", not "the short form of a UID, its first 7 characters".
+- **Repeated verbs:** "[Coupling](…) explains how to choose a coupler. [Differentiable simulation](…) explains how gradients flow back", not "…and [Differentiable simulation](…) how gradients flow back".
+- **Nouns instead of ambiguous pronouns:** "Pass `name` to choose the name", not "Pass `name` to choose it".
+- **Objects of verbs:** "raises an error", not "raises".
 
 **Procedures take inspiration from Simplified Technical English.** We borrow selected rules from [ASD-STE100](https://www.asd-ste100.org/) to make sequences easier to follow with a terminal open. A procedure is any sequence the reader performs in order: installing, configuring a scene step by step, running a training script.
 
@@ -435,7 +463,16 @@ Keep sentences short, because many readers are not native English speakers. A lo
 
 **Prefer concrete over abstract.** "Returns a tensor of shape `(n_envs, 3)`" beats "returns the relevant data."
 
-**Spell out an acronym on first use in each file**, with the acronym in parentheses: "Incremental Potential Contact (IPC)".
+**Spell out an acronym on first use in each file**, with the acronym in parentheses: "Incremental Potential Contact (IPC)". This includes solver names, algorithms, and file formats: "Unified Robot Description Format (URDF)". Expand it once, then write the acronym alone. Choose "a" or "an" by how the acronym is spoken: "an MPM fluid", "a URDF file".
+
+**Turn a series into a list when the reader compares, checks, or chooses among its items**, such as prerequisites, backends, phases, or the parts of a file. Keep a series inline when its items are only examples or qualifiers: "a collision primitive, such as a box or a sphere".
+
+- Introduce the list with a complete clause and a colon. Text that follows from the whole list goes in a paragraph after it.
+- Make the items parallel. Each item must be true when read with the introduction alone, so never split one clause across two items.
+- Start each item with a capital letter. End it with a full stop only when it is a complete sentence.
+- Write no blank line between items, and no comma or "and" at the end of an item.
+- Do not make a list of one item.
+- Use a numbered list only for steps performed in order. An alternative to a step belongs inside that step, not in the next number.
 
 **Link text says where it goes.** ✅ "See the [installation guide](…)." ❌ "Click [here](…)."
 
@@ -448,6 +485,7 @@ Keep sentences short, because many readers are not native English speakers. A lo
 
 **Capitalization:**
 - Sentence case for in-page content headings: "Reading sensor data", not "Reading Sensor Data". Navigation and section titles are the one exception (Title Case); see §7.
+- Start the text of a table cell with a capital letter, unless it starts with a code identifier.
 - Code identifiers keep their real casing: `Scene`, `add_entity`, `gs.cpu`.
 
 **Oxford comma. American spelling.** ("color", "behavior", "modeling").
@@ -460,6 +498,8 @@ Keep sentences short, because many readers are not native English speakers. A lo
 **Minimize em dashes; default to a colon, comma, or full stop.** Try a colon (to introduce or expand), a comma (for a light pause), or a new sentence first: one of those is almost always cleaner and more scannable. At most one em dash per paragraph, and only for a genuine aside. When a phrase introduces or defines what follows, the punctuation you want is a colon. (An en dash in a number range like "10–80×" is a different character and is fine.)
 
 **Removing an em dash means restructuring the sentence, not swapping in a comma.** A dashed list dropped into commas turns into soup the reader has to parse twice: "Almost everything you put in a scene, a robot, a rigid object, a static mesh, comes from an asset file." Lead with the examples and follow with a colon, or move the list after the claim. ✅ "A robot, a rigid object, a static piece of scenery: almost everything you put in a scene comes from an asset file."
+
+**Use a colon to introduce a list, a definition, or an example, not to join two complete sentences.** ✅ "Forward dynamics is the first layer of a rigid substep. It places the links and builds the mass matrix." ❌ "Forward dynamics is the first layer of a rigid substep: it places the links and builds the mass matrix."
 
 **Definition-style list items lead with a bold term and a colon.** Write `- **Simulation interface:** the user-facing API for …`, with the description as a normal clause after the colon. Do not separate the term from its description with an em dash.
 
@@ -634,10 +674,13 @@ Before opening a docs PR, confirm:
 - [ ] The page leads with a visual where §10 asks for one.
 - [ ] `npm run build` passes: it fails on a broken link, a broken anchor, or an unknown `api:` symbol.
 - [ ] Procedure steps lead with the verb, "you" addresses the reader elsewhere, and every imperative replaces an instruction rather than a statement of fact.
-- [ ] Every orphaned passive has an actor in front of it, and no passive was flipped away from its paragraph's topic.
-- [ ] "We" appears where the page states one of our conventions, defaults, or recommendations.
+- [ ] Every passive whose actor matters to the reader is active.
+- [ ] "Genesis World" is the subject of conventions and defaults, and "we" appears only in recommendations and invitations.
+- [ ] Each acronym is spelled out once, on first use.
+- [ ] Every list has a complete introduction, parallel items, and more than one item.
+- [ ] Each edit for readability keeps the subject, the conditions, and the cause of every fact.
 - [ ] Each non-obvious instruction carries its reason, no fact appears twice, and every section still opens on its thesis.
-- [ ] No paragraph is a stack of five-word sentences; clauses connect with "because", "so", "while".
+- [ ] No paragraph is a stack of five-word sentences; related facts connect with "because", "so", "therefore".
 - [ ] Every bulleted section earned its bullets, and the page is not three lists in a row.
 - [ ] No banned word or phrase from §2, and every adjective is a verifiable property.
 - [ ] Claims state what is, each negation is load-bearing, and every claim about the engine is one I checked against the source.

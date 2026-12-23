@@ -43,7 +43,7 @@ $\mathbf F$ is constant over the element, because the displacement inside a tetr
 
 ## Elastic models
 
-[`model`](api:genesis.engine.materials.FEM.elastic.Elastic.model) selects the strain energy density $\psi(\mathbf F)$ from the Lamé coefficients $\mu$ and $\lambda$, which Genesis World derives from [`E`](api:genesis.engine.materials.FEM.elastic.Elastic.E) and [`nu`](api:genesis.engine.materials.FEM.elastic.Elastic.nu). We default to `"linear"`.
+[`model`](api:genesis.engine.materials.FEM.elastic.Elastic.model) selects the strain energy density $\psi(\mathbf F)$ from the Lamé coefficients $\mu$ and $\lambda$, which Genesis World derives from [`E`](api:genesis.engine.materials.FEM.elastic.Elastic.E) and [`nu`](api:genesis.engine.materials.FEM.elastic.Elastic.nu). The default is `"linear"`.
 
 - **`"linear"`:** $\psi = \mu\lVert\boldsymbol\varepsilon\rVert_F^2 + \tfrac{\lambda}{2}(\operatorname{tr}\boldsymbol\varepsilon)^2$ with the small strain $\boldsymbol\varepsilon = \tfrac12(\mathbf F + \mathbf F^\top) - \mathbf I$. Its stress is linear in $\mathbf F$ and its Hessian is constant. $\boldsymbol\varepsilon$ is zero for the identity alone, so a rotated element reads as strained: under a large rotation the model produces a spurious stress, and the element grows.
 - **`"stable_neohookean"`:** $\psi = \tfrac12\left[\mu(\lVert\mathbf F\rVert_F^2 - 3) + \lambda'(J - \alpha)^2\right]$, with $\lambda' = \lambda + \mu$ and $\alpha = 1 + \mu/\lambda'$. The shift of $\lambda$ gives it the stiffness of the linear model under small strains, and $\alpha$ leaves the rest shape free of stress. The energy has no logarithm of $J$, so it stays finite for a degenerate or inverted element, which suits large deformation and heavy contact.
@@ -89,7 +89,7 @@ The solver minimizes $E$ by Newton's method. Each Newton iteration solves the li
 | [`pcg_threshold`](api:genesis.options.solvers.FEMOptions.pcg_threshold) | `1e-6` in single precision, `1e-9` in double | The reduction of the squared residual at which PCG stops. The position error scales with its square root. |
 | [`n_linesearch_iterations`](api:genesis.options.solvers.FEMOptions.n_linesearch_iterations) | `0` | Backtracking steps after each Newton step. At `0`, every Newton step is taken in full. |
 
-Both models of the implicit solver have an energy quadratic in the end positions: the linear model always, and the corotated one because it fixes $\mathbf R$ at the start of the substep. The Hessian is then constant within a substep, and one Newton iteration solved to `pcg_threshold` reaches the minimum, which is why we default to one iteration and no line search. A muscle keeps the energy quadratic too (see [Muscles](#muscles)).
+Both models of the implicit solver have an energy quadratic in the end positions: the linear model always, and the corotated one because it fixes $\mathbf R$ at the start of the substep. The Hessian is then constant within a substep, and one Newton iteration solved to `pcg_threshold` reaches the minimum, which is why the default is one iteration and no line search. A muscle keeps the energy quadratic too (see [Muscles](#muscles)).
 
 The implicit solver damps with the Rayleigh model, $E_\text{damping}$ adding a mass term and a stiffness term:
 
@@ -113,9 +113,9 @@ so a positive $a$ contracts the element along $\mathbf d$, the deformed directio
 
 ## Cloth and the IPC coupler
 
-`FEM.Cloth` simulates a thin shell, and works with the [IPC coupler](../../../guides/physics/coupling/ipc-coupler.mdx) alone. The entity keeps the triangles of the welded surface mesh as its elements, without tetrahedralization. The IPC coupler simulates it as a strain-limiting Baraff-Witkin shell set by [`thickness`](api:genesis.engine.materials.FEM.cloth.Cloth.thickness), in meters, with a bending term when [`bending_stiffness`](api:genesis.engine.materials.FEM.cloth.Cloth.bending_stiffness) is set.
+`FEM.Cloth` simulates a thin shell, and works with the [Incremental Potential Contact (IPC) coupler](../../../guides/physics/coupling/ipc-coupler.mdx) alone. The entity keeps the triangles of the welded surface mesh as its elements, without tetrahedralization. The IPC coupler simulates it as a strain-limiting Baraff-Witkin shell set by [`thickness`](api:genesis.engine.materials.FEM.cloth.Cloth.thickness), in meters, with a bending term when [`bending_stiffness`](api:genesis.engine.materials.FEM.cloth.Cloth.bending_stiffness) is set.
 
-Under the IPC coupler, the FEM solver skips its own forces and solve, and the coupler simulates every FEM entity itself: a volumetric one with its own stable Neo-Hookean model from `E` and `nu`, whatever `model` is. The integration, the damping and the solve options on this page then have no effect. Use the IPC coupler when FEM entities must stay free of interpenetration with each other, with cloth, or with rigid bodies.
+Under the IPC coupler, the FEM solver skips its own forces and solve. The coupler simulates every FEM entity itself. It simulates a volumetric entity with its own stable Neo-Hookean model built from `E` and `nu`, whatever `model` is. The integration, damping, and solve options on this page then have no effect. Use the IPC coupler when FEM entities must stay free of interpenetration with each other, with cloth, or with rigid bodies.
 
 ## Further reading
 

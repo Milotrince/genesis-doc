@@ -7,11 +7,11 @@ sidebar_position: 0
 
 <Diagram id="architecture" />
 
-You write Python against the **simulation interface**. A [`gs.Scene`](api:gs.Scene) holds the entities, which Genesis World parses from robot descriptions and meshes, along with the sensors and the viewer. It runs one environment or thousands in parallel, and the environments may hold different variants of a robot.
+You write Python against the **simulation interface**. A `gs.Scene` holds the entities, the sensors, and the viewer. Genesis World parses the entities from robot descriptions and meshes. A scene can run one environment or many in parallel, and the environments can hold different variants of a robot.
 
-The **physics** layer advances the scene. Each entity belongs to one solver, picked by its material: rigid bodies and articulated robots, the Material Point Method (MPM), the Finite Element Method (FEM), Position-Based Dynamics (PBD), or Smoothed-Particle Hydrodynamics (SPH). Where entities of different solvers touch, a coupler exchanges the forces between them, so all of them share one scene and one state. [Physics](./physics/index.mdx) describes the solvers.
+The **physics** layer advances the scene. Each entity belongs to one solver, which its material determines. The solvers are the rigid solver for rigid bodies and articulated robots, the Material Point Method (MPM), the Finite Element Method (FEM), Position-Based Dynamics (PBD), and Smoothed-Particle Hydrodynamics (SPH). Where entities of different solvers touch, a coupler exchanges the forces between them, so all of them share one scene and one state. [Physics](./physics/index.mdx) describes the solvers.
 
-The **rendering** layer turns the scene into pixels for cameras and sensors. The [rasterizer](api:gs.renderers.Rasterizer) is faster than the ray tracers. The batch renderer, built on Madrona, renders many environments at once. [Nyx](../guides/rendering/nyx-renderer.mdx), our path tracer, installs as the `gs-nyx` plugin and produces photorealistic frames, and the older LuisaCompute ray tracer remains available.
+The **rendering** layer turns the scene into pixels for cameras and sensors. The [rasterizer](api:gs.renderers.Rasterizer) is faster than the ray tracers. The batch renderer, built on Madrona, renders many environments at once. [Nyx](../guides/rendering/nyx-renderer.mdx), the Genesis World path tracer, produces photorealistic frames and installs as the `gs-nyx` plugin. The older LuisaCompute ray tracer is still available.
 
 The **Quadrants compiler** translates the kernels of the solvers, written in Python, to code for the device that `gs.init()` selected. It also carries the automatic differentiation, so gradients flow back through the physics.
 
@@ -19,12 +19,12 @@ The **Quadrants compiler** translates the kernels of the solvers, written in Pyt
 
 <Diagram id="scene-anatomy" />
 
-A **scene** ([`gs.Scene`](api:gs.Scene)) is the top-level container, and the figure shows what it owns. The simulator advances the physics, and the visualizer draws the entities you add. Hover a box to trace its connections, or click it for its API reference.
+A **scene** ([`gs.Scene`](api:gs.Scene)) is the top-level container. The figure shows what it owns. The simulator advances the physics, and the visualizer draws the entities you add. Hover a box to trace its connections, or click it for its API reference.
 
-An **entity** is one object in the scene: a robot, a rigid box, a body of fluid. You control and read it through its own methods. Three descriptions make an entity, and you pass them to [`scene.add_entity()`](api:gs.Scene.add_entity):
+An **entity** is one object in the scene, such as a robot, a rigid box, or a body of fluid. You control and read it through its own methods. Three descriptions make an entity, and you pass them to [`scene.add_entity()`](api:gs.Scene.add_entity):
 
-- **Morph:** the geometry and the initial pose, from a shape primitive or a model file. A model file, such as a URDF or MJCF robot, becomes the links of a rigid entity, joined by joints that carry its dofs.
-- **Material:** the physical model. It also selects the solver that simulates the entity, which is the dashed arrow in the figure. A liquid exists as an MPM material and as an SPH material, for example, and the two behave differently.
+- **Morph:** the geometry and the initial pose, from a shape primitive or a model file. A model file, such as a Unified Robot Description Format (URDF) or MuJoCo XML Format (MJCF) robot, becomes the links of a rigid entity. Joints join the links and carry the entity's degrees of freedom (dofs).
+- **Material:** the physical model. It also selects the solver that simulates the entity, which is the dashed arrow in the figure. A liquid exists as an MPM material and as an SPH material, and the two behave differently.
 - **Surface:** how the entity looks, such as its color, texture, and roughness. It has no effect on the physics.
 
 The **simulator** ([Simulator](../api/engine/simulator.mdx)) holds two kinds of component:
@@ -42,7 +42,7 @@ The **simulator** ([Simulator](../api/engine/simulator.mdx)) holds two kinds of 
 - **Step.** Each [`scene.step()`](api:gs.Scene.step) advances the simulation by `dt`. Call it repeatedly from your control loop.
 - **Cleanup.** Call [`scene.destroy()`](api:gs.Scene.destroy) to release the scene’s resources, including its viewer and simulator. To shut down Genesis World for the entire process, call `gs.destroy()`.
 
-`n_envs` sets the number of parallel **environments** (**envs**). With `n_envs=0`, the scene runs one environment and its tensors have no batch dimension. With `n_envs > 0`, Genesis World replicates the scene that many times, and every input and output gains a leading batch dimension. That is why shapes in these pages read `([n_envs,] ...)`. [Parallel simulation](../guides/get-started/parallel-simulation.mdx) shows it in use.
+`n_envs` sets the number of parallel **environments** (**envs**). With `n_envs=0`, the scene runs one environment and its tensors have no batch dimension. With `n_envs > 0`, Genesis World replicates the scene that many times. Every input and output gains a leading batch dimension. This is why shapes in these pages read `([n_envs,] ...)`. [Parallel simulation](../guides/get-started/parallel-simulation.mdx) shows it in use.
 
 ### Inside a step
 
@@ -52,11 +52,11 @@ Drag the `substeps` slider to see the physics stages repeat within one step, or 
 
 The figure states the order that matters when you write a control loop:
 
-1. Pre-step callbacks run first, and any of them can skip the step.
+1. Pre-step callbacks run first. Any of them can skip the step.
 2. Recorders read the state the step starts from.
 3. Errors that the solvers flagged during the previous step raise now, between steps.
 4. The physics runs `substeps` times. In each substep, every active solver advances, and the coupler exchanges forces between them.
-5. Sensors compute their readings once, so every `read()` until the next step returns the same value.
+5. Sensors compute their readings once. Every `read()` until the next step returns the same value.
 6. The viewer and the cameras update to the new state.
 
 Between steps, [`scene.get_state()`](api:gs.Scene.get_state) returns the whole simulation state as a [`SimState`](api:gs.states.SimState), and [`scene.reset(state)`](api:gs.Scene.reset) restores it.
