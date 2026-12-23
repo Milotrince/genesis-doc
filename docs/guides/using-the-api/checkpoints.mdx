@@ -4,15 +4,13 @@ sidebar_position: 4
 
 # Checkpoints and simulation state
 
-Genesis World keeps a simulation in four ways, which differ in what they hold and where it lives. A **state** is the set of numbers the solvers advance at every step, such as joint positions, velocities, and particle fields. A **scene file** holds the scene itself: 
+Genesis World keeps a simulation in four ways, which differ in what they hold and where it lives. A **state** is the set of numbers the solvers advance at every step, such as joint positions, velocities, and particle fields. A **scene file** holds the scene itself:
 
 - Its entities
-
 - Their geometry
+- Every option it was created with
 
-- Every option it was created with. 
-
-A **checkpoint** holds both and a **trajectory** holds a checkpoint per step.
+A **checkpoint** holds both the state and the scene, and a **trajectory** holds a checkpoint per step.
 
 | Method | Holds | Lives | Use it to |
 |---|---|---|---|
@@ -39,7 +37,7 @@ for _ in range(50):
 scene.reset(state=state)  # back to step 100, and the physics continue from there
 ```
 
-A reset sets the simulated time of the environments it touches back to zero, regardless of which state it restores. `scene.get_time()`; therefore, counts from the last reset.
+A reset sets the simulated time of the environments it touches back to zero, regardless of which state it restores. [`scene.get_time()`](api:genesis.engine.scene.Scene.get_time) therefore counts from the last reset.
 
 :::warning
 
@@ -60,7 +58,7 @@ particles_pos = scene.mpm_solver.get_particles_pos()  # shape ([n_envs,] n_parti
 
 ### Resetting a subset of environments
 
-In a [parallel simulation](../get-started/parallel-simulation.mdx), the state is batched over environments. `reset()` takes `envs_idx` to reset some environments while the others keep running. Reinforcement learning resets each environment this way when its episode ends.
+In a [parallel simulation](../get-started/parallel-simulation.mdx), the state is batched over environments. `reset()` takes `envs_idx` to reset some environments while the others keep running. Reinforcement learning resets each environment this way when its episode ends:
 
 ```python
 scene.build(n_envs=4096)
@@ -91,7 +89,7 @@ The arrays are those that the next step reads before it writes them: the configu
 
 ## Checkpointing a built scene
 
-A checkpoint holds everything that a step reads from one step to the next. This includes the state, the model parameters that the setters write, and what the last step derived: the contacts, the constraint forces, and the poses of links and geoms. A scene restored from a checkpoint therefore steps on bit-for-bit as the original did, on every backend.
+A checkpoint holds everything that a step reads from one step to the next. That is the state, the model parameters that the setters write, and what the last step derived: the contacts, the constraint forces, and the poses of links and geoms. A scene restored from a checkpoint therefore steps on bit-for-bit as the original did, on every backend.
 
 The checkpoint is the pickle protocol of the scene. `scene.__getstate__()` returns a [`SceneCheckpoint`](api:genesis.engine.scene.SceneCheckpoint), which holds the description of the scene, the environment layout it was built with, and the arrays of every solver. It copies each array on its own device, so a save and a restore within one process stay on the device. `scene.__setstate__(checkpoint)` restores a scene that was built from the same description and layout. It rejects a checkpoint from another build and names what differs. Pickling a scene writes the same record, and unpickling creates and builds the scene before it restores the checkpoint:
 
@@ -114,13 +112,12 @@ A restore restarts what surrounds the state, as a reset does. The autograd graph
 
 ## Sharing a scene as a file
 
-[`scene.export(path)`](api:genesis.engine.scene.Scene.export) writes a `.gscene` file holding what the scene was authored from and what its build resolved: 
+[`scene.export(path)`](api:genesis.engine.scene.Scene.export) writes a `.gscene` file holding what the scene was authored from and what its build resolved:
 
-- The description of every entity, with its geometry, textures, and physical coefficients. 
+- The description of every entity, with its geometry, textures, and physical coefficients
+- Every option the scene was created with
 
-- Every option the scene was created with. 
-
-The file holds no filesystem path. It opens on a machine without any of the meshes, model files, or textures the scene came from. [`gs.Scene.load(path)`](api:genesis.engine.scene.Scene.load) creates the scene, ready to build:
+The file holds no filesystem path. It therefore opens on a machine without any of the meshes, model files, or textures the scene came from. [`gs.Scene.load(path)`](api:genesis.engine.scene.Scene.load) creates the scene, ready to build:
 
 ```python
 # Wherever the scene was authored.
@@ -137,7 +134,7 @@ scene.build(n_envs=16)
 scene.step()
 ```
 
-Adding an entity resolves its description. You can therefore export a scene before or after you build it, and whoever builds the loaded scene chooses its number of environments. Attach a scene file to a bug report: a maintainer can then step your exact scene without your script or your assets.
+Adding an entity resolves its description. You can therefore export a scene before or after you build it, and whoever builds the loaded scene chooses its number of environments. Attach a scene file to a bug report. A maintainer can then step your exact scene without your script or your assets.
 
 The file names what it holds and carries no code to run. Genesis World creates only the options, descriptions, and meshes that the file declares. It also rejects a value that contradicts its declared type. A scene file from an unknown source is therefore safe to open. A load compares the layout of every class in the file with the current layout. It refuses a file that was written when a class held different fields, and it names the class. A file written by another version of Genesis World whose classes still match loads with a warning that its simulation may run differently.
 
@@ -153,12 +150,12 @@ scene = gs.Scene.load(
 
 A description holds what shapes the simulation, and `export` reports what it leaves out:
 
-- **Refused, raising on export:** an emitter and a force field. Both change the physics. A file without them would restore a different simulation.
+- **Refused, raising on export:** an emitter and a force field. Both change the physics, so a file without them would restore a different simulation.
 - **Left out, with a warning naming it:** a camera, a sensor, a callback Genesis World calls at every step, a texture read from an HDR or EXR file, and the visual vertices an entity was given at runtime. These observe or draw the simulation, so add them back on the loaded scene. A recorder is left out without a warning.
 
 ## Checkpoint and trajectory files
 
-[`scene.save_checkpoint(path)`](api:genesis.engine.scene.Scene.save_checkpoint) writes a `.gstraj` file holding the scene as `export` writes it and every array of the simulation, scratch buffers included. The exact state of a failing run is kept for inspection. [`gs.Scene.load_checkpoint(path)`](api:genesis.engine.scene.Scene.load_checkpoint) creates and builds the scene and restores that state:
+[`scene.save_checkpoint(path)`](api:genesis.engine.scene.Scene.save_checkpoint) writes a `.gstraj` file holding the scene as `export` writes it and every array of the simulation, scratch buffers included. The file therefore keeps the exact state of a failing run for inspection. [`gs.Scene.load_checkpoint(path)`](api:genesis.engine.scene.Scene.load_checkpoint) creates and builds the scene and restores that state:
 
 ```python
 scene.save_checkpoint("failing.gstraj")
@@ -179,7 +176,7 @@ for _ in range(1000):
 scene.stop_recording()
 ```
 
-Every frame is kept. A background thread compresses and writes the frames. Recording slows the simulation only when the disk cannot keep up. `mode` trades file size for exactness:
+Every frame is kept. A background thread compresses and writes the frames, so recording slows the simulation only when the disk cannot keep up. `mode` trades file size for exactness:
 
 - **`"exact"`:** a replay is bit-for-bit, and the simulation resumes from any frame exactly as it ran, but recording slows large batches down.
 - **`"minimal"`:** frames hold the bare minimum state and are smaller. Seeking a frame recomputes the rest with a full simulation step, which may differ in the last bits, and takes the contacts of hibernated links from the scene as it stood before the seek. A replay that plays every frame in order from the first, in a freshly loaded scene, matches the recording.
@@ -199,7 +196,7 @@ trajectory.play(loop=True)  # replays until the viewer is closed
 - **`play()`** seeks every frame in turn and redraws the viewer at the pace the recording ran at.
 - **`frame(i)`** returns the arrays of a frame by name, **`time(i)`** the simulated time of each environment, and **`timings(i)`** the wall time of each phase of the step that led to frame `i`, named as `scene.timings` names them.
 
-The last frame, like a checkpoint file, holds every array except the static configuration and constants. This includes solver scratch. A failure that depends on the platform can be studied after it stops reproducing. A trajectory replays on another machine, backend, or precision. The options, the description, and the number of environments shape its frames, and the values are cast to the precision of the session. Genesis World refuses a file written in an earlier version of the format and names that version.
+The last frame, like a checkpoint file, holds every array except the static configuration and constants. This includes solver scratch, so a failure that depends on the platform can be studied after it stops reproducing. A trajectory replays on another machine, backend, or precision, because the options, the description, and the number of environments shape its frames, and the values are cast to the precision of the session. Genesis World refuses a file written in an earlier version of the format and names that version.
 
 From the command line, `gs replay run.gstraj` opens the recorded scene in the viewer and plays it in a loop.
 

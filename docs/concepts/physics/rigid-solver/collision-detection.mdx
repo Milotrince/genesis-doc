@@ -6,9 +6,8 @@ sidebar_position: 2
 
 Collision detection is the second layer of a rigid substep. It finds which geoms touch, computes a contact manifold for each touching pair, and hands the contacts to the [constraint solve](./constraints.mdx). It runs in two phases:
 
-- A cheap cull over bounding boxes
-
--  An exact test per remaining pair
+1. A cheap cull over bounding boxes
+2. An exact test per remaining pair
 
 ## Broad phase
 
@@ -19,28 +18,26 @@ Each geom gets a world-space axis-aligned bounding box (AABB). The solver recomp
 - **Static pairs:** two geoms that are both fixed to the world.
 - **Sleeping pairs:** two [hibernating](#contact-islands) bodies, unless one of them is awake.
 
-[`max_collision_pairs`](api:genesis.options.solvers.RigidOptions.max_collision_pairs) times `multiplier_collision_broad_phase` bounds the number of candidate pairs the broad phase can report. A scene that exceeds it raises at the next step. Raise `multiplier_collision_broad_phase` for a scene with dense contact.
+[`max_collision_pairs`](api:genesis.options.solvers.RigidOptions.max_collision_pairs) times `multiplier_collision_broad_phase` bounds the number of candidate pairs the broad phase can report. A scene that exceeds it raises an error at the next step. Raise `multiplier_collision_broad_phase` for a scene with dense contact.
 
 ## Narrow phase
 
-The narrow phase resolves each remaining pair to an exact contact manifold: 
+The narrow phase resolves each remaining pair to an exact contact manifold:
 
 - A contact normal
-
 - A penetration depth
-
-- One or more contact points. 
+- One or more contact points
 
 The shapes of the pair select the algorithm:
 
 | Geom pair | Algorithm |
 |---|---|
-| Convex against convex, including a plane | Minkowski Portal Refinement (MPR), with GJK and EPA refining a contact that MPR did not converge on, or whose portal is not the minimal one. [`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) selects GJK and EPA throughout. |
+| Convex against convex, including a plane | Minkowski Portal Refinement (MPR), with Gilbert-Johnson-Keerthi (GJK) and the Expanding Polytope Algorithm (EPA) refining a contact that MPR did not converge on, or whose portal is not the minimal one. [`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) selects GJK and EPA throughout. |
 | Plane against box, and box against box with [`box_box_detection=True`](api:genesis.options.solvers.RigidOptions.box_box_detection) | An analytic routine, which keeps a box lying flush on a plane stable. |
 | Any geom against a height-field terrain | A terrain routine that can report several contact points per supporting cell. |
 | A non-convex mesh | Signed distance field (SDF) sampling: vertices against faces first, then edges against edges, keeping the deepest penetration. |
 
-MPR and GJK need only one query from a shape and its support function as described below. GJK also reports the distance between two separated shapes. It is the path that gradients flow through and It is more stable than MPR and costs more per pair. Use MPR unless the scene requires gradients, and [`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) overrides that choice.
+MPR and GJK need only one query from a shape: its support function, described below. GJK also reports the distance between two separated shapes. Gradients flow through GJK. It is more stable than MPR and costs more per pair, so Genesis World uses MPR unless the scene requires gradients. [`use_gjk_collision`](api:genesis.options.solvers.RigidOptions.use_gjk_collision) overrides that choice.
 
 A single test returns one contact point, while a box resting flat on a table needs several. To capture a flat contact patch, Genesis World tilts one geom by a small angle about axes orthogonal to the first contact normal, runs the test again, and keeps the extra contacts it finds.
 
@@ -54,7 +51,7 @@ $$
 s_S(d) = \arg\max_{x \in S} \; x \cdot d
 $$
 
-It is the point that a plane with normal $d$ first touches as it slides toward the shape from infinity. Gilbert-Johnson-Keerthi (GJK) tests whether two shapes intersect and finds their closest points. Minkowski Portal Refinement (MPR) finds the penetration direction and depth of two. Both explore the Minkowski difference $A \ominus B$ of the two shapes, whose support function splits into one query per shape:
+It is the point that a plane with normal $d$ first touches as it slides toward the shape from infinity. GJK tests whether two shapes intersect and finds their closest points. MPR finds the penetration direction and depth of two overlapping shapes. Both explore the Minkowski difference $A \ominus B$ of the two shapes, whose support function splits into one query per shape:
 
 $$
 s_{A \ominus B}(d) = s_A(d) - s_B(-d)
@@ -80,30 +77,28 @@ The support field answers a support query on a convex mesh with a table lookup. 
 
 ### Precomputation
 
-Two spherical charts cover the unit sphere of directions. The poles of the second a quarter turn away from those of the first. Each chart stores only the band of directions between 45 and 135 degrees from its own poles. A chart divides the full turn into $n$ steps of longitude, and cell $(i, j)$ of a chart maps to the angles,
+Two spherical charts cover the unit sphere of directions. The poles of the second chart are a quarter turn away from those of the first. Each chart stores only the band of directions between 45 and 135 degrees from its own poles. A chart divides the full turn into $n$ steps of longitude, and cell $(i, j)$ of a chart maps to the angles
 
 $$
 \theta = \frac{i}{n}\,2\pi - \pi \in [-\pi, \pi), \qquad
 \phi = \frac{j}{n}\,\pi \in [\pi/4, 3\pi/4),
 $$
 
-and, to the direction $d = (\sin\phi\cos\theta,\; \sin\phi\sin\theta,\; \cos\phi)$ in the coordinates of the chart, in radians.
+and to the direction $d = (\sin\phi\cos\theta,\; \sin\phi\sin\theta,\; \cos\phi)$ in the coordinates of the chart, in radians.
 
 For each cell, Genesis World lists every vertex that supports a direction in the cell. These are:
 
-- The supports of the cell's four corners,
-
-- The vertices of the hull faces whose normal falls in the cell,
-
-- The two vertices of every hull edge whose arc crosses the cell.
+- The supports of the cell's four corners
+- The vertices of the hull faces whose normal falls in the cell
+- The two vertices of every hull edge whose arc crosses the cell
 
 The first two candidates of a cell go in a record at the index of the cell. Any other candidates go in a separate list.
 
 ### Query
 
-A query rotates the direction into the local frame of the mesh and hands it to the chart whose poles it is farthest from, which keeps it at least 45 degrees from them. It inverts the mapping of the chart (`theta = atan2(d_y, d_x)`, `phi = acos(d_z)`) to find the cell. It keeps the candidate of the cell with the largest dot product, and transforms it back to the world frame. Most cells list at most two candidates, so a query reads a few vertices instead of all of them.
+A query rotates the direction into the local frame of the mesh and hands it to the chart whose poles it is farthest from, which keeps it at least 45 degrees from them. It inverts the mapping of the chart (`theta = atan2(d_y, d_x)`, `phi = acos(d_z)`) to find the cell. It keeps the candidate of the cell with the largest dot product and transforms it back to the world frame. Most cells list at most two candidates, so a query reads a few vertices instead of all of them.
 
-A cell lists every vertex that can support its directions, so the result is exact, up to the angle error of the binning in single precision. The list also tells GJK how many vertices tie for the maximum. When the support point is ambiguous, GJK perturbs the query. This keeps the query stable on flat faces and shared edges.
+A cell lists every vertex that can support its directions, so the result is exact, up to the angle error of the binning in single precision. The list also tells GJK how many vertices tie for the maximum. When the support point is ambiguous, GJK perturbs the query. This keeps GJK stable on flat faces and shared edges.
 
 Build time and memory grow with the number of distinct meshes in the scene, since instances of one asset share a single table.
 
@@ -117,7 +112,7 @@ With [`enable_mujoco_compatibility=True`](api:genesis.options.solvers.RigidOptio
 
 The solver splits the scene into **contact islands**, which are groups of bodies that interact. Each kinematic tree that has dofs is a node. Contacts and equality constraints join the nodes, and an island is a connected component of that graph. An articulated robot is one island. An entity made of several free bodies splits into one island per body until the bodies touch. The constraint system of one island does not depend on any other island, so the solver factorizes and solves each island on its own.
 
-**Hibernation puts** an island to sleep once it is at rest. Each substep, the solver compares the largest dof speed of every awake link against [`hibernation_thresh_vel`](api:genesis.options.solvers.RigidOptions.hibernation_thresh_vel), in m/s. It weights each dof speed by the length of the dof: 1 for a translation and the swept radius for a rotation. One linear speed then covers both. A link that stays below the threshold for several consecutive substeps is ready to sleep. An island sleeps once all of its links are ready, and the solver sets its dof velocities to zero.
+**Hibernation** puts an island to sleep once it is at rest. Each substep, the solver compares the largest dof speed of every awake link against [`hibernation_thresh_vel`](api:genesis.options.solvers.RigidOptions.hibernation_thresh_vel), in m/s. It weights each dof speed by the length of the dof: 1 for a translation and the swept radius for a rotation. One linear speed then covers both. A link that stays below the threshold for several consecutive substeps is ready to sleep. An island sleeps once all of its links are ready, and the solver sets its dof velocities to zero.
 
 The constraint solve and the broad phase skip a sleeping island. In a scene with many settled bodies, the cost of a step therefore follows the number of awake bodies. An island wakes when a new contact reaches one of its bodies, when one of its links is actuated, or when a coupling force from another solver acts on it. A new contact wakes the island before the solve, so the body responds in the same step.
 

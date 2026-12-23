@@ -7,13 +7,13 @@ sidebar_position: 0
 
 <Diagram id="architecture" />
 
-Write Python against the **simulation interface**. A `gs.Scene` holds the entities, the sensors, and the viewer. Genesis World parses the entities from robot descriptions and meshes. A scene can run one environment or many in parallel, and the environments can hold different variants of a robot.
+You write Python against the **simulation interface**. A `gs.Scene` holds the entities, the sensors, and the viewer. Genesis World parses the entities from robot descriptions and meshes. A scene can run one environment or many in parallel, and the environments can hold different variants of a robot.
 
-The **physics** layer advances the scene. Each entity belongs to one solver, which its material determines. The solvers are rigid bodies and articulated robots, the Material Point Method (MPM), the Finite Element Method (FEM), Position-Based Dynamics (PBD), and Smoothed-Particle Hydrodynamics (SPH). Where entities of different solvers touch, a coupler exchanges the forces between them, so all of them share one scene and one state. [Physics](./physics/index.mdx) describes the solvers.
+The **physics** layer advances the scene. Each entity belongs to one solver, which its material determines. The solvers are the rigid solver for rigid bodies and articulated robots, the Material Point Method (MPM), the Finite Element Method (FEM), Position-Based Dynamics (PBD), and Smoothed-Particle Hydrodynamics (SPH). Where entities of different solvers touch, a coupler exchanges the forces between them, so all of them share one scene and one state. [Physics](./physics/index.mdx) describes the solvers.
 
-The **rendering** layer turns the scene into pixels for cameras and sensors. The [rasterizer](api:gs.renderers.Rasterizer) is faster than the ray tracers. The batch renderer, built on Madrona, renders many environments at once. [Nyx](../guides/rendering/nyx-renderer.mdx), the Genesis World path tracer produces photorealistic frames and installs as the `gs-nyx` plugin. The older LuisaCompute ray tracer is still available.
+The **rendering** layer turns the scene into pixels for cameras and sensors. The [rasterizer](api:gs.renderers.Rasterizer) is faster than the ray tracers. The batch renderer, built on Madrona, renders many environments at once. [Nyx](../guides/rendering/nyx-renderer.mdx), the Genesis World path tracer, produces photorealistic frames and installs as the `gs-nyx` plugin. The older LuisaCompute ray tracer is still available.
 
-The **Quadrants compiler** translates the kernels of the solvers, written in Python, to code for the device that `gs.init()` selected. It also carries the automatic differentiation, which allows the gradients to flow back through the physics.
+The **Quadrants compiler** translates the kernels of the solvers, written in Python, to code for the device that `gs.init()` selected. It also carries the automatic differentiation, so gradients flow back through the physics.
 
 ## Scenes and entities
 
@@ -21,24 +21,16 @@ The **Quadrants compiler** translates the kernels of the solvers, written in Pyt
 
 A **scene** ([`gs.Scene`](api:gs.Scene)) is the top-level container. The figure shows what it owns. The simulator advances the physics, and the visualizer draws the entities you add. Hover a box to trace its connections, or click it for its API reference.
 
-An **entity** is one object in the scene such as:
-
-- A robot
-
-- A rigid box
-
-- A body of fluid
-
-You control and read it through its own methods. Three descriptions make an entity, and you pass them to [`scene.add_entity()`](api:gs.Scene.add_entity):
+An **entity** is one object in the scene, such as a robot, a rigid box, or a body of fluid. You control and read it through its own methods. Three descriptions make an entity, and you pass them to [`scene.add_entity()`](api:gs.Scene.add_entity):
 
 - **Morph:** the geometry and the initial pose, from a shape primitive or a model file. A model file, such as a Unified Robot Description Format (URDF) or MuJoCo XML Format (MJCF) robot, becomes the links of a rigid entity. Joints join the links and carry the entity's degrees of freedom (dofs).
-- **Material:** the physical model. It also selects the solver that simulates the entity, which is the dashed arrow in the figure. A liquid exists as an Material Point Method (MPM) material and as a Smoothed-Particle Hydrodynamics (SPH), and the two behave differently.
+- **Material:** the physical model. It also selects the solver that simulates the entity, which is the dashed arrow in the figure. A liquid exists as an MPM material and as an SPH material, and the two behave differently.
 - **Surface:** how the entity looks, such as its color, texture, and roughness. It has no effect on the physics.
 
 The **simulator** ([Simulator](../api/engine/simulator.mdx)) holds two kinds of component:
 
 - **Solver:** the physics of one class of material. A solver is active only when it holds an entity.
-- **Coupler:** the exchange of forces between entities of different solvers, such that a MPM fluid pushes the rigid body it lands on. A scene has one coupler. [Coupling](../guides/physics/coupling/index.mdx) explains how to choose it.
+- **Coupler:** the exchange of forces between entities of different solvers, so that an MPM fluid pushes the rigid body it lands on. A scene has one coupler. [Coupling](../guides/physics/coupling/index.mdx) explains how to choose it.
 
 ## Scene lifecycle
 
@@ -54,7 +46,7 @@ The **simulator** ([Simulator](../api/engine/simulator.mdx)) holds two kinds of 
 
 ### Inside a step
 
-Drag the `substeps` slider to see the physics stages repeat within one step or switch the view to one substep of the rigid solver.
+Drag the `substeps` slider to see the physics stages repeat within one step, or switch the view to one substep of the rigid solver.
 
 <StepPipeline />
 

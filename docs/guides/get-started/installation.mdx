@@ -4,13 +4,13 @@ sidebar_position: 1
 
 # Installation
 
-Begin with checking the prerequisites: 
+Check the prerequisites:
 
 - Python 3.12 to 3.14
+- The driver of your GPU, if you simulate on one. On an NVIDIA GPU, the driver must support your CUDA version.
 
-- The driver of your GPU if you simulate on one. 
+Then install Genesis World:
 
-On an NVIDIA GPU, the driver must support your CUDA version.
 1. Install PyTorch by following the [official instructions](https://pytorch.org/get-started/locally/) for your platform and CUDA version.
 2. Install Genesis World with pip:
 
@@ -18,7 +18,7 @@ On an NVIDIA GPU, the driver must support your CUDA version.
    pip install genesis-world
    ```
 
- 3.  In a [uv](https://docs.astral.sh/uv/) project, add it instead:
+   In a [uv](https://docs.astral.sh/uv/) project, add it instead:
 
    ```bash
    uv add genesis-world
@@ -32,18 +32,13 @@ To check the install, run [Hello, Genesis World](./hello-genesis-world.mdx).
 
 ## Supported platforms
 
-`gs.init()` selects the backend that runs the simulation. 
-
-`gs.gpu` resolves to the GPU backend your machine has:
+`gs.init()` selects the backend that runs the simulation. `gs.gpu` resolves to the GPU backend your machine has:
 
 - `gs.cuda` for NVIDIA
+- `gs.amdgpu` for AMD through ROCm
+- `gs.metal` for Apple Silicon
 
-
--  `gs.amdgpu` for AMD through ROCm
-
-- `gs.metal` for Apple Silicon. 
-
-It falls back to `gs.cpu` with a warning when there is none. `gs.cpu` runs everywhere.
+When the machine has no GPU backend, `gs.gpu` falls back to `gs.cpu` with a warning. `gs.cpu` runs everywhere.
 
 | Backend | Hardware | OS | PyTorch |
 |---|---|---|---|

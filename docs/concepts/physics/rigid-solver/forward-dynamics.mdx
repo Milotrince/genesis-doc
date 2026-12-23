@@ -4,7 +4,7 @@ sidebar_position: 1
 
 # Forward dynamics
 
-Forward dynamics is the first layer of a rigid substep. It places the links, builds the mass matrix, and solves $M(q)\,\ddot q = \tau$ for the acceleration the bodies would take with no contact or constraint acting. [Collision detection](./collision-detection.mdx) and the [constraint solve](./constraints.mdx) then correct that acceleration. The integration at the end of the sub-step advances the state with it.
+Forward dynamics is the first layer of a rigid substep. It places the links, builds the mass matrix, and solves $M(q)\,\ddot q = \tau$ for the acceleration the bodies would take with no contact or constraint acting. [Collision detection](./collision-detection.mdx) and the [constraint solve](./constraints.mdx) then correct that acceleration. The integration at the end of the substep advances the state with it.
 
 <Diagram id="rigid-substep" />
 
@@ -22,11 +22,9 @@ The solver assembles $M$ with the composite-rigid-body algorithm. This algorithm
 
 $\tau$ collects the forces that do not depend on contact:
 
-- **Actuation**, from the control mode of each degree of freedom (dof): 
+- **Actuation**, from the control mode of each degree of freedom (dof):
   - A PD target
-
-  -  A velocity target
-
+  - A velocity target
   - A direct force
 - **Passive joint forces**, from the damping and the stiffness of each dof
 - **Gravity**, scaled per entity by `gravity_compensation`
@@ -45,7 +43,7 @@ $$
 q_{k+1} = q_k + \dot q_{k+1}\,\Delta t .
 $$
 
-Damping needs more care. A damping force computed from the old velocity removes $\Delta t\, b / m$ of that velocity in one substep. Once $\Delta t\, b / m$ exceeds 1 the update overshoots past zero, and past 2 it diverges. Every integrator of the rigid solver; therefore, treats joint damping implicitly. It solves $(M + \Delta t\, D)\,\ddot q' = M\,\ddot q$, with $D$ the diagonal of joint damping. This update decays for any timestep. The figure below computes both updates for one dof, from these two formulas:
+Damping needs more care. A damping force computed from the old velocity removes $\Delta t\, b / m$ of that velocity in one substep. Once $\Delta t\, b / m$ exceeds 1, the update overshoots past zero, and past 2 it diverges. Every integrator of the rigid solver therefore treats joint damping implicitly. It solves $(M + \Delta t\, D)\,\ddot q' = M\,\ddot q$, with $D$ the diagonal of joint damping. This update decays for any timestep. The figure below computes both updates for one dof, from these two formulas:
 
 <DampingStability />
 
@@ -61,7 +59,7 @@ The integrators differ in what they treat implicitly beyond damping. Select one 
 
 ## Timestep and substeps
 
-[`dt`](api:genesis.options.solvers.SimOptions.dt) on [`SimOptions`](api:gs.options.SimOptions) is the time one `scene.step()` advances. It sets the rate of your control loop. [`substeps`](api:genesis.options.solvers.SimOptions.substeps) splits each step into that many passes through all three layers, each over `dt / substeps`. The state is exposed only at step boundaries. The physics runs at a finer interval than the controller. The cost grows linearly with the number of sub-steps.
+[`dt`](api:genesis.options.solvers.SimOptions.dt) on [`SimOptions`](api:gs.options.SimOptions) is the time one `scene.step()` advances. It sets the rate of your control loop. [`substeps`](api:genesis.options.solvers.SimOptions.substeps) splits each step into that many passes through all three layers, each over `dt / substeps`. The state is exposed only at step boundaries. The physics therefore runs at a finer interval than the controller. The cost grows linearly with the number of substeps.
 
 A substep that is too long for the scene drives the state out of range. A NaN (not a number) in the forces or the accelerations flags the environment. The next step raises an error instead of propagating the NaN. [Tuning simulation parameters](../../../guides/physics/tuning.mdx) explains how to choose `dt` and `substeps`.
 

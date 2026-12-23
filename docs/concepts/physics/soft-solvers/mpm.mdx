@@ -4,19 +4,18 @@ sidebar_position: 1
 
 # MPM
 
-The Material Point Method (MPM) simulates continuum materials with two representations at once: 
+The Material Point Method (MPM) simulates continuum materials with two representations at once:
 
-- Particles carry the mass.
-
-- The velocity and the deformation of the material, and a background grid resolves the forces between them.
+- Particles carry the mass, the velocity, and the deformation of the material.
+- A background grid resolves the forces between them.
 
 Every substep moves the state from the particles to the grid and back:
 
 <Diagram id="mpm-substep" />
 
-The grid has no memory. Genesis World clears it after every substep, and the particles hold the whole state. The grid computes the forces, which lets particles of different materials interact through it without any contact detection. A material can fracture, flow, or merge freely. One MPM solver therefore runs elastic solids, plastics, sand, snow, liquids, and muscles side-by-side.
+The grid has no memory. Genesis World clears it after every substep, so the particles hold the whole state. The grid computes the forces, which lets particles of different materials interact through it without any contact detection. A material can therefore fracture, flow, or merge freely.
 
-One MPM solver therefore runs elastic solids, plastics, sand, snow, liquids, and muscles side by side. [Deformation and stress](./index.mdx#deformation-and-stress) introduces the deformation gradient $\mathbf F$, its determinant $J$, the Lamé coefficients $\mu$ and $\lambda$, and the singular value decomposition $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$.
+One MPM solver runs elastic solids, plastics, sand, snow, liquids, and muscles side by side. [Deformation and stress](./index.mdx#deformation-and-stress) introduces the deformation gradient $\mathbf F$, its determinant $J$, the Lamé coefficients $\mu$ and $\lambda$, and the singular value decomposition $\mathbf F = \mathbf U \boldsymbol\Sigma \mathbf V^\top$.
 
 ## Particles and grid
 
@@ -39,7 +38,7 @@ The substep first advects the deformation gradient of each particle by its affin
 
 $$\mathbf F^\text{trial}_p = (\mathbf I + \Delta t\, \mathbf C_p)\, \mathbf F_p.$$
 
-The material of the particle then applies its return mapping, which turns $\mathbf F^\text{trial}_p$ into the new $\mathbf F_p$ and updates $J^P_p$. An elastic material keeps $\mathbf F^\text{trial}_p$ unchanged, while a plastic one projects it back inside its yield surface. The material gives the Kirchhoff stress $\boldsymbol\tau_p$ of the particle. When no material in the scene reads the singular value decomposition and the scene is not differentiable, the solver skips the decomposition and takes $J$ from the determinant of $\mathbf F^\text{trial}_p$.
+The material of the particle then applies its return mapping, which turns $\mathbf F^\text{trial}_p$ into the new $\mathbf F_p$ and updates $J^P_p$. An elastic material keeps $\mathbf F^\text{trial}_p$ unchanged, while a plastic one projects it back inside its yield surface. The material then gives the Kirchhoff stress $\boldsymbol\tau_p$ of the particle. When no material in the scene reads the singular value decomposition and the scene is not differentiable, the solver skips the decomposition and takes $J$ from the determinant of $\mathbf F^\text{trial}_p$.
 
 ### Particle to grid
 
