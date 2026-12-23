@@ -4,7 +4,14 @@ sidebar_position: 2
 
 # Soft solvers
 
-Besides the [rigid solver](../rigid-solver/index.mdx), Genesis World has four solvers for materials that deform or flow: MPM, FEM, PBD, and SPH. The material you give an entity selects both the solver that advances it and its **constitutive model**, the rule that turns deformation into stress. The MPM and FEM materials derive forces from the deformation, while PBD and SPH enforce constraints on particle positions and densities.
+Besides the [rigid solver](../rigid-solver/index.mdx), Genesis World has four solvers for materials that deform or flow:
+
+- The Material Point Method (MPM)
+- The Finite Element Method (FEM)
+- Position-Based Dynamics (PBD)
+- Smoothed-Particle Hydrodynamics (SPH)
+
+The material that you give an entity selects both the solver that advances it and its **constitutive model**, which is the rule that turns deformation into stress. The MPM and FEM materials derive forces from the deformation. PBD and SPH enforce constraints on particle positions and densities.
 
 ## Solvers
 

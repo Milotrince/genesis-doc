@@ -12,10 +12,10 @@ Use these attributes to find an entity:
 
 | Attribute | Type | Assigned by | Use it to |
 |---|---|---|---|
-| `name` | `str` | you, or generated from the morph type and the uid | look the entity up in the scene |
-| `uid` | UID object | Genesis World, at creation | match an entity to the log, through `uid.short()` |
+| `name` | `str` | You, or generated from the morph type and the UID | Look the entity up in the scene |
+| `uid` | UID object | Genesis World, at creation | Match an entity to the log, through `uid.short()` |
 
-Pass `name` to `scene.add_entity` to choose it. Names are unique within a scene, so a name you choose is the most readable way to find the entity again. The log prints the short form of a uid, its first 7 characters, so use the uid to find an entity that a log message names. The naming tutorial [`examples/tutorials/entity_name.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/entity_name.py) shows both lookups:
+Pass `name` to `scene.add_entity` to choose the name. Names are unique within a scene, so a name that you choose is the most readable way to find the entity again. The log prints the short form of a UID, which is its first 7 characters. Use the UID to find an entity that a log message names. The naming tutorial [`examples/tutorials/entity_name.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/tutorials/entity_name.py) shows both lookups:
 
 ```python title="examples/tutorials/entity_name.py"
 box = scene.add_entity(
@@ -47,7 +47,7 @@ To configure parts before building the scene, use a selector such as [`gs.indice
 
 ## Naming in the solver source
 
-The rest of this page maps the names you meet when you read the solvers under [`genesis/engine/solvers/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/solvers). You need none of it to use the public API.
+The rest of this page maps the names that appear in the solvers under [`genesis/engine/solvers/`](https://github.com/Genesis-Embodied-AI/genesis-world/tree/main/genesis/engine/solvers). The public API does not require this map.
 
 **Data structures** group the arrays of a solver by the kind of item and the role of the data. A class is named `<Items><Role>`, with the item kind in the plural: `DofsState`, `LinksInfo`, `GeomsInfo`. The rigid solver gathers them in `dyn_state` and `dyn_info`, so the velocity of each dof is `dyn_state.dofs.vel` and the damping of each dof is `dyn_info.dofs.damping`. Each array declares its role:
 
