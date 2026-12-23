@@ -1,11 +1,11 @@
 {
   "home.description": {
-    "message": "フィジカル AI のためのシミュレーションプラットフォーム、Genesis World のドキュメントです。",
-    "description": "source_hash: 3e8b1db07186"
+    "message": "ロボットが動き、見て、物を扱うことを学ぶシミュレーター、Genesis World のドキュメントです。",
+    "description": "source_hash: f9595f8561ea"
   },
   "home.lead": {
-    "message": "フィジカル AI のためのマルチフィジックスシミュレーション。",
-    "description": "source_hash: 7c675c290ef4"
+    "message": "ロボットが遊びながら学ぶ\nデジタルの世界。",
+    "description": "source_hash: 4d5f7dbe7424"
   },
   "api.section.properties": {
     "message": "プロパティと属性",
@@ -1177,10 +1177,6 @@
   "footer.tagline": {
     "message": "フィジカル AI のためのマルチフィジックスシミュレーター。",
     "description": "source_hash: 66f20b9fb63e"
-  },
-  "footer.humans": {
-    "message": "人間が、人間のために作りました。",
-    "description": "source_hash: 0b7ea92c0bec"
   },
   "home.hero.scenes": {
     "message": "シーン",

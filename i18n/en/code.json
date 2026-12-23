@@ -1,6 +1,6 @@
 {
   "home.description": {
-    "message": "Documentation for Genesis World, a simulation platform for physical AI."
+    "message": "Documentation for Genesis World, the simulator where robots learn to move, see and handle the world."
   },
   "api.section.properties": {
     "message": "Properties and attributes"
@@ -75,7 +75,7 @@
     "message": "Show the code of this scene"
   },
   "home.lead": {
-    "message": "Multi-physics simulation for physical AI."
+    "message": "A digital world for robots\nto play and learn."
   },
   "home.cta.start": {
     "message": "Get started"
@@ -668,9 +668,6 @@
   "theme.docs.breadcrumbs.navAriaLabel": {
     "message": "Breadcrumbs",
     "description": "The ARIA label for the breadcrumbs"
-  },
-  "footer.humans": {
-    "message": "Made by humans, for humans."
   },
   "search.filter.all": {
     "message": "All"
