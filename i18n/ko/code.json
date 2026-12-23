@@ -1,7 +1,7 @@
 {
   "home.description": {
-    "message": "피지컬 AI를 위한 시뮬레이션 플랫폼 Genesis World의 문서입니다.",
-    "description": "source_hash: 3e8b1db07186"
+    "message": "로봇이 움직이고, 보고, 세상을 다루는 법을 배우는 시뮬레이터 Genesis World의 문서입니다.",
+    "description": "source_hash: f9595f8561ea"
   },
   "api.section.properties": {
     "message": "프로퍼티와 속성",
@@ -108,8 +108,8 @@
     "description": "source_hash: 9ef4b69c4eb7"
   },
   "home.lead": {
-    "message": "피지컬 AI를 위한 멀티피직스 시뮬레이션.",
-    "description": "source_hash: 7c675c290ef4"
+    "message": "로봇이 놀고 배울 수 있는\n디지털 세상.",
+    "description": "source_hash: 4d5f7dbe7424"
   },
   "home.cta.start": {
     "message": "시작하기",
@@ -1193,10 +1193,6 @@
   "footer.tagline": {
     "message": "피지컬 AI를 위한 멀티피직스 시뮬레이터.",
     "description": "source_hash: 66f20b9fb63e"
-  },
-  "footer.humans": {
-    "message": "사람이 만들고, 사람을 위해.",
-    "description": "source_hash: 0b7ea92c0bec"
   },
   "home.hero.scenes": {
     "message": "씬",

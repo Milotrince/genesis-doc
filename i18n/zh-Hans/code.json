@@ -1,11 +1,11 @@
 {
   "home.description": {
-    "message": "Genesis World 文档。Genesis World 是一个面向物理 AI 的仿真平台。",
-    "description": "source_hash: 3e8b1db07186"
+    "message": "Genesis World 文档。Genesis World 是让机器人学会移动、观察和操作世界的仿真器。",
+    "description": "source_hash: f9595f8561ea"
   },
   "home.lead": {
-    "message": "面向物理 AI 的多物理场仿真。",
-    "description": "source_hash: 7c675c290ef4"
+    "message": "机器人边玩边学的\n数字世界。",
+    "description": "source_hash: 4d5f7dbe7424"
   },
   "api.section.properties": {
     "message": "属性与特性",
@@ -1197,10 +1197,6 @@
   "footer.tagline": {
     "message": "面向物理 AI 的多物理场仿真器。",
     "description": "source_hash: 66f20b9fb63e"
-  },
-  "footer.humans": {
-    "message": "由人类打造，为人类服务。",
-    "description": "source_hash: 0b7ea92c0bec"
   },
   "home.hero.scenes": {
     "message": "场景",
