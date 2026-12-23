@@ -1,6 +1,6 @@
 ---
 sidebar_position: 3
-source_hash: 460bae6f1596
+source_hash: db03d1f3ef68
 ---
 
 # Contrôler votre robot
@@ -66,7 +66,7 @@ joints_name = (
 motors_dof_idx = [franka.get_joint(name).dofs_idx_local[0] for name in joints_name]
 ```
 
-[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) liste les degrés de liberté de l'articulation, comptés au sein de l'entité (entity). Chaque articulation a ici un seul degré de liberté, d'où le `[0]`. [Nommage et indexation](../using-the-api/naming-and-indexing.mdx) explique les indices locaux et globaux.
+[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) liste les degrés de liberté de l'articulation, comptés au sein de l'entité (entity). Chaque articulation a ici un seul degré de liberté, d'où le `[0]`. [Noms et sélections](../using-the-api/naming-and-indexing.mdx) montre comment retrouver les articulations et les segments par leur nom.
 
 ## Gains de commande {/* #control-gains */}
 

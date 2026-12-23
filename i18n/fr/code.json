@@ -371,26 +371,6 @@
     "message": "Cliquez sur un en-tête de colonne pour sélectionner des dofs et sur un en-tête de ligne pour sélectionner des environnements. Avec n_envs=0, il n'y a pas d'axe de lot, ni d'envs_idx à passer.",
     "description": "source_hash: cfebada82f71"
   },
-  "indexing.title": {
-    "message": "Indices de dof locaux et globaux",
-    "description": "source_hash: 7704c7865819"
-  },
-  "indexing.caption": {
-    "message": "Le solveur rigide stocke les dofs de toutes les entities rigides dans un seul tableau. Les méthodes d'une entity prennent des indices locaux et leur ajoutent son dof_start pour vous.",
-    "description": "source_hash: 03e4cb76180f"
-  },
-  "indexing.noDofs": {
-    "message": "fixe, sans dofs",
-    "description": "source_hash: d7e30e01c12d"
-  },
-  "indexing.local": {
-    "message": "indice local",
-    "description": "source_hash: 6c3deca43e3e"
-  },
-  "indexing.global": {
-    "message": "indice global, sur",
-    "description": "source_hash: f6b1cd687ae9"
-  },
   "mpm.title": {
     "message": "Un bloc d'un matériau MPM lâché sur le sol",
     "description": "source_hash: 2c778bd2b455"
@@ -1211,8 +1191,8 @@
     "description": "source_hash: 569ca49f4aaf"
   },
   "home.install.body": {
-    "message": "Genesis World demande Python 3.12 à 3.14 et PyTorch. Installez-le avec pip, ou ajoutez-le à un projet uv.",
-    "description": "source_hash: e014b02d367a"
+    "message": "Ajoutez Genesis World à votre projet Python en une seule ligne.",
+    "description": "source_hash: befd5a4ff2ce"
   },
   "home.install.guide": {
     "message": "Guide d'installation",

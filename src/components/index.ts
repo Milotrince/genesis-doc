@@ -3,7 +3,7 @@ import DampingStability from "@site/src/components/visual/DampingStability";
 import DroneMixer from "@site/src/components/visual/DroneMixer";
 import FemBeam from "@site/src/components/visual/FemBeam";
 import FrictionCone from "@site/src/components/visual/FrictionCone";
-import { BatchShapes, IndexingExplorer } from "@site/src/components/visual/Indexing";
+import { BatchShapes } from "@site/src/components/visual/Indexing";
 import MpmPlayground from "@site/src/components/visual/MpmPlayground";
 import PbdCloth from "@site/src/components/visual/PbdCloth";
 import PDTuner from "@site/src/components/visual/PDTuner";
@@ -20,7 +20,7 @@ export default {
   DroneMixer,
   FemBeam,
   FrictionCone,
-  BatchShapes, IndexingExplorer,
+  BatchShapes,
   MpmPlayground,
   PbdCloth,
   PDTuner,

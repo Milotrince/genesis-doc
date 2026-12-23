@@ -1,7 +1,7 @@
 ---
 sidebar_label: 엔진의 구조
 sidebar_position: 0
-source_hash: 8db3612da0ae
+source_hash: 186e3140c64e
 ---
 
 # 엔진의 구조
@@ -33,21 +33,21 @@ source_hash: 8db3612da0ae
 - **솔버:** 한 부류의 재질에 대한 물리입니다. 솔버는 엔티티를 담고 있을 때만 활성화됩니다.
 - **커플러:** 서로 다른 솔버의 엔티티 사이에서 힘을 주고받게 하며, 이로써 MPM 유체가 떨어진 강체를 밉니다. 씬에는 커플러가 하나 있습니다. [커플링](../guides/physics/coupling/index.mdx)에서 커플러를 고르는 방법을 설명합니다.
 
-## 빌드와 스텝 {/* #build-and-step */}
+## 씬의 생명 주기 {/* #scene-lifecycle */}
 
-Genesis World는 시뮬레이션을 기술하는 일과 실행하는 일을 분리하며, `scene.build()`가 그 경계입니다.
+<Diagram id="scene-lifecycle" />
 
-```python
-scene.build(n_envs=0)
-for i in range(1000):
-    scene.step()
-```
-
-빌드 전의 씬은 기술일 뿐입니다. 엔티티를 추가하면 morph, 재질, 표면이 기록되며, 시뮬레이션 데이터는 아직 존재하지 않습니다. [`scene.build()`](api:gs.Scene.build)는 그 데이터를 배치하고, 장치 메모리를 할당하고, 바로 이 배치에 맞춰 커널을 컴파일합니다. 컴파일된 커널은 배치에 의존하므로 그 이후 기술은 고정되며, 빌드된 씬에는 엔티티를 추가할 수 없습니다.
+- **빌드 전.** 옵션을 지정해 [`gs.Scene`](api:gs.Scene)을 만듭니다. [`gs.entities.Rigid`](api:genesis.options.entities.Rigid) 같은 엔티티 spec은 추가할 대상을 정의합니다. spec을 [`scene.add_entity(spec=...)`](api:gs.Scene.add_entity)에 전달하거나 morph, 재질, 표면을 직접 전달합니다.
+- **설명.** 엔티티를 추가하면 에셋을 해석하고 엔티티 설명을 기록합니다. [`scene.desc`](api:gs.Scene.desc)에는 씬 옵션과 엔티티 설명이 들어 있습니다. 모든 엔티티가 강체이거나 키네마틱이면 [설명을 내보낸 뒤](../guides/using-the-api/checkpoints.mdx) 빌드 전 상태의 새 씬으로 불러올 수 있습니다.
+- **빌드.** [`scene.build()`](api:gs.Scene.build)는 환경 레이아웃을 결정하고 시뮬레이션 상태를 할당한 뒤 커널을 컴파일합니다. 빌드 후에는 엔티티를 추가할 수 없습니다.
+- **스텝.** [`scene.step()`](api:gs.Scene.step)을 호출할 때마다 시뮬레이션이 `dt`만큼 진행됩니다. 제어 루프에서 반복 호출합니다.
+- **정리.** [`scene.destroy()`](api:gs.Scene.destroy)는 뷰어와 시뮬레이터를 포함한 씬 리소스를 해제합니다. 프로세스 전체에서 Genesis World를 종료하려면 `gs.destroy()`를 호출합니다.
 
 `n_envs`는 병렬 **환경**(**envs**)의 수를 설정합니다. `n_envs=0`이면 씬은 환경 하나를 실행하며 텐서에 배치 차원이 없습니다. `n_envs > 0`이면 Genesis World는 씬을 그 수만큼 복제하고, 모든 입력과 출력의 맨 앞에 배치 차원이 붙습니다. 이 문서에서 형태를 `([n_envs,] ...)`로 적는 이유가 이것입니다. [병렬 시뮬레이션](../guides/get-started/parallel-simulation.mdx)에서 사용 예를 볼 수 있습니다.
 
-[`scene.step()`](api:gs.Scene.step) 한 번은 아래 단계를 거쳐 시뮬레이션을 `dt`만큼 진행시킵니다. `substeps` 슬라이더를 끌면 한 스텝 안에서 물리 단계가 반복되는 모습을 볼 수 있고, 보기를 강체 솔버의 서브스텝 하나로 바꿀 수도 있습니다.
+### 한 스텝의 내부 {/* #inside-a-step */}
+
+`substeps` 슬라이더를 움직이면 한 스텝 안에서 물리 계산이 반복되는 모습을 볼 수 있습니다. 강체 솔버의 한 서브스텝으로 전환할 수도 있습니다.
 
 <StepPipeline />
 
@@ -62,34 +62,9 @@ for i in range(1000):
 
 스텝 사이에 [`scene.get_state()`](api:gs.Scene.get_state)는 전체 시뮬레이션 상태를 [`SimState`](api:gs.states.SimState)로 반환하며, [`scene.reset(state)`](api:gs.Scene.reset)은 그 상태를 복원합니다.
 
-## 로컬 인덱싱과 전역 인덱싱 {/* #local-and-global-indexing */}
-
-씬에는 같은 종류의 엔티티가 여러 개 있는 경우가 많으며, 솔버는 물리량마다 그 엔티티 전부를 하나의 평탄한 배열에 저장합니다. 엔티티는 오프셋을 통해 그 배열에서 자신의 부분에 접근하며, 엔티티의 getter와 setter가 이 오프셋을 적용합니다.
-
-솔버는 시뮬레이션하는 모든 엔티티와 모든 환경에 대해 입자, 자유도, 링크 등 항목마다 원소 하나를 둡니다. 예를 들어 MPM 솔버의 입자 배열은 모든 MPM 엔티티의 입자를 포괄합니다. Genesis World는 각 엔티티의 항목을 연속으로 저장하고 각 엔티티가 시작하는 위치를 기록하므로, 항목마다 드는 비용이 없습니다. 어떤 항목도 자신이 속한 엔티티의 인덱스를 갖지 않습니다.
-
-따라서 같은 항목을 세는 방법이 두 가지 있습니다.
-
-- **로컬 인덱스:** 로봇의 첫 번째 조인트나 유체 덩어리의 30번째 입자처럼, 엔티티 하나 안에서 0부터 셉니다.
-- **전역 인덱스:** 솔버의 모든 엔티티에 걸쳐 세며, 솔버의 배열을 직접 지정합니다.
-
-아래에서 자유도에 마우스를 올리면 그 로컬 인덱스가 대응하는 전역 인덱스를 볼 수 있습니다. 강체 솔버는 엔티티가 추가된 순서대로 자유도에 번호를 매기며, 평면처럼 움직이는 조인트가 없는 엔티티에는 자유도가 없습니다.
-
-<IndexingExplorer />
-
-엔티티의 메서드는 로컬 인덱스를 받아 엔티티의 시작 오프셋을 더합니다. 강체 엔티티에서 `*_idx_local`이라는 이름의 인수는 로컬 인덱스입니다. 엔티티의 세 번째 자유도를 읽으려면 로컬 인덱스 2를 사용합니다.
-
-```python
-pos = rigid_entity.get_dofs_position(dofs_idx_local=[2])  # shape ([n_envs,] 1)
-```
-
-Genesis World는 전역 인덱스 `2 + rigid_entity.dof_start`를 읽습니다. 입자 엔티티도 `particle_start`를 기준으로 같은 방식으로 동작합니다. 입자 엔티티의 `set_velocity(vels)`는 자신의 입자에 대한 속도를 받아 공유 배열의 해당 오프셋에 씁니다.
-
-getter와 setter는 [`RigidEntity.get_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_position)과 [`RigidLink.get_pos`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.get_pos)처럼 엔티티, 링크, 조인트 수준에서 제공됩니다. 이들은 오프셋을 적용하고, 배치 차원이 앞에 오는 텐서를 반환하며, 내부 배치가 바뀌어도 계속 동작합니다. 아직 어떤 메서드도 제공하지 않는 값은 `entity.solver`가 노출하는 솔버의 배열에서 읽습니다.
-
 ## 참고 항목 {/* #see-also */}
 
 - [규약](./conventions.mdx): 모든 페이지가 전제하는 축, 회전, 단위, 텐서 형태.
 - [물리](./physics/index.mdx): 각 솔버의 동작 방식.
-- [이름과 인덱싱](../guides/using-the-api/naming-and-indexing.mdx): 엔티티 이름, `*_idx_local` 인수, 솔버 소스의 명명.
+- [이름과 선택](../guides/using-the-api/naming-and-indexing.mdx): 이름으로 엔티티, 링크, 조인트를 찾는 방법.
 - [병렬 시뮬레이션](../guides/get-started/parallel-simulation.mdx): 여러 환경을 한 번에 실행하기.

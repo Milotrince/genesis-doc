@@ -1,7 +1,7 @@
 ---
 sidebar_label: Anatomie du moteur
 sidebar_position: 0
-source_hash: 8db3612da0ae
+source_hash: 186e3140c64e
 ---
 
 # Anatomie du moteur
@@ -33,21 +33,21 @@ Le **simulateur** ([Simulator](../api/engine/simulator.mdx)) contient deux types
 - **Solveur :** la physique d'une classe de matériaux. Un solveur n'est actif que s'il contient une entité.
 - **Coupleur :** l'échange de forces entre entités de solveurs différents, pour qu'un fluide MPM pousse le corps rigide sur lequel il tombe. Une scène a un seul coupleur. [Couplage](../guides/physics/coupling/index.mdx) explique comment le choisir.
 
-## Construire et faire avancer {/* #build-and-step */}
+## Cycle de vie d’une scène {/* #scene-lifecycle */}
 
-Genesis World sépare la description d'une simulation de son exécution, et `scene.build()` en est la frontière :
+<Diagram id="scene-lifecycle" />
 
-```python
-scene.build(n_envs=0)
-for i in range(1000):
-    scene.step()
-```
-
-Avant la construction, la scène est une description : ajouter une entité enregistre son morph, son matériau et sa surface, et aucune donnée de simulation n'existe encore. [`scene.build()`](api:gs.Scene.build) organise ces données, alloue la mémoire du périphérique et compile les noyaux pour cette organisation exacte. Les noyaux compilés dépendent de l'organisation : la description est donc figée à partir de là, et vous ne pouvez plus ajouter d'entité à une scène construite.
+- **Avant la construction.** Créez une [`gs.Scene`](api:gs.Scene) avec ses options. Une spec comme [`gs.entities.Rigid`](api:genesis.options.entities.Rigid) définit l’entité à ajouter. Passez-la à [`scene.add_entity(spec=...)`](api:gs.Scene.add_entity), ou fournissez directement le morph, le matériau et la surface.
+- **Description.** L’ajout d’une entité résout ses ressources et enregistre sa description. [`scene.desc`](api:gs.Scene.desc) contient les options de la scène et les descriptions des entités. Si toutes les entités sont rigides ou cinématiques, vous pouvez [exporter la description](../guides/using-the-api/checkpoints.mdx) et la charger dans une nouvelle scène prête à construire.
+- **Construction.** [`scene.build()`](api:gs.Scene.build) organise les environnements, alloue l’état de simulation et compile les noyaux. Après la construction, vous ne pouvez plus ajouter d’entités.
+- **Simulation.** Chaque appel à [`scene.step()`](api:gs.Scene.step) fait avancer la simulation de `dt`. Répétez cet appel dans votre boucle de contrôle.
+- **Nettoyage.** Appelez [`scene.destroy()`](api:gs.Scene.destroy) pour libérer les ressources de la scène, dont le visualiseur et le simulateur. Pour arrêter Genesis World dans tout le processus, appelez `gs.destroy()`.
 
 `n_envs` fixe le nombre d'**environnements** (**envs**) parallèles. Avec `n_envs=0`, la scène exécute un environnement et ses tenseurs n'ont pas de dimension de lot. Avec `n_envs > 0`, Genesis World réplique la scène autant de fois, et chaque entrée et chaque sortie gagne une dimension de lot en tête. C'est pourquoi les formes s'écrivent `([n_envs,] ...)` dans ces pages. [Simulation parallèle](../guides/get-started/parallel-simulation.mdx) le montre en pratique.
 
-Chaque [`scene.step()`](api:gs.Scene.step) fait avancer la simulation de `dt`, à travers les étapes ci-dessous. Faites glisser le curseur `substeps` pour voir les étapes physiques se répéter au sein d'un pas, ou basculez la vue sur un sous-pas du solveur de corps rigides.
+### Déroulement d’un pas {/* #inside-a-step */}
+
+Déplacez le curseur `substeps` pour voir les étapes physiques se répéter au cours d’un pas. Vous pouvez aussi afficher un sous-pas du solveur rigide.
 
 <StepPipeline />
 
@@ -61,31 +61,6 @@ La figure donne l'ordre qui compte quand vous écrivez une boucle de commande :
 6. La visionneuse et les caméras se mettent à jour vers le nouvel état.
 
 Entre deux pas, [`scene.get_state()`](api:gs.Scene.get_state) renvoie l'état complet de la simulation sous forme d'un [`SimState`](api:gs.states.SimState), et [`scene.reset(state)`](api:gs.Scene.reset) le restaure.
-
-## Indexation locale et globale {/* #local-and-global-indexing */}
-
-Une scène contient souvent plusieurs entités d'un même type, et leur solveur les stocke toutes dans un seul tableau plat par grandeur. Une entité accède à sa propre partie de ce tableau par un décalage, que ses getters et ses setters appliquent.
-
-Un solveur garde un élément par particule, degré de liberté, segment ou autre élément, pour chaque entité qu'il simule et chaque environnement. Les tableaux de particules du solveur MPM couvrent par exemple les particules de toutes les entités MPM. Genesis World stocke les éléments de chaque entité de façon contiguë et enregistre où commence chaque entité, ce qui ne coûte rien par élément : aucun élément ne porte l'indice de son entité.
-
-Il y a donc deux façons de compter les mêmes éléments :
-
-- **Indice local :** compte à partir de zéro au sein d'une entité, comme la première articulation d'un robot ou la 30e particule d'un volume de fluide.
-- **Indice global :** compte sur toutes les entités du solveur, et adresse directement ses tableaux.
-
-Survolez un degré de liberté ci-dessous pour voir l'indice global auquel correspond son indice local. Le solveur de corps rigides numérote les degrés de liberté dans l'ordre d'ajout des entités, et une entité sans articulation mobile, comme un plan, n'en a aucun.
-
-<IndexingExplorer />
-
-Les méthodes d'une entité prennent des indices locaux et y ajoutent le décalage de début de l'entité. Pour une entité rigide, un argument nommé `*_idx_local` est local. Lire le troisième degré de liberté d'une entité utilise l'indice local 2 :
-
-```python
-pos = rigid_entity.get_dofs_position(dofs_idx_local=[2])  # shape ([n_envs,] 1)
-```
-
-Genesis World lit l'indice global `2 + rigid_entity.dof_start`. Une entité de particules fonctionne de la même façon, à partir de `particle_start` : sa méthode `set_velocity(vels)` prend des vitesses pour ses propres particules et les écrit à leur décalage dans le tableau partagé.
-
-Des getters et des setters existent au niveau de l'entité, du segment et de l'articulation, comme [`RigidEntity.get_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_position) et [`RigidLink.get_pos`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.get_pos). Ils appliquent le décalage, renvoient des tenseurs avec le lot en premier, et continuent de fonctionner quand l'organisation interne change. Pour une valeur qu'aucune méthode n'expose encore, lisez les tableaux du solveur, que `entity.solver` expose.
 
 ## Voir aussi {/* #see-also */}
 
