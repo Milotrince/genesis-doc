@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-source_hash: bfefa0a4b042
+source_hash: 3d85e8c73dd2
 ---
 
 # 可視化
@@ -79,7 +79,7 @@ duck = scene.add_entity(
 
 ### ソルバーのマーカー {/* #solver-markers */}
 
-ビューアーとデバッグ用カメラがシーンに重ねて描くマーカーは、それを描くソルバーのオプションに属します。[`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions)はリンクの座標系と接触力の矢印を描き、各粒子ソルバーはその領域を囲む箱を描きます。MPM なら [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions)です。これらはソルバーのオプションの `vis` として渡します。
+ビューアーとデバッグ用カメラがシーンに重ねて描くマーカーは、それを描くソルバーのオプションに属します。[`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions)はリンクの座標系と接触力の矢印を描き、各粒子ソルバーはその領域を囲む箱を描きます。MPM なら [`gs.options.ParticleVisOptions`](api:genesis.options.solvers.ParticleVisOptions)です。これらはソルバーのオプションの `vis` として渡します。
 
 ```python
 scene = gs.Scene(
@@ -87,23 +87,8 @@ scene = gs.Scene(
         vis=gs.options.RigidVisOptions(link_frames=True),
     ),
     mpm_options=gs.options.MPMOptions(
-        vis=gs.options.MPMVisOptions(boundary=True),
+        vis=gs.options.ParticleVisOptions(boundary=True),
     ),
-)
-```
-
-`RigidVisOptions` はデバッグビューでリンクに色も付けるため、[接触アイランド（contact island）](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands)ができて休止状態に入る様子を観察できます。`islands=True` にすると、ソルバーがまとめて解くリンクが同じ色相になります。`hibernation=True` にすると、休止中のリンクが灰色に近づきます。これには `use_hibernation=True` が必要です。GUI パネルの「Islands」と「Hibernation」チェックボックスは、実行時に同じ色付けを切り替えます。
-
-```python
-scene = gs.Scene(
-    rigid_options=gs.options.RigidOptions(
-        use_hibernation=True,
-        vis=gs.options.RigidVisOptions(
-            islands=True,
-            hibernation=True,
-        ),
-    ),
-    vis_options=gs.options.VisOptions(debug=True),
 )
 ```
 

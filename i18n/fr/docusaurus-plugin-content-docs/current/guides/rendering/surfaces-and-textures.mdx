@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-source_hash: 00dff33ab04a
+source_hash: 242379299f95
 ---
 
 # Surfaces et textures
@@ -86,7 +86,7 @@ Fournissez une texture quand une propriété varie sur la surface, comme le vein
 | [`BatchTexture`](api:genesis.options.textures.BatchTexture) | une texture par environnement, dessinée par le moteur de rendu par lot ([simulation parallèle](../get-started/parallel-simulation.mdx)) |
 | [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | une image qui change pendant la simulation ([ci-dessous](#changing-a-texture-at-runtime)) |
 
-Affectez chaque texture au canal qu'elle pilote : la couleur de base à `diffuse_texture`, et les cartes de données à `roughness_texture`, `normal_texture`, `occlusion_texture`, `opacity_texture`, etc.
+Affectez chaque texture au canal qu'elle pilote : la couleur de base à `diffuse_texture`, et les cartes de données à `roughness_texture`, `normal_texture`, `opacity_texture`, etc.
 
 ```python
 surface = gs.surfaces.Default(
@@ -98,7 +98,7 @@ surface = gs.surfaces.Default(
 
 :::warning
 
-Définissez `encoding="linear"` pour chaque carte qui stocke des données plutôt qu'une couleur : cartes de rugosité, de métal, de normales, d'occlusion et d'opacité. La valeur par défaut [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) applique une correction gamma qui convient aux images couleur et corrompt les cartes de données. Les fichiers `.hdr` et `.exr` exigent `encoding="linear"`, et tout autre encodage lève une erreur.
+Définissez `encoding="linear"` pour chaque carte qui stocke des données plutôt qu'une couleur : cartes de rugosité, de métal, de normales et d'opacité. La valeur par défaut [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) applique une correction gamma qui convient aux images couleur et corrompt les cartes de données. Les fichiers `.hdr` et `.exr` exigent `encoding="linear"`, et tout autre encodage lève une erreur.
 
 :::
 

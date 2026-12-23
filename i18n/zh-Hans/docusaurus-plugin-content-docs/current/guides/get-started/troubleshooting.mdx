@@ -1,6 +1,6 @@
 ---
 sidebar_position: 5
-source_hash: 51d7a2f17b9a
+source_hash: 264624deade3
 ---
 
 # 故障排查
@@ -32,7 +32,7 @@ Genesis World 在场景第一次构建时编译 kernel，并把它们缓存起�
 
 ## 捕获出错的运行 {/* #capture-a-failing-run */}
 
-附上能复现问题的脚本，以及一个保存了场景及其状态的 `.gstraj` 文件。`.gstraj` 文件支持所有求解器，以及除增量势接触（incremental potential contact，IPC）耦合器以外的所有耦合器（coupler），因此使用 IPC 耦合的场景只需附上脚本。[检查点与仿真状态](../using-the-api/checkpoints.mdx)列出了该文件包含的内容。
+附上能复现问题的脚本，以及一个保存了场景及其状态的 `.gstraj` 文件。`.gstraj` 文件只支持刚体实体和运动学实体，因此包含软体或流体等其他实体的场景，以及使用增量势接触（incremental potential contact，IPC）耦合器（coupler）的场景，只需附上脚本。[检查点与仿真状态](../using-the-api/checkpoints.mdx)列出了该文件包含的内容。
 
 ### 保存检查点 {/* #save-a-checkpoint */}
 

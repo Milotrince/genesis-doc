@@ -1,6 +1,6 @@
 ---
 sidebar_position: 5
-source_hash: 51d7a2f17b9a
+source_hash: 264624deade3
 ---
 
 # 문제 해결
@@ -32,7 +32,7 @@ Genesis World는 씬을 처음 빌드할 때 커널을 컴파일하고 캐시합
 
 ## 실패한 실행 캡처하기 {/* #capture-a-failing-run */}
 
-문제를 재현하는 스크립트와, 씬과 그 상태를 담은 `.gstraj` 파일을 첨부합니다. `.gstraj` 파일은 IPC를 제외한 모든 솔버와 모든 커플러를 다루므로, IPC로 커플링된 씬에는 스크립트만 있으면 됩니다. [체크포인트와 시뮬레이션 상태](../using-the-api/checkpoints.mdx)에 파일에 담기는 내용이 나와 있습니다.
+문제를 재현하는 스크립트와, 씬과 그 상태를 담은 `.gstraj` 파일을 첨부합니다. `.gstraj` 파일은 강체 엔티티와 키네마틱 엔티티만 다루므로, 연체나 유체 같은 다른 엔티티가 있는 씬이나 IPC로 커플링된 씬에는 스크립트만 있으면 됩니다. [체크포인트와 시뮬레이션 상태](../using-the-api/checkpoints.mdx)에 파일에 담기는 내용이 나와 있습니다.
 
 ### 체크포인트 저장하기 {/* #save-a-checkpoint */}
 

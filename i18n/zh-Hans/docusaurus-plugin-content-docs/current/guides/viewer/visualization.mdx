@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-source_hash: bfefa0a4b042
+source_hash: 3d85e8c73dd2
 ---
 
 # 可视化
@@ -79,7 +79,7 @@ duck = scene.add_entity(
 
 ### 求解器标记 {/* #solver-markers */}
 
-每个求解器通过自己的选项，配置它在查看器和调试相机中叠加在场景上的标记。[`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) 绘制连杆坐标系和接触力箭头，每个粒子求解器绘制包围其计算域的边框，例如 MPM 的 [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions)。把它们作为求解器选项的 `vis` 传入：
+每个求解器通过自己的选项，配置它在查看器和调试相机中叠加在场景上的标记。[`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) 绘制连杆坐标系和接触力箭头，每个粒子求解器绘制包围其计算域的边框，例如 MPM 的 [`gs.options.ParticleVisOptions`](api:genesis.options.solvers.ParticleVisOptions)。把它们作为求解器选项的 `vis` 传入：
 
 ```python
 scene = gs.Scene(
@@ -87,23 +87,8 @@ scene = gs.Scene(
         vis=gs.options.RigidVisOptions(link_frames=True),
     ),
     mpm_options=gs.options.MPMOptions(
-        vis=gs.options.MPMVisOptions(boundary=True),
+        vis=gs.options.ParticleVisOptions(boundary=True),
     ),
-)
-```
-
-`RigidVisOptions` 还会在调试视图中为连杆着色，让你观察[接触岛（contact island）](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands)的形成与休眠（hibernation）。设置 `islands=True` 时，求解器一起求解的连杆使用同一种色调。设置 `hibernation=True` 时，休眠的连杆逐渐褪为灰色，这需要 `use_hibernation=True`。GUI 面板中的 "Islands" 和 "Hibernation" 复选框可在运行时切换同样的着色。
-
-```python
-scene = gs.Scene(
-    rigid_options=gs.options.RigidOptions(
-        use_hibernation=True,
-        vis=gs.options.RigidVisOptions(
-            islands=True,
-            hibernation=True,
-        ),
-    ),
-    vis_options=gs.options.VisOptions(debug=True),
 )
 ```
 

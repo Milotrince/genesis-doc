@@ -62,7 +62,6 @@ Without `droplet_length`, each call emits a segment as long as the stream travel
 | `"square"` | side length | A square-section segment along `direction` |
 | `"rectangle"` | `(width, height)` | A rectangular-section segment along `direction` |
 | `"sphere"` | diameter | One spherical droplet, whatever `droplet_length` |
-| `"omni"` | diameter | A spherical shell moving radially outward, whatever `droplet_length`, `direction`, and `theta` |
 
 `theta` rotates the droplet about its emission axis, in radians. `p_size` sets the particle spacing used to fill the droplet, which changes how many particles each call emits while the solver keeps its own particle size.
 
@@ -82,13 +81,12 @@ for i in range(horizon):
     scene.step()
 ```
 
-An `"omni"` droplet bursts from a point instead of leaving a nozzle. Its particles fill a shell between 0.4 and 1.0 times its radius, and each one moves away from the center at `speed`:
+`emit_omni()` emits a burst from a point instead of a stream from a nozzle. Its particles fill a shell between 0.4 and 1.0 times `source_radius`, and each one moves away from the center at `speed`:
 
 ```python
-emitter.emit(
+emitter.emit_omni(
     pos=(0.5, 0.5, 1.0),  # center of the burst, meters
-    droplet_shape="omni",
-    droplet_size=0.2,  # shell diameter, meters
+    source_radius=0.1,  # outer radius of the shell, meters
     speed=2.0,  # m/s, radially outward
 )
 ```

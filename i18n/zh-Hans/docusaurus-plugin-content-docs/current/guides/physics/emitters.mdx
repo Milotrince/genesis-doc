@@ -1,6 +1,6 @@
 ---
 sidebar_position: 9
-source_hash: a8cb9ed596fe
+source_hash: b21968de37bc
 ---
 
 # 粒子发射器
@@ -63,7 +63,6 @@ for _ in range(500):
 | `"square"` | 边长 | 沿 `direction` 的方形截面段 |
 | `"rectangle"` | `(width, height)` | 沿 `direction` 的矩形截面段 |
 | `"sphere"` | 直径 | 一个球形液滴，与 `droplet_length` 无关 |
-| `"omni"` | 直径 | 一个沿径向向外运动的球壳，与 `droplet_length`、`direction` 和 `theta` 无关 |
 
 `theta` 让液滴绕其发射轴旋转，单位为弧度。`p_size` 设置填充液滴时使用的粒子间距，它改变每次调用发射的粒子数量，而求解器保持自己的粒子尺寸。
 
@@ -83,13 +82,12 @@ for i in range(horizon):
     scene.step()
 ```
 
-`"omni"` 液滴从一个点向外迸发，而不是从喷嘴射出。它的粒子填满半径 0.4 到 1.0 倍之间的球壳，每个粒子以 `speed` 远离中心运动：
+`emit_omni()` 从一个点向外迸发粒子，而不是从喷嘴射出水流。它的粒子填满 `source_radius` 的 0.4 到 1.0 倍之间的球壳，每个粒子以 `speed` 远离中心运动：
 
 ```python
-emitter.emit(
+emitter.emit_omni(
     pos=(0.5, 0.5, 1.0),  # center of the burst, meters
-    droplet_shape="omni",
-    droplet_size=0.2,  # shell diameter, meters
+    source_radius=0.1,  # outer radius of the shell, meters
     speed=2.0,  # m/s, radially outward
 )
 ```

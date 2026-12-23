@@ -1,6 +1,6 @@
 ---
 sidebar_position: 5
-source_hash: eac4d003b9c8
+source_hash: 75f24a2c020b
 ---
 
 # カメラセンサー
@@ -78,13 +78,13 @@ plt.imsave("frame.png", tensor_to_array(camera.read().rgb))
 
 | オプションクラス | バックエンド | 並列環境 | 用途 |
 |---|---|---|---|
-| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL ラスタライザー | 対応 | 任意のプラットフォームでの高速な画像、魚眼レンズ |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL ラスタライザー | 対応 | 任意のプラットフォームでの高速な画像 |
 | [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | LuisaRender パストレーサー | 最大 1 環境 | フォトリアルなオフライン画像 |
 | [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | Madrona バッチレンダラー | GPU 上でまとめてレンダリング | 多数の環境での学習用の画像、CUDA のみ |
 
 レイトレーサーのカメラには、シーンにレイトレーシングのレンダラー `gs.Scene(renderer=gs.renderers.RayTracer(...))` も必要で、これがないとビルド時に例外を送出します。フォトリアルなパストレーシングには [Nyx レンダラー](../rendering/nyx-renderer.mdx)をお勧めします。シーン内のすべてのバッチレンダラーのカメラは、解像度を 1 つに揃える必要があります。
 
-各バックエンドには固有のオプションがあります。ラスタライザーとバッチレンダラーには `near` と `far` のクリッピング面、ラスタライザーには魚眼の `model` と `lens`、レイトレーサーには `spp`、`denoise`、薄レンズモデルによる被写界深度があります。オプションクラスに、それらすべてを記載しています。
+各バックエンドには固有のオプションがあります。ラスタライザーとバッチレンダラーには `near` と `far` のクリッピング面、バッチレンダラーには魚眼の `model`、レイトレーサーには `spp`、`denoise`、薄レンズモデルによる被写界深度があります。オプションクラスに、それらすべてを記載しています。
 
 ## カメラをリンクに取り付ける {/* #attaching-a-camera-to-a-link */}
 
@@ -104,40 +104,6 @@ camera = scene.add_sensor(
 ```
 
 取り付けを行列で与えるには、リンクの座標系でのカメラの 4×4 同次変換 `offset_T` を渡します。これは `pos`、`lookat`、`up` の代わりになります。カメラは局所 -Z 軸の方向を向きます。
-
-## 魚眼カメラ {/* #fisheye-cameras */}
-
-`model="fisheye"` を指定したラスタライザーカメラは魚眼レンズを通して見るため、前方の半空間より広い範囲を写せます。キャリブレーションしたレンズがない場合は等距離射影になり、`fov` は画像に内接する円が張る角度で、最大 360 度です。
-
-```python
-gs.sensors.RasterizerCameraOptions(
-    res=(640, 640),
-    model="fisheye",
-    fov=220.0,  # degrees, across the inscribed circle
-)
-```
-
-実際のカメラに合わせるには、OpenCV の魚眼モジュール（Kannala-Brandt モデル）によるキャリブレーション結果を [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens) として渡します。レンズが魚眼モデルを選び視野を決めるので、`model` と `fov` は設定せずにおきます。キャリブレーションした内部パラメーターはキャリブレーション時の解像度でだけ成り立つので、画像に合わせてスケールします。[`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py) からの次の抜粋は、キャリブレーション済みの手首カメラを半分の解像度でレンダリングします。
-
-```python title="examples/sensors/fisheye_camera_franka.py"
-scale = 0.5
-wrist_camera = scene.add_sensor(
-    RasterizerCameraOptions(
-        res=(int(1600 * scale), int(1200 * scale)),
-        lens=gs.options.FisheyeLens(
-            intrinsics=(
-                (532.684 * scale, 0.0, 821.626 * scale),
-                (0.0, 532.656 * scale, 615.761 * scale),
-                (0.0, 0.0, 1.0),
-            ),
-            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
-        ),
-        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
-    )
-)
-```
-
-ラスタライザーは、カメラ周りのキューブマップのうち画像が届くすべての面をレンダリングし、それを魚眼画像に再サンプリングします。そのため魚眼画像には、ピンホール画像の 1 回に対して最大 6 回のシーンのレンダリングがかかります。
 
 ## 複数の環境 {/* #multiple-environments */}
 

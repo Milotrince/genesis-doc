@@ -1,6 +1,6 @@
 ---
 sidebar_position: 9
-source_hash: a8cb9ed596fe
+source_hash: b21968de37bc
 ---
 
 # 입자 이미터
@@ -63,7 +63,6 @@ for _ in range(500):
 | `"square"` | 변의 길이 | `direction`을 따르는 정사각형 단면 구간 |
 | `"rectangle"` | `(width, height)` | `direction`을 따르는 직사각형 단면 구간 |
 | `"sphere"` | 지름 | `droplet_length`와 관계없이 구형 물방울 하나 |
-| `"omni"` | 지름 | `droplet_length`, `direction`, `theta`와 관계없이 방사상 바깥으로 움직이는 구형 껍질 |
 
 `theta`는 방출 축을 중심으로 물방울을 라디안 단위로 회전시킵니다. `p_size`는 물방울을 채우는 데 쓰는 입자 간격을 정하며, 솔버는 자체 입자 크기를 유지한 채 각 호출이 방출하는 입자 수가 달라집니다.
 
@@ -83,13 +82,12 @@ for i in range(horizon):
     scene.step()
 ```
 
-`"omni"` 물방울은 노즐에서 나오는 대신 한 점에서 터져 나옵니다. 입자는 반지름의 0.4배에서 1.0배 사이의 껍질을 채우며, 각 입자는 `speed`로 중심에서 멀어집니다.
+`emit_omni()`는 노즐에서 줄기를 내보내는 대신 한 점에서 입자를 터뜨립니다. 입자는 `source_radius`의 0.4배에서 1.0배 사이의 껍질을 채우며, 각 입자는 `speed`로 중심에서 멀어집니다.
 
 ```python
-emitter.emit(
+emitter.emit_omni(
     pos=(0.5, 0.5, 1.0),  # center of the burst, meters
-    droplet_shape="omni",
-    droplet_size=0.2,  # shell diameter, meters
+    source_radius=0.1,  # outer radius of the shell, meters
     speed=2.0,  # m/s, radially outward
 )
 ```

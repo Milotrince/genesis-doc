@@ -119,7 +119,7 @@ Hibernation speeds up the CPU backend the most, where skipping a sleeping island
 
 :::
 
-To watch the islands form and fall asleep, open the [debug view](../../../guides/viewer/visualization.mdx#debug-view) with [`islands`](api:genesis.options.solvers.RigidVisOptions.islands) and [`hibernation`](api:genesis.options.solvers.RigidVisOptions.hibernation) set on [`RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions): each island takes one color, and its links fade to grey while it sleeps. [`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) sets both, and plots the number of awake bodies next to the step rate.
+[`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) drops a grid of ducks, and plots the number of awake bodies next to the step rate as they settle.
 
 ## See also
 

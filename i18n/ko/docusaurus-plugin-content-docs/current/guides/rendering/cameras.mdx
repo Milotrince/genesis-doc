@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-source_hash: af00af77fd05
+source_hash: edd1a83cb982
 ---
 
 # 카메라
@@ -37,7 +37,7 @@ rgb, depth, segmentation, normal = cam.render(rgb=True, depth=True, segmentation
 
 카메라는 `scene.build()` 전에 추가합니다. 각 카메라는 [뷰어](../viewer/visualization.mdx)와 독립적으로 렌더링하므로 뷰어가 보여 주지 않는 각도를 보여 줄 수 있습니다. `GUI=True`이면 카메라는 렌더링한 각 프레임을 자체 OpenCV 창에도 표시합니다.
 
-어안 카메라는 `model="fisheye"`를 전달하거나, 실제 카메라에 맞추려면 교정된 `lens=gs.options.FisheyeLens(...)`를 전달합니다. [어안 카메라 센서](../sensing/camera-sensors.mdx#fisheye-cameras)와 같은 방식입니다. 래스터라이저는 둘 다 렌더링하고, 배치 렌더러는 교정되지 않은 어안만 렌더링하며, 레이 트레이서는 둘 다 렌더링하지 못합니다.
+어안 카메라는 `model="fisheye"`를 전달합니다. 배치 렌더러만 이를 지원합니다.
 
 ## 이미지 렌더링 {/* #rendering-images */}
 
@@ -115,7 +115,6 @@ scene = gs.Scene(
 |---|---|---|
 | [`DirectionalLight`](api:genesis.options.vis.DirectionalLight) | 햇빛처럼 한 방향에서 오는 평행 광선 | `dir`, `color`, `intensity` |
 | [`PointLight`](api:genesis.options.vis.PointLight) | 한 점에서 바깥쪽으로 | `pos`, `color`, `intensity` |
-| [`SpotLight`](api:genesis.options.vis.SpotLight) | 손전등처럼 한 점에서 원뿔 모양으로 | `pos`, `dir`, `color`, `intensity`, `cutoff`(축에서 가장자리까지의 각도, 도 단위) |
 
 래스터라이저로 렌더링하는 카메라 센서는 뷰어가 열려 있는 동안에만 이 조명을 공유합니다. 그 밖의 경우에는 기본 `VisOptions.lights`와 자체 옵션의 `lights`를 사용합니다.
 

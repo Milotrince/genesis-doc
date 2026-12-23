@@ -1,6 +1,6 @@
 ---
 sidebar_position: 5
-source_hash: 51d7a2f17b9a
+source_hash: 264624deade3
 ---
 
 # Dépannage
@@ -32,7 +32,7 @@ Genesis World compile ses noyaux la première fois qu'une scène est construite,
 
 ## Capturer une exécution qui échoue {/* #capture-a-failing-run */}
 
-Joignez le script qui reproduit le problème et un fichier `.gstraj` qui contient la scène et son état. Un fichier `.gstraj` couvre chaque solveur et chaque coupleur (coupler) sauf IPC : pour une scène couplée par IPC, le script seul suffit. [Points de sauvegarde et état de la simulation](../using-the-api/checkpoints.mdx) liste ce que contient le fichier.
+Joignez le script qui reproduit le problème et un fichier `.gstraj` qui contient la scène et son état. Un fichier `.gstraj` ne couvre que les entités rigides et cinématiques : pour une scène contenant d'autres entités, comme des corps mous ou des fluides, ou couplée par le coupleur (coupler) IPC, le script seul suffit. [Points de sauvegarde et état de la simulation](../using-the-api/checkpoints.mdx) liste ce que contient le fichier.
 
 ### Enregistrer un point de sauvegarde {/* #save-a-checkpoint */}
 

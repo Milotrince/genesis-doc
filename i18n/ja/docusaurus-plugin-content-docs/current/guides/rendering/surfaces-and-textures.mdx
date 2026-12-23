@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-source_hash: 00dff33ab04a
+source_hash: 242379299f95
 ---
 
 # サーフェスとテクスチャ
@@ -86,7 +86,7 @@ gs.surfaces.Smooth(color=(1.0, 1.0, 1.0, 0.5))  # 50% transparent glossy plastic
 | [`BatchTexture`](api:genesis.options.textures.BatchTexture) | 環境ごとに 1 つのテクスチャ。バッチレンダラーが描画する（[並列シミュレーション](../get-started/parallel-simulation.mdx)） |
 | [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | シミュレーション実行中に変化する画像（[後述](#changing-a-texture-at-runtime)） |
 
-各テクスチャは、それが制御するチャンネルに割り当てます。ベースカラーは `diffuse_texture` に、データマップは `roughness_texture`、`normal_texture`、`occlusion_texture`、`opacity_texture` などに割り当てます。
+各テクスチャは、それが制御するチャンネルに割り当てます。ベースカラーは `diffuse_texture` に、データマップは `roughness_texture`、`normal_texture`、`opacity_texture` などに割り当てます。
 
 ```python
 surface = gs.surfaces.Default(
@@ -98,7 +98,7 @@ surface = gs.surfaces.Default(
 
 :::warning
 
-色ではなくデータを格納するマップ、つまり粗さ、metallic、法線、オクルージョン、不透明度のマップには、すべて `encoding="linear"` を設定してください。デフォルトの [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) はガンマ補正をかけます。これはカラー画像には正しく、データマップは壊してしまいます。`.hdr` と `.exr` ファイルには `encoding="linear"` が必須で、それ以外のエンコーディングを指定するとエラーになります。
+色ではなくデータを格納するマップ、つまり粗さ、metallic、法線、不透明度のマップには、すべて `encoding="linear"` を設定してください。デフォルトの [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) はガンマ補正をかけます。これはカラー画像には正しく、データマップは壊してしまいます。`.hdr` と `.exr` ファイルには `encoding="linear"` が必須で、それ以外のエンコーディングを指定するとエラーになります。
 
 :::
 

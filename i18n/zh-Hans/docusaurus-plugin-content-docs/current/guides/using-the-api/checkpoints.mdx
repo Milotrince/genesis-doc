@@ -1,6 +1,6 @@
 ---
 sidebar_position: 4
-source_hash: b0651197d355
+source_hash: 2349de390ec5
 ---
 
 # 检查点与仿真状态
@@ -103,7 +103,7 @@ for _ in range(50):
 scene.__setstate__(checkpoint)  # back to step 100, and the next 50 steps land where they did
 ```
 
-与重置一样，恢复会重启状态周边的一切：rollout 的 autograd 图、传感器和记录器会忘记此前的运行，查看器会重新绘制。与重置不同的是，恢复会还原每个环境的仿真时间，因为时间是检查点的一部分。可微分场景还会恢复其数组的梯度。每个求解器都支持检查点，但对使用增量势接触（Incremental Potential Contact，IPC）耦合器的场景创建检查点会报错。
+与重置一样，恢复会重启状态周边的一切：rollout 的 autograd 图、传感器和记录器会忘记此前的运行，查看器会重新绘制。与重置不同的是，恢复会还原每个环境的仿真时间，因为时间是检查点的一部分。可微分场景还会恢复其数组的梯度。检查点只支持刚体实体和运动学实体：对包含其他实体，或使用增量势接触（Incremental Potential Contact，IPC）耦合器的场景创建检查点会报错。
 
 ## 以文件形式分享场景 {/* #sharing-a-scene-as-a-file */}
 
@@ -140,7 +140,7 @@ scene = gs.Scene.load(
 
 描述只保存影响仿真的内容，`export` 会报告它省略了什么：
 
-- **拒绝，导出时报错：** 发射器和力场。两者都会改变物理，缺少它们的文件会恢复出不同的仿真。
+- **拒绝，导出时报错：** 发射器、力场，以及既非刚体也非运动学的实体。缺少它们的文件会恢复出不同的仿真。
 - **省略，并给出指明对象的警告：** 相机、传感器、Genesis World 每一步调用的回调、从 HDR 或 EXR 文件读取的纹理，以及运行时赋给实体的可视顶点。它们只观察或绘制仿真，请在加载的场景上重新添加。记录器会被省略，且不给出警告。
 
 ## 检查点和轨迹文件 {/* #checkpoint-and-trajectory-files */}

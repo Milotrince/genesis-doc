@@ -1,6 +1,6 @@
 ---
 sidebar_position: 9
-source_hash: a8cb9ed596fe
+source_hash: b21968de37bc
 ---
 
 # 粒子エミッター
@@ -63,7 +63,6 @@ for _ in range(500):
 | `"square"` | 一辺の長さ | `direction` に沿った断面が正方形の区間 |
 | `"rectangle"` | `(width, height)` | `direction` に沿った断面が長方形の区間 |
 | `"sphere"` | 直径 | 球状の液滴 1 個（`droplet_length` は無視） |
-| `"omni"` | 直径 | 放射状に外向きに動く球殻（`droplet_length`、`direction`、`theta` は無視） |
 
 `theta` は放出軸まわりに液滴を回転させます。単位はラジアンです。`p_size` は液滴を満たす粒子の間隔を設定します。これにより 1 回の呼び出しで放出される粒子の数が変わりますが、ソルバー自身の粒子サイズは変わりません。
 
@@ -83,13 +82,12 @@ for i in range(horizon):
     scene.step()
 ```
 
-`"omni"` の液滴はノズルから出るのではなく、1 点から破裂するように広がります。粒子は半径の 0.4 倍から 1.0 倍までの球殻を満たし、それぞれが中心から `speed` で遠ざかります。
+`emit_omni()` は、ノズルから流れを出すのではなく、1 点から破裂するように粒子を放出します。粒子は `source_radius` の 0.4 倍から 1.0 倍までの球殻を満たし、それぞれが中心から `speed` で遠ざかります。
 
 ```python
-emitter.emit(
+emitter.emit_omni(
     pos=(0.5, 0.5, 1.0),  # center of the burst, meters
-    droplet_shape="omni",
-    droplet_size=0.2,  # shell diameter, meters
+    source_radius=0.1,  # outer radius of the shell, meters
     speed=2.0,  # m/s, radially outward
 )
 ```

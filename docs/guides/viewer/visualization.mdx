@@ -78,7 +78,7 @@ duck = scene.add_entity(
 
 ### Solver markers
 
-Each solver configures the markers it draws over the scene, in the viewer and the debug cameras, through its own options. [`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) draws link frames and contact-force arrows, and each particle solver draws the box bounding its domain, such as [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions) for MPM. Pass them as the `vis` of the solver options:
+Each solver configures the markers it draws over the scene, in the viewer and the debug cameras, through its own options. [`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) draws link frames and contact-force arrows, and each particle solver draws the box bounding its domain, such as [`gs.options.ParticleVisOptions`](api:genesis.options.solvers.ParticleVisOptions) for MPM. Pass them as the `vis` of the solver options:
 
 ```python
 scene = gs.Scene(
@@ -86,23 +86,8 @@ scene = gs.Scene(
         vis=gs.options.RigidVisOptions(link_frames=True),
     ),
     mpm_options=gs.options.MPMOptions(
-        vis=gs.options.MPMVisOptions(boundary=True),
+        vis=gs.options.ParticleVisOptions(boundary=True),
     ),
-)
-```
-
-`RigidVisOptions` also colors the links in the debug view, so you can watch [contact islands](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands) form and fall asleep. With `islands=True`, the links the solver solves together share one hue. With `hibernation=True`, sleeping links fade toward grey, which requires `use_hibernation=True`. The "Islands" and "Hibernation" checkboxes of the GUI panel toggle the same colors at runtime.
-
-```python
-scene = gs.Scene(
-    rigid_options=gs.options.RigidOptions(
-        use_hibernation=True,
-        vis=gs.options.RigidVisOptions(
-            islands=True,
-            hibernation=True,
-        ),
-    ),
-    vis_options=gs.options.VisOptions(debug=True),
 )
 ```
 

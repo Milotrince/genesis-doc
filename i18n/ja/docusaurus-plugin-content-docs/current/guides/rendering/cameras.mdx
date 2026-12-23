@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-source_hash: af00af77fd05
+source_hash: edd1a83cb982
 ---
 
 # カメラ
@@ -37,7 +37,7 @@ rgb, depth, segmentation, normal = cam.render(rgb=True, depth=True, segmentation
 
 カメラは `scene.build()` の前に追加します。各カメラは[ビューアー](../viewer/visualization.mdx)とは独立にレンダリングするため、ビューアーに映らない角度を表示できます。`GUI=True` にすると、カメラはレンダリングした各フレームを専用の OpenCV ウィンドウにも表示します。
 
-魚眼カメラにするには `model="fisheye"` を渡すか、実カメラに合わせるためにキャリブレーション済みの `lens=gs.options.FisheyeLens(...)` を渡します。これは[魚眼カメラセンサー](../sensing/camera-sensors.mdx#fisheye-cameras)と同じです。ラスタライザーは両方をレンダリングでき、バッチレンダラーはキャリブレーションなしの魚眼だけをレンダリングでき、レイトレーサーはどちらもレンダリングできません。
+魚眼カメラにするには `model="fisheye"` を渡します。対応しているのはバッチレンダラーだけです。
 
 ## 画像のレンダリング {/* #rendering-images */}
 
@@ -115,7 +115,6 @@ scene = gs.Scene(
 |---|---|---|
 | [`DirectionalLight`](api:genesis.options.vis.DirectionalLight) | 太陽光のように、1 方向からの平行光線 | `dir`、`color`、`intensity` |
 | [`PointLight`](api:genesis.options.vis.PointLight) | 1 点から外向きに | `pos`、`color`、`intensity` |
-| [`SpotLight`](api:genesis.options.vis.SpotLight) | 懐中電灯のように、1 点から円錐状に | `pos`、`dir`、`color`、`intensity`、`cutoff`（軸から縁までの角度、度） |
 
 ラスタライズされるカメラセンサーがこれらの光源を共有するのは、ビューアーが開いている間だけです。それ以外の場合は、デフォルトの `VisOptions.lights` と、自身のオプションの `lights` を使います。
 

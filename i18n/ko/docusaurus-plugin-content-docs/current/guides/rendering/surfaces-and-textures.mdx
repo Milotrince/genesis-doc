@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-source_hash: 00dff33ab04a
+source_hash: 242379299f95
 ---
 
 # 표면과 텍스처
@@ -86,7 +86,7 @@ gs.surfaces.Smooth(color=(1.0, 1.0, 1.0, 0.5))  # 50% transparent glossy plastic
 | [`BatchTexture`](api:genesis.options.textures.BatchTexture) | 배치 렌더러가 그리는 환경별 텍스처 하나([병렬 시뮬레이션](../get-started/parallel-simulation.mdx)) |
 | [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | 시뮬레이션이 실행되는 동안 바뀌는 이미지([아래](#changing-a-texture-at-runtime)) |
 
-각 텍스처를 그것이 구동하는 채널에 할당합니다. 기본 색상은 `diffuse_texture`에, 데이터 맵은 `roughness_texture`, `normal_texture`, `occlusion_texture`, `opacity_texture` 등에 할당합니다.
+각 텍스처를 그것이 구동하는 채널에 할당합니다. 기본 색상은 `diffuse_texture`에, 데이터 맵은 `roughness_texture`, `normal_texture`, `opacity_texture` 등에 할당합니다.
 
 ```python
 surface = gs.surfaces.Default(
@@ -98,7 +98,7 @@ surface = gs.surfaces.Default(
 
 :::warning
 
-색상이 아닌 데이터를 저장하는 모든 맵, 즉 거칠기, metallic, 법선, 오클루전, 불투명도 맵에는 `encoding="linear"`를 설정합니다. 기본값 [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding)는 컬러 이미지에 맞는 감마 보정을 적용하며, 데이터 맵을 손상시킵니다. `.hdr`과 `.exr` 파일에는 `encoding="linear"`가 필요하며, 다른 인코딩은 오류를 발생시킵니다.
+색상이 아닌 데이터를 저장하는 모든 맵, 즉 거칠기, metallic, 법선, 불투명도 맵에는 `encoding="linear"`를 설정합니다. 기본값 [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding)는 컬러 이미지에 맞는 감마 보정을 적용하며, 데이터 맵을 손상시킵니다. `.hdr`과 `.exr` 파일에는 `encoding="linear"`가 필요하며, 다른 인코딩은 오류를 발생시킵니다.
 
 :::
 

@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-source_hash: bfefa0a4b042
+source_hash: 3d85e8c73dd2
 ---
 
 # Visualisation
@@ -79,7 +79,7 @@ duck = scene.add_entity(
 
 ### Marqueurs des solveurs {/* #solver-markers */}
 
-Chaque solveur configure par ses propres options les marqueurs qu'il dessine par-dessus la scène, dans la visionneuse et les caméras de débogage. [`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) dessine les repères des segments et les flèches des forces de contact, et chaque solveur de particules dessine la boîte qui délimite son domaine, comme [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions) pour MPM. Passez-les comme `vis` des options du solveur :
+Chaque solveur configure par ses propres options les marqueurs qu'il dessine par-dessus la scène, dans la visionneuse et les caméras de débogage. [`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) dessine les repères des segments et les flèches des forces de contact, et chaque solveur de particules dessine la boîte qui délimite son domaine, comme [`gs.options.ParticleVisOptions`](api:genesis.options.solvers.ParticleVisOptions) pour MPM. Passez-les comme `vis` des options du solveur :
 
 ```python
 scene = gs.Scene(
@@ -87,23 +87,8 @@ scene = gs.Scene(
         vis=gs.options.RigidVisOptions(link_frames=True),
     ),
     mpm_options=gs.options.MPMOptions(
-        vis=gs.options.MPMVisOptions(boundary=True),
+        vis=gs.options.ParticleVisOptions(boundary=True),
     ),
-)
-```
-
-`RigidVisOptions` colore aussi les segments dans la vue de débogage, si bien que vous pouvez regarder les [îlots de contact (contact islands)](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands) se former et s'endormir. Avec `islands=True`, les segments que le solveur résout ensemble partagent une même teinte. Avec `hibernation=True`, les segments endormis tirent vers le gris, ce qui exige `use_hibernation=True`. Les cases « Islands » et « Hibernation » du panneau GUI basculent les mêmes couleurs à l'exécution.
-
-```python
-scene = gs.Scene(
-    rigid_options=gs.options.RigidOptions(
-        use_hibernation=True,
-        vis=gs.options.RigidVisOptions(
-            islands=True,
-            hibernation=True,
-        ),
-    ),
-    vis_options=gs.options.VisOptions(debug=True),
 )
 ```
 

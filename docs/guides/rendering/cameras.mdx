@@ -36,7 +36,7 @@ rgb, depth, segmentation, normal = cam.render(rgb=True, depth=True, segmentation
 
 Add cameras before `scene.build()`. Each one renders independently of the [viewer](../viewer/visualization.mdx), so it can show angles the viewer does not. With `GUI=True`, the camera also shows each rendered frame in an OpenCV window of its own.
 
-For a fisheye camera, pass `model="fisheye"`, or a calibrated `lens=gs.options.FisheyeLens(...)` to match a real camera, as for a [fisheye camera sensor](../sensing/camera-sensors.mdx#fisheye-cameras). The rasterizer renders both, the batch renderer renders the uncalibrated fisheye only, and the ray tracer renders neither.
+For a fisheye camera, pass `model="fisheye"`. Only the batch renderer supports it.
 
 ## Rendering images
 
@@ -114,7 +114,6 @@ scene = gs.Scene(
 |---|---|---|
 | [`DirectionalLight`](api:genesis.options.vis.DirectionalLight) | parallel rays from one direction, like sunlight | `dir`, `color`, `intensity` |
 | [`PointLight`](api:genesis.options.vis.PointLight) | outward from a point | `pos`, `color`, `intensity` |
-| [`SpotLight`](api:genesis.options.vis.SpotLight) | in a cone from a point, like a torch | `pos`, `dir`, `color`, `intensity`, `cutoff` (degrees from the axis to the edge) |
 
 A rasterized camera sensor shares these lights only while a viewer is open. Otherwise it uses the default `VisOptions.lights` plus the `lights` of its own options.
 

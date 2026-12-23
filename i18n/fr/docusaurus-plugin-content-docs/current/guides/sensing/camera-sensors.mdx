@@ -1,6 +1,6 @@
 ---
 sidebar_position: 5
-source_hash: eac4d003b9c8
+source_hash: 75f24a2c020b
 ---
 
 # Capteurs caméra
@@ -78,13 +78,13 @@ La classe d'options choisit le backend. Les trois partagent `res`, `pos`, `looka
 
 | Classe d'options | Backend | Environnements parallèles | À utiliser pour |
 |---|---|---|---|
-| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | rastériseur OpenGL | pris en charge | des images rapides sur toute plateforme, et les objectifs fisheye |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | rastériseur OpenGL | pris en charge | des images rapides sur toute plateforme |
 | [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | path tracer LuisaRender | un environnement au plus | des images photoréalistes hors ligne |
 | [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | moteur de rendu par lot Madrona | rendus ensemble sur le GPU | des images pour l'entraînement sur de nombreux environnements, CUDA uniquement |
 
 Une caméra du lanceur de rayons demande aussi le moteur de rendu par lancer de rayons sur la scène, `gs.Scene(renderer=gs.renderers.RayTracer(...))`, et lève une erreur à la construction sans lui. Pour un path tracing photoréaliste, nous recommandons le [moteur de rendu Nyx](../rendering/nyx-renderer.mdx). Toutes les caméras du moteur de rendu par lot d'une scène doivent partager une même résolution.
 
-Chaque backend ajoute ses propres options : les plans de découpe `near` et `far` pour le rastériseur et le moteur de rendu par lot, le `model` et le `lens` fisheye pour le rastériseur, et `spp`, `denoise` et la profondeur de champ à lentille mince pour le lanceur de rayons. Les classes d'options les listent toutes.
+Chaque backend ajoute ses propres options : les plans de découpe `near` et `far` pour le rastériseur et le moteur de rendu par lot, un `model` fisheye pour le moteur de rendu par lot, et `spp`, `denoise` et la profondeur de champ à lentille mince pour le lanceur de rayons. Les classes d'options les listent toutes.
 
 ## Attacher une caméra à un segment {/* #attaching-a-camera-to-a-link */}
 
@@ -104,40 +104,6 @@ camera = scene.add_sensor(
 ```
 
 Pour donner plutôt le montage sous forme de matrice, passez `offset_T`, la transformation homogène 4×4 de la caméra dans le repère du segment. Elle remplace `pos`, `lookat` et `up`. La caméra regarde le long de son axe local -Z.
-
-## Caméras fisheye {/* #fisheye-cameras */}
-
-Une caméra du rastériseur avec `model="fisheye"` voit à travers un objectif fisheye, dont la vue peut couvrir plus que le demi-espace situé devant elle. Sans objectif étalonné, c'est une projection équidistante, et `fov` est l'angle que couvre le cercle inscrit dans l'image, jusqu'à 360 degrés :
-
-```python
-gs.sensors.RasterizerCameraOptions(
-    res=(640, 640),
-    model="fisheye",
-    fov=220.0,  # degrees, across the inscribed circle
-)
-```
-
-Pour reproduire une caméra réelle, passez l'étalonnage du module fisheye d'OpenCV, le modèle de Kannala-Brandt, sous forme de [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens). L'objectif choisit le modèle fisheye et fixe le champ de vision : laissez donc `model` et `fov` non définis. Des paramètres intrinsèques étalonnés valent à la résolution de l'étalonnage : mettez-les donc à l'échelle avec l'image. Cet extrait de [`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py) effectue le rendu d'une caméra de poignet étalonnée à la moitié de sa résolution :
-
-```python title="examples/sensors/fisheye_camera_franka.py"
-scale = 0.5
-wrist_camera = scene.add_sensor(
-    RasterizerCameraOptions(
-        res=(int(1600 * scale), int(1200 * scale)),
-        lens=gs.options.FisheyeLens(
-            intrinsics=(
-                (532.684 * scale, 0.0, 821.626 * scale),
-                (0.0, 532.656 * scale, 615.761 * scale),
-                (0.0, 0.0, 1.0),
-            ),
-            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
-        ),
-        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
-    )
-)
-```
-
-Le rastériseur effectue le rendu de chaque face d'une cube map autour de la caméra que l'image atteint, puis les rééchantillonne dans l'image fisheye. Une image fisheye coûte donc jusqu'à six rendus de la scène, contre un pour une image sténopé.
 
 ## Plusieurs environnements {/* #multiple-environments */}
 

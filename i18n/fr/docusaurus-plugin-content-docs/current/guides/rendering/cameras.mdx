@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-source_hash: af00af77fd05
+source_hash: edd1a83cb982
 ---
 
 # Caméras
@@ -37,7 +37,7 @@ rgb, depth, segmentation, normal = cam.render(rgb=True, depth=True, segmentation
 
 Ajoutez les caméras avant `scene.build()`. Chacune effectue son rendu indépendamment de la [visionneuse](../viewer/visualization.mdx), si bien qu'elle peut montrer des angles que la visionneuse ne montre pas. Avec `GUI=True`, la caméra affiche aussi chaque image rendue dans sa propre fenêtre OpenCV.
 
-Pour une caméra fisheye, passez `model="fisheye"`, ou un `lens=gs.options.FisheyeLens(...)` étalonné pour reproduire une caméra réelle, comme pour un [capteur caméra fisheye](../sensing/camera-sensors.mdx#fisheye-cameras). Le rastériseur effectue le rendu des deux, le moteur de rendu par lot uniquement celui du fisheye non étalonné, et le lanceur de rayons d'aucun des deux.
+Pour une caméra fisheye, passez `model="fisheye"`. Seul le moteur de rendu par lot la prend en charge.
 
 ## Rendu d'images {/* #rendering-images */}
 
@@ -115,7 +115,6 @@ scene = gs.Scene(
 |---|---|---|
 | [`DirectionalLight`](api:genesis.options.vis.DirectionalLight) | en rayons parallèles depuis une direction, comme le soleil | `dir`, `color`, `intensity` |
 | [`PointLight`](api:genesis.options.vis.PointLight) | vers l'extérieur depuis un point | `pos`, `color`, `intensity` |
-| [`SpotLight`](api:genesis.options.vis.SpotLight) | dans un cône depuis un point, comme une lampe torche | `pos`, `dir`, `color`, `intensity`, `cutoff` (degrés entre l'axe et le bord) |
 
 Un capteur caméra rastérisé ne partage ces lumières que lorsqu'une visionneuse est ouverte. Sinon, il utilise les `VisOptions.lights` par défaut plus les `lights` de ses propres options.
 

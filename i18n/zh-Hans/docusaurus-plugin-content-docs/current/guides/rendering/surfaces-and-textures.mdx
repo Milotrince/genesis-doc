@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-source_hash: 00dff33ab04a
+source_hash: 242379299f95
 ---
 
 # 表面与纹理
@@ -86,7 +86,7 @@ gs.surfaces.Smooth(color=(1.0, 1.0, 1.0, 0.5))  # 50% transparent glossy plastic
 | [`BatchTexture`](api:genesis.options.textures.BatchTexture) | 每个环境一张纹理，由批量渲染器绘制（[并行仿真](../get-started/parallel-simulation.mdx)） |
 | [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | 在仿真运行时变化的图像（见[下文](#changing-a-texture-at-runtime)） |
 
-把每张纹理分配给它驱动的通道：基础颜色给 `diffuse_texture`，数据贴图给 `roughness_texture`、`normal_texture`、`occlusion_texture`、`opacity_texture` 等。
+把每张纹理分配给它驱动的通道：基础颜色给 `diffuse_texture`，数据贴图给 `roughness_texture`、`normal_texture`、`opacity_texture` 等。
 
 ```python
 surface = gs.surfaces.Default(
@@ -98,7 +98,7 @@ surface = gs.surfaces.Default(
 
 :::warning
 
-对所有存储数据而非颜色的贴图设置 `encoding="linear"`：粗糙度、金属度、法线、遮蔽和不透明度贴图。默认的 [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) 会施加伽马校正，这对彩色图像是正确的，但会破坏数据贴图。`.hdr` 和 `.exr` 文件必须使用 `encoding="linear"`，其他编码会抛出错误。
+对所有存储数据而非颜色的贴图设置 `encoding="linear"`：粗糙度、金属度、法线和不透明度贴图。默认的 [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) 会施加伽马校正，这对彩色图像是正确的，但会破坏数据贴图。`.hdr` 和 `.exr` 文件必须使用 `encoding="linear"`，其他编码会抛出错误。
 
 :::
 

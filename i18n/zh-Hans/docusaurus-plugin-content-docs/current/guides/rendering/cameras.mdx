@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-source_hash: af00af77fd05
+source_hash: edd1a83cb982
 ---
 
 # 相机
@@ -37,7 +37,7 @@ rgb, depth, segmentation, normal = cam.render(rgb=True, depth=True, segmentation
 
 在 `scene.build()` 之前添加相机。每台相机独立于[查看器](../viewer/visualization.mdx)渲染，因此可以显示查看器不显示的视角。设置 `GUI=True` 时，相机还会在单独的 OpenCV 窗口中显示每一帧渲染结果。
 
-要使用鱼眼相机，传入 `model="fisheye"`，或传入经过标定的 `lens=gs.options.FisheyeLens(...)` 以匹配真实相机，用法与[鱼眼相机传感器](../sensing/camera-sensors.mdx#fisheye-cameras)相同。光栅化器两种都能渲染，批量渲染器只渲染未标定的鱼眼相机，光线追踪器两种都不能渲染。
+要使用鱼眼相机，传入 `model="fisheye"`。只有批量渲染器支持它。
 
 ## 渲染图像 {/* #rendering-images */}
 
@@ -115,7 +115,6 @@ scene = gs.Scene(
 |---|---|---|
 | [`DirectionalLight`](api:genesis.options.vis.DirectionalLight) | 来自同一方向的平行光线，类似阳光 | `dir`、`color`、`intensity` |
 | [`PointLight`](api:genesis.options.vis.PointLight) | 从一点向外发散 | `pos`、`color`、`intensity` |
-| [`SpotLight`](api:genesis.options.vis.SpotLight) | 从一点沿锥形照射，类似手电筒 | `pos`、`dir`、`color`、`intensity`、`cutoff`（从轴线到边缘的角度，单位为度） |
 
 光栅化的相机传感器只有在查看器打开时才共用这些光源。否则它使用默认的 `VisOptions.lights` 加上其自身选项中的 `lights`。
 

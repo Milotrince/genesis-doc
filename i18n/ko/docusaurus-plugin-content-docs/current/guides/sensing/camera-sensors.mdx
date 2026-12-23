@@ -1,6 +1,6 @@
 ---
 sidebar_position: 5
-source_hash: eac4d003b9c8
+source_hash: 75f24a2c020b
 ---
 
 # 카메라 센서
@@ -78,13 +78,13 @@ plt.imsave("frame.png", tensor_to_array(camera.read().rgb))
 
 | 옵션 클래스 | 백엔드 | 병렬 환경 | 용도 |
 |---|---|---|---|
-| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL 래스터라이저 | 지원 | 모든 플랫폼에서의 빠른 이미지와 어안 렌즈 |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL 래스터라이저 | 지원 | 모든 플랫폼에서의 빠른 이미지 |
 | [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | LuisaRender 경로 추적기 | 최대 환경 하나 | 사실적인 오프라인 이미지 |
 | [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | Madrona 배치 렌더러 | GPU에서 함께 렌더링 | 많은 환경에서 학습하기 위한 이미지, CUDA 전용 |
 
 레이 트레이서 카메라는 씬에 레이 트레이싱 렌더러 `gs.Scene(renderer=gs.renderers.RayTracer(...))`도 필요하며, 없으면 빌드 시점에 예외가 발생합니다. 사실적인 경로 추적에는 [Nyx 렌더러](../rendering/nyx-renderer.mdx)를 권장합니다. 씬의 모든 배치 렌더러 카메라는 같은 해상도를 사용해야 합니다.
 
-각 백엔드는 고유한 옵션을 추가합니다. 래스터라이저와 배치 렌더러에는 `near`, `far` 클리핑 평면이, 래스터라이저에는 어안 `model`과 `lens`가, 레이 트레이서에는 `spp`, `denoise`, 얇은 렌즈 피사계 심도가 있습니다. 옵션 클래스에 모든 옵션이 나열되어 있습니다.
+각 백엔드는 고유한 옵션을 추가합니다. 래스터라이저와 배치 렌더러에는 `near`, `far` 클리핑 평면이, 배치 렌더러에는 어안 `model`이, 레이 트레이서에는 `spp`, `denoise`, 얇은 렌즈 피사계 심도가 있습니다. 옵션 클래스에 모든 옵션이 나열되어 있습니다.
 
 ## 카메라를 링크에 부착하기 {/* #attaching-a-camera-to-a-link */}
 
@@ -104,40 +104,6 @@ camera = scene.add_sensor(
 ```
 
 장착 위치를 행렬로 지정하려면 링크 좌표계에서 카메라의 4×4 동차 변환인 `offset_T`를 전달합니다. 이는 `pos`, `lookat`, `up`을 대체합니다. 카메라는 로컬 -Z축 방향을 봅니다.
-
-## 어안 카메라 {/* #fisheye-cameras */}
-
-`model="fisheye"`인 래스터라이저 카메라는 어안 렌즈를 통해 보며, 시야가 앞쪽 반공간보다 넓을 수 있습니다. 교정된 렌즈가 없으면 등거리 투영이며, `fov`는 이미지에 내접한 원이 차지하는 각도로 최대 360도입니다.
-
-```python
-gs.sensors.RasterizerCameraOptions(
-    res=(640, 640),
-    model="fisheye",
-    fov=220.0,  # degrees, across the inscribed circle
-)
-```
-
-실제 카메라와 맞추려면 OpenCV 어안 모듈의 교정값, 즉 Kannala-Brandt 모델을 [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens)로 전달합니다. 렌즈가 어안 모델을 선택하고 시야를 설정하므로, `model`과 `fov`는 설정하지 않습니다. 교정된 내부 파라미터는 교정 시의 해상도에서 유효하므로, 이미지 크기에 맞게 스케일합니다. [`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py)의 다음 발췌는 교정된 손목 카메라를 절반 해상도로 렌더링합니다.
-
-```python title="examples/sensors/fisheye_camera_franka.py"
-scale = 0.5
-wrist_camera = scene.add_sensor(
-    RasterizerCameraOptions(
-        res=(int(1600 * scale), int(1200 * scale)),
-        lens=gs.options.FisheyeLens(
-            intrinsics=(
-                (532.684 * scale, 0.0, 821.626 * scale),
-                (0.0, 532.656 * scale, 615.761 * scale),
-                (0.0, 0.0, 1.0),
-            ),
-            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
-        ),
-        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
-    )
-)
-```
-
-래스터라이저는 카메라 주위 큐브 맵 중 이미지가 닿는 모든 면을 렌더링한 다음, 이를 어안 이미지로 리샘플링합니다. 따라서 핀홀 이미지는 씬을 한 번 렌더링하지만, 어안 이미지는 최대 여섯 번 렌더링합니다.
 
 ## 여러 환경 {/* #multiple-environments */}
 

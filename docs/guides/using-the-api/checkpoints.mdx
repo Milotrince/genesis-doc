@@ -102,7 +102,7 @@ for _ in range(50):
 scene.__setstate__(checkpoint)  # back to step 100, and the next 50 steps land where they did
 ```
 
-A restore restarts what surrounds the state, as a reset does: the autograd graph of the rollout, the sensors, and the recorders forget the run that led there, and the viewer redraws. Unlike a reset, it restores the simulated time of each environment, since the time is part of the checkpoint. A differentiable scene restores the gradients of its arrays as well. Every solver supports checkpoints, and a scene coupled by the Incremental Potential Contact (IPC) coupler raises when you checkpoint it.
+A restore restarts what surrounds the state, as a reset does: the autograd graph of the rollout, the sensors, and the recorders forget the run that led there, and the viewer redraws. Unlike a reset, it restores the simulated time of each environment, since the time is part of the checkpoint. A differentiable scene restores the gradients of its arrays as well. Checkpoints cover rigid and kinematic entities only: a scene holding any other entity, or coupled by the Incremental Potential Contact (IPC) coupler, raises when you checkpoint it.
 
 ## Sharing a scene as a file
 
@@ -139,7 +139,7 @@ scene = gs.Scene.load(
 
 A description holds what shapes the simulation, and `export` reports what it leaves out:
 
-- **Refused, raising on export:** an emitter and a force field. Both change the physics, so a file without them would restore a different simulation.
+- **Refused, raising on export:** an emitter, a force field, and any entity that is neither rigid nor kinematic. A file without them would restore a different simulation.
 - **Left out, with a warning naming it:** a camera, a sensor, a callback Genesis World calls at every step, a texture read from an HDR or EXR file, and the visual vertices an entity was given at runtime. These observe or draw the simulation, so add them back on the loaded scene. A recorder is left out without a warning.
 
 ## Checkpoint and trajectory files

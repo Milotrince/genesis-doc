@@ -31,7 +31,7 @@ Genesis World compiles its kernels the first time a scene builds, and caches the
 
 ## Capture a failing run
 
-Attach the script that reproduces the problem and a `.gstraj` file that holds the scene and its state. A `.gstraj` file covers every solver and every coupler except IPC, so a scene coupled by IPC needs the script alone. [Checkpoints and simulation state](../using-the-api/checkpoints.mdx) lists what the file holds.
+Attach the script that reproduces the problem and a `.gstraj` file that holds the scene and its state. A `.gstraj` file covers rigid and kinematic entities only, so a scene with other entities, such as soft bodies or fluids, or coupled by IPC needs the script alone. [Checkpoints and simulation state](../using-the-api/checkpoints.mdx) lists what the file holds.
 
 ### Save a checkpoint
 

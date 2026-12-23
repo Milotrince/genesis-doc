@@ -1,6 +1,6 @@
 ---
 sidebar_position: 5
-source_hash: eac4d003b9c8
+source_hash: 75f24a2c020b
 ---
 
 # 相机传感器
@@ -78,13 +78,13 @@ plt.imsave("frame.png", tensor_to_array(camera.read().rgb))
 
 | 选项类 | 后端 | 并行环境 | 适用场景 |
 |---|---|---|---|
-| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL 光栅化器 | 支持 | 在任意平台上快速出图，以及鱼眼镜头 |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL 光栅化器 | 支持 | 在任意平台上快速出图 |
 | [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | LuisaRender 路径追踪器 | 最多一个环境 | 照片级离线图像 |
 | [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | Madrona 批量渲染器 | 在 GPU 上一并渲染 | 在大量环境上训练所需的图像，仅支持 CUDA |
 
 光线追踪相机还要求场景使用光线追踪渲染器 `gs.Scene(renderer=gs.renderers.RayTracer(...))`，否则会在构建时报错。对于照片级路径追踪，我们推荐 [Nyx 渲染器](../rendering/nyx-renderer.mdx)。同一场景中的所有批量渲染器相机必须使用相同的分辨率。
 
-每种后端各有其专属选项：光栅化器和批量渲染器有 `near` 与 `far` 裁剪平面，光栅化器有鱼眼 `model` 和 `lens`，光线追踪器有 `spp`、`denoise` 以及薄透镜景深。各选项类列出了全部选项。
+每种后端各有其专属选项：光栅化器和批量渲染器有 `near` 与 `far` 裁剪平面，批量渲染器有鱼眼 `model`，光线追踪器有 `spp`、`denoise` 以及薄透镜景深。各选项类列出了全部选项。
 
 ## 把相机挂到连杆上 {/* #attaching-a-camera-to-a-link */}
 
@@ -104,40 +104,6 @@ camera = scene.add_sensor(
 ```
 
 要改用矩阵给出安装位姿，传入 `offset_T`，即相机在连杆坐标系中的 4×4 齐次变换。它取代 `pos`、`lookat` 和 `up`。相机朝其局部 -Z 轴方向观察。
-
-## 鱼眼相机 {/* #fisheye-cameras */}
-
-设置了 `model="fisheye"` 的光栅化器相机通过鱼眼镜头成像，其视野可以超出前方的半空间。没有标定镜头时，它采用等距投影，`fov` 是图像内切圆所张的角度，最大 360 度：
-
-```python
-gs.sensors.RasterizerCameraOptions(
-    res=(640, 640),
-    model="fisheye",
-    fov=220.0,  # degrees, across the inscribed circle
-)
-```
-
-要匹配真实相机，把 OpenCV 鱼眼模块（Kannala-Brandt 模型）的标定结果作为 [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens) 传入。镜头会选定鱼眼模型并设定视场，因此不要设置 `model` 和 `fov`。标定得到的内参只在标定时的分辨率下成立，因此要随图像一起缩放。下面摘自 [`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py) 的代码以一半的分辨率渲染一台标定过的腕部相机：
-
-```python title="examples/sensors/fisheye_camera_franka.py"
-scale = 0.5
-wrist_camera = scene.add_sensor(
-    RasterizerCameraOptions(
-        res=(int(1600 * scale), int(1200 * scale)),
-        lens=gs.options.FisheyeLens(
-            intrinsics=(
-                (532.684 * scale, 0.0, 821.626 * scale),
-                (0.0, 532.656 * scale, 615.761 * scale),
-                (0.0, 0.0, 1.0),
-            ),
-            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
-        ),
-        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
-    )
-)
-```
-
-光栅化器会渲染相机周围立方体贴图中图像覆盖到的每个面，再把它们重采样为鱼眼图像。因此一张鱼眼图像最多需要渲染场景六次，而针孔图像只需一次。
 
 ## 多环境 {/* #multiple-environments */}
 

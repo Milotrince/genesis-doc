@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-source_hash: bfefa0a4b042
+source_hash: 3d85e8c73dd2
 ---
 
 # 시각화
@@ -79,7 +79,7 @@ duck = scene.add_entity(
 
 ### 솔버 마커 {/* #solver-markers */}
 
-각 솔버는 뷰어와 디버그 카메라에서 씬 위에 그리는 마커를 자체 옵션으로 구성합니다. [`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions)는 링크 프레임과 접촉력 화살표를 그리고, 각 입자 솔버는 MPM의 [`gs.options.MPMVisOptions`](api:genesis.options.solvers.MPMVisOptions)처럼 영역을 둘러싸는 상자를 그립니다. 이를 솔버 옵션의 `vis`로 전달합니다.
+각 솔버는 뷰어와 디버그 카메라에서 씬 위에 그리는 마커를 자체 옵션으로 구성합니다. [`gs.options.RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions)는 링크 프레임과 접촉력 화살표를 그리고, 각 입자 솔버는 MPM의 [`gs.options.ParticleVisOptions`](api:genesis.options.solvers.ParticleVisOptions)처럼 영역을 둘러싸는 상자를 그립니다. 이를 솔버 옵션의 `vis`로 전달합니다.
 
 ```python
 scene = gs.Scene(
@@ -87,23 +87,8 @@ scene = gs.Scene(
         vis=gs.options.RigidVisOptions(link_frames=True),
     ),
     mpm_options=gs.options.MPMOptions(
-        vis=gs.options.MPMVisOptions(boundary=True),
+        vis=gs.options.ParticleVisOptions(boundary=True),
     ),
-)
-```
-
-`RigidVisOptions`는 디버그 뷰에서 링크에 색도 입히므로, [접촉 섬(contact island)](../../concepts/physics/rigid-solver/collision-detection.mdx#contact-islands)가 형성되고 잠드는 모습을 볼 수 있습니다. `islands=True`이면 솔버가 함께 푸는 링크들이 같은 색조를 공유합니다. `hibernation=True`이면 휴면(hibernation) 상태인 링크가 회색으로 바래며, 이를 위해 `use_hibernation=True`가 필요합니다. GUI 패널의 "Islands"와 "Hibernation" 체크박스는 런타임에 같은 색상을 전환합니다.
-
-```python
-scene = gs.Scene(
-    rigid_options=gs.options.RigidOptions(
-        use_hibernation=True,
-        vis=gs.options.RigidVisOptions(
-            islands=True,
-            hibernation=True,
-        ),
-    ),
-    vis_options=gs.options.VisOptions(debug=True),
 )
 ```
 

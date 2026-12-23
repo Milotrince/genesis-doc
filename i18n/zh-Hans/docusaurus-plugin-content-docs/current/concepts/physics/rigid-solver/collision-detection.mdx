@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-source_hash: 9fdc5be32157
+source_hash: 925c3b8243a5
 ---
 
 # 碰撞检测
@@ -120,7 +120,7 @@ scene = gs.Scene(
 
 :::
 
-要观察接触岛的形成和进入睡眠，在 [`RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) 上设置 [`islands`](api:genesis.options.solvers.RigidVisOptions.islands) 和 [`hibernation`](api:genesis.options.solvers.RigidVisOptions.hibernation)，然后打开[调试视图](../../../guides/viewer/visualization.mdx#debug-view)：每个接触岛使用一种颜色，处于睡眠状态时其连杆会褪为灰色。[`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) 设置了这两个选项，并在步进速率旁绘制唤醒刚体的数量。
+[`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) 让一组排成网格的鸭子落下，并在它们静止的过程中，在步进速率旁绘制唤醒刚体的数量。
 
 ## 另请参阅 {/* #see-also */}
 

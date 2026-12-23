@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-source_hash: 9fdc5be32157
+source_hash: 925c3b8243a5
 ---
 
 # Détection de collisions
@@ -120,7 +120,7 @@ La mise en veille accélère surtout le backend CPU, où sauter un îlot endormi
 
 :::
 
-Pour voir les îlots se former et s'endormir, ouvrez la [vue de débogage](../../../guides/viewer/visualization.mdx#debug-view) avec [`islands`](api:genesis.options.solvers.RigidVisOptions.islands) et [`hibernation`](api:genesis.options.solvers.RigidVisOptions.hibernation) activés sur [`RigidVisOptions`](api:genesis.options.solvers.RigidVisOptions) : chaque îlot prend une couleur, et ses segments passent au gris pendant qu'il dort. [`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) active les deux, et trace le nombre de corps éveillés à côté de la fréquence des pas.
+[`examples/rigid/hibernation.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/rigid/hibernation.py) laisse tomber une grille de canards et trace le nombre de corps éveillés à côté de la fréquence des pas pendant qu'ils s'immobilisent.
 
 ## Voir aussi {/* #see-also */}
 

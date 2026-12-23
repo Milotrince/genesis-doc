@@ -1,6 +1,6 @@
 ---
 sidebar_position: 9
-source_hash: a8cb9ed596fe
+source_hash: b21968de37bc
 ---
 
 # Émetteurs de particules
@@ -63,7 +63,6 @@ Sans `droplet_length`, chaque appel émet un segment de la longueur que parcourt
 | `"square"` | longueur du côté | Un segment de section carrée selon `direction` |
 | `"rectangle"` | `(width, height)` | Un segment de section rectangulaire selon `direction` |
 | `"sphere"` | diamètre | Une goutte sphérique, quel que soit `droplet_length` |
-| `"omni"` | diamètre | Une coque sphérique qui se déplace radialement vers l'extérieur, quels que soient `droplet_length`, `direction` et `theta` |
 
 `theta` fait tourner la goutte autour de son axe d'émission, en radians. `p_size` fixe l'espacement des particules utilisé pour remplir la goutte, ce qui change le nombre de particules émises à chaque appel, tandis que le solveur garde sa propre taille de particule.
 
@@ -83,13 +82,12 @@ for i in range(horizon):
     scene.step()
 ```
 
-Une goutte `"omni"` jaillit d'un point au lieu de sortir d'une buse. Ses particules remplissent une coque comprise entre 0,4 et 1,0 fois son rayon, et chacune s'éloigne du centre à la vitesse `speed` :
+`emit_omni()` fait jaillir les particules d'un point au lieu d'une buse. Elles remplissent une coque comprise entre 0,4 et 1,0 fois `source_radius`, et chacune s'éloigne du centre à la vitesse `speed` :
 
 ```python
-emitter.emit(
+emitter.emit_omni(
     pos=(0.5, 0.5, 1.0),  # center of the burst, meters
-    droplet_shape="omni",
-    droplet_size=0.2,  # shell diameter, meters
+    source_radius=0.1,  # outer radius of the shell, meters
     speed=2.0,  # m/s, radially outward
 )
 ```

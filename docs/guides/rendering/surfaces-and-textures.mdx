@@ -85,7 +85,7 @@ Supply a texture when a property varies across the surface, such as a wood grain
 | [`BatchTexture`](api:genesis.options.textures.BatchTexture) | one texture per environment, drawn by the batch renderer ([parallel simulation](../get-started/parallel-simulation.mdx)) |
 | [`DynamicTexture`](api:genesis.options.textures.DynamicTexture) | an image that changes while the simulation runs ([below](#changing-a-texture-at-runtime)) |
 
-Assign each texture to the channel it drives: the base color to `diffuse_texture`, and data maps to `roughness_texture`, `normal_texture`, `occlusion_texture`, `opacity_texture`, and so on.
+Assign each texture to the channel it drives: the base color to `diffuse_texture`, and data maps to `roughness_texture`, `normal_texture`, `opacity_texture`, and so on.
 
 ```python
 surface = gs.surfaces.Default(
@@ -97,7 +97,7 @@ surface = gs.surfaces.Default(
 
 :::warning
 
-Set `encoding="linear"` for every map that stores data rather than a color: roughness, metallic, normal, occlusion, and opacity maps. The default [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) applies a gamma correction that is right for color images and corrupts data maps. `.hdr` and `.exr` files require `encoding="linear"`, and any other encoding raises an error.
+Set `encoding="linear"` for every map that stores data rather than a color: roughness, metallic, normal, and opacity maps. The default [`encoding="srgb"`](api:genesis.options.textures.ImageTexture.encoding) applies a gamma correction that is right for color images and corrupts data maps. `.hdr` and `.exr` files require `encoding="linear"`, and any other encoding raises an error.
 
 :::
 

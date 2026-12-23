@@ -1,6 +1,6 @@
 ---
 sidebar_position: 4
-source_hash: b0651197d355
+source_hash: 2349de390ec5
 ---
 
 # Checkpoints et état de la simulation
@@ -103,7 +103,7 @@ for _ in range(50):
 scene.__setstate__(checkpoint)  # back to step 100, and the next 50 steps land where they did
 ```
 
-Une restauration redémarre ce qui entoure l'état, comme le fait une réinitialisation : le graphe autograd du déroulé, les capteurs et les enregistreurs oublient l'exécution qui y a mené, et la visionneuse redessine. Contrairement à une réinitialisation, elle restaure le temps simulé de chaque environnement, puisque le temps fait partie du checkpoint. Une scène différentiable restaure aussi les gradients de ses tableaux. Tous les solveurs prennent en charge les checkpoints, et une scène couplée par le coupleur IPC, à contact à potentiel incrémental (incremental potential contact), lève une erreur quand vous en créez un checkpoint.
+Une restauration redémarre ce qui entoure l'état, comme le fait une réinitialisation : le graphe autograd du déroulé, les capteurs et les enregistreurs oublient l'exécution qui y a mené, et la visionneuse redessine. Contrairement à une réinitialisation, elle restaure le temps simulé de chaque environnement, puisque le temps fait partie du checkpoint. Une scène différentiable restaure aussi les gradients de ses tableaux. Les checkpoints ne couvrent que les entités rigides et cinématiques : une scène contenant une autre entité, ou couplée par le coupleur Incremental Potential Contact (IPC), lève une erreur lorsque vous en créez un checkpoint.
 
 ## Partager une scène sous forme de fichier {/* #sharing-a-scene-as-a-file */}
 
@@ -140,7 +140,7 @@ scene = gs.Scene.load(
 
 Une description contient ce qui façonne la simulation, et `export` signale ce qu'il laisse de côté :
 
-- **Refusés, avec une erreur à l'export :** un émetteur et un champ de force. Tous deux changent la physique : un fichier sans eux restaurerait donc une autre simulation.
+- **Refusés, avec une erreur à l'export :** un émetteur, un champ de force et toute entité qui n'est ni rigide ni cinématique. Un fichier sans eux restaurerait une autre simulation.
 - **Laissés de côté, avec un avertissement qui les nomme :** une caméra, un capteur, un callback que Genesis World appelle à chaque pas, une texture lue depuis un fichier HDR ou EXR, et les sommets visuels donnés à une entité à l'exécution. Ces éléments observent ou dessinent la simulation : ajoutez-les de nouveau sur la scène chargée. Un enregistreur est laissé de côté sans avertissement.
 
 ## Fichiers de checkpoint et de trajectoire {/* #checkpoint-and-trajectory-files */}

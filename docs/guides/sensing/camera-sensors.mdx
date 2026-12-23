@@ -77,13 +77,13 @@ The options class selects the backend. All three share `res`, `pos`, `lookat`, `
 
 | Options class | Backend | Parallel environments | Use it for |
 |---|---|---|---|
-| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL rasterizer | supported | fast images on any platform, and fisheye lenses |
+| [`RasterizerCameraOptions`](api:genesis.options.sensors.camera.RasterizerCameraOptions) | OpenGL rasterizer | supported | fast images on any platform |
 | [`RaytracerCameraOptions`](api:genesis.options.sensors.camera.RaytracerCameraOptions) | LuisaRender path tracer | one environment at most | photorealistic offline images |
 | [`BatchRendererCameraOptions`](api:genesis.options.sensors.camera.BatchRendererCameraOptions) | Madrona batch renderer | rendered together on the GPU | images for training on many environments, CUDA only |
 
 A ray-tracer camera also needs the ray-tracing renderer on the scene, `gs.Scene(renderer=gs.renderers.RayTracer(...))`, and raises at build time without it. For photorealistic path tracing, we recommend the [Nyx renderer](../rendering/nyx-renderer.mdx). All batch-renderer cameras of a scene must share one resolution.
 
-Each backend adds its own options: `near` and `far` clipping planes for the rasterizer and the batch renderer, the fisheye `model` and `lens` for the rasterizer, and `spp`, `denoise`, and thin-lens depth of field for the ray tracer. The options classes list them all.
+Each backend adds its own options: `near` and `far` clipping planes for the rasterizer and the batch renderer, a fisheye `model` for the batch renderer, and `spp`, `denoise`, and thin-lens depth of field for the ray tracer. The options classes list them all.
 
 ## Attaching a camera to a link
 
@@ -103,40 +103,6 @@ camera = scene.add_sensor(
 ```
 
 To give the mounting as a matrix instead, pass `offset_T`, the 4×4 homogeneous transform of the camera in the frame of the link. It replaces `pos`, `lookat`, and `up`. The camera looks down its local -Z axis.
-
-## Fisheye cameras {/* #fisheye-cameras */}
-
-A rasterizer camera with `model="fisheye"` sees through a fisheye lens, whose view can span more than the half space in front of it. Without a calibrated lens, it is an equidistant projection, and `fov` is the angle that the circle inscribed in the image spans, up to 360 degrees:
-
-```python
-gs.sensors.RasterizerCameraOptions(
-    res=(640, 640),
-    model="fisheye",
-    fov=220.0,  # degrees, across the inscribed circle
-)
-```
-
-To match a real camera, pass the calibration from the fisheye module of OpenCV, the Kannala-Brandt model, as a [`gs.options.FisheyeLens`](api:genesis.options.vis.FisheyeLens). The lens selects the fisheye model and sets the field of view, so leave `model` and `fov` unset. Calibrated intrinsics hold at the resolution of the calibration, so scale them with the image. This excerpt from [`examples/sensors/fisheye_camera_franka.py`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/examples/sensors/fisheye_camera_franka.py) renders a calibrated wrist camera at half its resolution:
-
-```python title="examples/sensors/fisheye_camera_franka.py"
-scale = 0.5
-wrist_camera = scene.add_sensor(
-    RasterizerCameraOptions(
-        res=(int(1600 * scale), int(1200 * scale)),
-        lens=gs.options.FisheyeLens(
-            intrinsics=(
-                (532.684 * scale, 0.0, 821.626 * scale),
-                (0.0, 532.656 * scale, 615.761 * scale),
-                (0.0, 0.0, 1.0),
-            ),
-            distortion=(0.033033, 0.0017692, 0.0023736, -0.00081624),
-        ),
-        # ... entity_idx, link_idx_local and offset_T mount the camera on the hand ...
-    )
-)
-```
-
-The rasterizer renders every face of a cube map around the camera that the image reaches, then resamples them into the fisheye image. A fisheye image therefore costs up to six renders of the scene, against one for a pinhole image.
 
 ## Multiple environments
 
