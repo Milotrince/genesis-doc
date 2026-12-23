@@ -143,26 +143,6 @@
     "message": "点击列标题选择 dof，点击行标题选择环境。n_envs=0 时没有批量维度，也无需传入 envs_idx。",
     "description": "source_hash: cfebada82f71"
   },
-  "indexing.title": {
-    "message": "dof 的局部索引与全局索引",
-    "description": "source_hash: 7704c7865819"
-  },
-  "indexing.caption": {
-    "message": "刚体求解器把所有刚体 entity 的 dof 存放在同一个数组中。entity 的方法接收局部索引，并自动加上它的 dof_start。",
-    "description": "source_hash: 03e4cb76180f"
-  },
-  "indexing.noDofs": {
-    "message": "固定，没有 dof",
-    "description": "source_hash: d7e30e01c12d"
-  },
-  "indexing.local": {
-    "message": "局部索引",
-    "description": "source_hash: 6c3deca43e3e"
-  },
-  "indexing.global": {
-    "message": "全局索引，共",
-    "description": "source_hash: f6b1cd687ae9"
-  },
   "pd.under": {
     "message": "欠阻尼：会超调并振荡",
     "description": "source_hash: ec7c76e4ee60"
@@ -1211,8 +1191,8 @@
     "description": "source_hash: 569ca49f4aaf"
   },
   "home.install.body": {
-    "message": "Genesis World 需要 Python 3.12 至 3.14 和 PyTorch。用 pip 安装，或将它添加到 uv 项目中。",
-    "description": "source_hash: e014b02d367a"
+    "message": "只需一行命令，即可将 Genesis World 添加到你的 Python 项目中。",
+    "description": "source_hash: befd5a4ff2ce"
   },
   "home.install.guide": {
     "message": "安装指南",

@@ -143,26 +143,6 @@
     "message": "列の見出しをクリックすると dof を、行の見出しをクリックすると環境を選択します。n_envs=0 ではバッチ軸がなく、渡す envs_idx もありません。",
     "description": "source_hash: cfebada82f71"
   },
-  "indexing.title": {
-    "message": "ローカルとグローバルの dof インデックス",
-    "description": "source_hash: 7704c7865819"
-  },
-  "indexing.caption": {
-    "message": "剛体ソルバーはすべての剛体 entity の dof を 1 つの配列に格納します。entity のメソッドはローカルインデックスを受け取り、その dof_start を自動で加算します。",
-    "description": "source_hash: 03e4cb76180f"
-  },
-  "indexing.noDofs": {
-    "message": "固定、dof なし",
-    "description": "source_hash: d7e30e01c12d"
-  },
-  "indexing.local": {
-    "message": "ローカルインデックス",
-    "description": "source_hash: 6c3deca43e3e"
-  },
-  "indexing.global": {
-    "message": "グローバルインデックス、総数",
-    "description": "source_hash: f6b1cd687ae9"
-  },
   "pd.under": {
     "message": "不足減衰: オーバーシュートして振動します",
     "description": "source_hash: ec7c76e4ee60"
@@ -1211,8 +1191,8 @@
     "description": "source_hash: 569ca49f4aaf"
   },
   "home.install.body": {
-    "message": "Genesis World には Python 3.12〜3.14 と PyTorch が必要です。pip でインストールするか、uv プロジェクトに追加します。",
-    "description": "source_hash: e014b02d367a"
+    "message": "1 行で Python プロジェクトに Genesis World を追加できます。",
+    "description": "source_hash: befd5a4ff2ce"
   },
   "home.install.guide": {
     "message": "インストールガイド",

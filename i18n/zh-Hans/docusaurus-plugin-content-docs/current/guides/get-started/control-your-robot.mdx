@@ -1,6 +1,6 @@
 ---
 sidebar_position: 3
-source_hash: 460bae6f1596
+source_hash: db03d1f3ef68
 ---
 
 # 控制你的机器人
@@ -66,7 +66,7 @@ joints_name = (
 motors_dof_idx = [franka.get_joint(name).dofs_idx_local[0] for name in joints_name]
 ```
 
-[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) 列出该关节的自由度，索引在实体（entity）内部计数。这里每个关节都只有一个自由度，所以取 `[0]`。[命名与索引](../using-the-api/naming-and-indexing.mdx)讲解了局部索引和全局索引。
+[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) 列出该关节的自由度，索引在实体（entity）内部计数。这里每个关节都只有一个自由度，所以取 `[0]`。[名称与选择](../using-the-api/naming-and-indexing.mdx)介绍了如何按名称查找关节和连杆。
 
 ## 控制增益 {/* #control-gains */}
 

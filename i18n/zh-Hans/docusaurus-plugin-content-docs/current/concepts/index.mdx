@@ -1,7 +1,7 @@
 ---
 sidebar_label: 引擎剖析
 sidebar_position: 0
-source_hash: 8db3612da0ae
+source_hash: 3d06097608e6
 ---
 
 # 引擎剖析
@@ -33,21 +33,21 @@ source_hash: 8db3612da0ae
 - **求解器：** 一类材料的物理。求解器只有在包含实体时才处于激活状态。
 - **耦合器：** 在不同求解器的实体之间交换力，例如让 MPM 流体推动它落在其上的刚体。一个场景只有一个耦合器。[耦合](../guides/physics/coupling/index.mdx)说明了如何选择耦合器。
 
-## 构建与步进 {/* #build-and-step */}
+## 场景生命周期 {/* #scene-lifecycle */}
 
-Genesis World 把描述仿真和运行仿真分开，`scene.build()` 就是两者的分界：
+<Diagram id="scene-lifecycle" />
 
-```python
-scene.build(n_envs=0)
-for i in range(1000):
-    scene.step()
-```
-
-构建之前，场景只是一份描述：添加实体只会记录它的 morph、材料和表面，此时还不存在任何仿真数据。[`scene.build()`](api:gs.Scene.build) 布局这些数据、分配设备内存，并针对这一确切的布局编译 kernel。编译出的 kernel 依赖于布局，所以从此以后描述就固定了，你不能再向已构建的场景中添加实体。
+- **构建前。** 使用所需选项创建 [`gs.Scene`](api:gs.Scene)。[`gs.entities.Rigid`](api:genesis.options.entities.Rigid) 等实体 spec 定义要添加的实体。将 spec 传给 [`scene.add_entity(spec=...)`](api:gs.Scene.add_entity)，或直接传入 morph、材质和表面。
+- **描述。** 添加实体时，Genesis World 解析其资产并记录实体描述。[`scene.desc`](api:gs.Scene.desc) 保存场景选项和实体描述。你可以[导出描述](../guides/using-the-api/checkpoints.mdx)，再将其加载为一个待构建的新场景。
+- **构建。** [`scene.build()`](api:gs.Scene.build) 确定环境布局、分配仿真状态并编译内核。构建后不能再添加实体。
+- **步进。** 每次调用 [`scene.step()`](api:gs.Scene.step) 都会将仿真推进 `dt`。在控制循环中反复调用它。
+- **清理。** 调用 [`scene.destroy()`](api:gs.Scene.destroy) 释放场景资源，包括查看器和仿真器。要在整个进程中关闭 Genesis World，请调用 `gs.destroy()`。
 
 `n_envs` 设置并行**环境**（**env**）的数量。`n_envs=0` 时，场景只运行一个环境，其张量没有批次维度。`n_envs > 0` 时，Genesis World 把场景复制相应的份数，每个输入和输出都会多出一个位于最前面的批次维度。这就是本文档中的形状写作 `([n_envs,] ...)` 的原因。[并行仿真](../guides/get-started/parallel-simulation.mdx)展示了实际用法。
 
-每次调用 [`scene.step()`](api:gs.Scene.step) 都会经过下面的各个阶段，把仿真推进 `dt`。拖动 `substeps` 滑块，可以看到物理阶段在一步之内重复执行，也可以把视图切换到刚体求解器的一个子步。
+### 一次步进的内部流程 {/* #inside-a-step */}
+
+拖动 `substeps` 滑块，可以看到物理计算在一次步进中反复执行。也可以切换到刚体求解器的单个子步视图。
 
 <StepPipeline />
 
@@ -61,31 +61,6 @@ for i in range(1000):
 6. 查看器和相机更新到新状态。
 
 在两步之间，[`scene.get_state()`](api:gs.Scene.get_state) 以 [`SimState`](api:gs.states.SimState) 的形式返回整个仿真状态，[`scene.reset(state)`](api:gs.Scene.reset) 则恢复它。
-
-## 局部索引与全局索引 {/* #local-and-global-indexing */}
-
-一个场景中常常有多个同类实体，它们的求解器把所有实体的每种物理量都存放在一个扁平数组中。实体通过一个偏移量访问该数组中属于自己的部分，实体的 getter 和 setter 会应用这个偏移量。
-
-对于它仿真的每个实体和每个环境，求解器为每个粒子、自由度、连杆或其他条目保存一个元素。例如，MPM 求解器的粒子数组涵盖所有 MPM 实体的粒子。Genesis World 把每个实体的条目连续存放，并记录每个实体的起始位置，这对每个条目没有任何开销：没有条目携带其所属实体的索引。
-
-因此，同一批条目有两种计数方式：
-
-- **局部索引：** 在单个实体内从零开始计数，例如机器人的第一个关节，或一团流体的第 30 个粒子。
-- **全局索引：** 跨求解器的所有实体计数，直接访问求解器的数组。
-
-把鼠标悬停在下方的某个自由度上，可以看到它的局部索引映射到哪个全局索引。刚体求解器按照实体的添加顺序为自由度编号，没有可动关节的实体（例如平面）没有自由度。
-
-<IndexingExplorer />
-
-实体的方法接收局部索引，并加上该实体的起始偏移量。对于刚体实体，名为 `*_idx_local` 的参数是局部索引。读取一个实体的第三个自由度，使用局部索引 2：
-
-```python
-pos = rigid_entity.get_dofs_position(dofs_idx_local=[2])  # shape ([n_envs,] 1)
-```
-
-Genesis World 读取的是全局索引 `2 + rigid_entity.dof_start`。粒子实体的工作方式相同，只是从 `particle_start` 开始：它的 `set_velocity(vels)` 接收自身粒子的速度，并把它们写入共享数组中对应的偏移位置。
-
-实体、连杆和关节层面都提供 getter 和 setter，例如 [`RigidEntity.get_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_position) 和 [`RigidLink.get_pos`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.get_pos)。它们应用偏移量，返回批次维度在前的张量，并且在内部布局变化时依然可用。对于尚无方法暴露的值，读取求解器的数组，它们由 `entity.solver` 暴露。
 
 ## 另请参阅 {/* #see-also */}
 

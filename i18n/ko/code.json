@@ -371,26 +371,6 @@
     "message": "열 머리글을 클릭하면 dof를, 행 머리글을 클릭하면 환경을 선택합니다. n_envs=0이면 배치 축이 없고, 전달할 envs_idx도 없습니다.",
     "description": "source_hash: cfebada82f71"
   },
-  "indexing.title": {
-    "message": "로컬 dof 인덱스와 전역 dof 인덱스",
-    "description": "source_hash: 7704c7865819"
-  },
-  "indexing.caption": {
-    "message": "강체 솔버는 모든 강체 entity의 dof를 하나의 배열에 저장합니다. entity의 메서드는 로컬 인덱스를 받아 entity의 dof_start를 대신 더합니다.",
-    "description": "source_hash: 03e4cb76180f"
-  },
-  "indexing.noDofs": {
-    "message": "고정, dof 없음",
-    "description": "source_hash: d7e30e01c12d"
-  },
-  "indexing.local": {
-    "message": "로컬 인덱스",
-    "description": "source_hash: 6c3deca43e3e"
-  },
-  "indexing.global": {
-    "message": "전역 인덱스, 전체",
-    "description": "source_hash: f6b1cd687ae9"
-  },
   "mpm.title": {
     "message": "바닥에 떨어뜨린 MPM 재질 블록",
     "description": "source_hash: 2c778bd2b455"
@@ -1207,8 +1187,8 @@
     "description": "source_hash: 569ca49f4aaf"
   },
   "home.install.body": {
-    "message": "Genesis World에는 Python 3.12~3.14와 PyTorch가 필요합니다. pip으로 설치하거나 uv 프로젝트에 추가하세요.",
-    "description": "source_hash: e014b02d367a"
+    "message": "한 줄로 Python 프로젝트에 Genesis World를 추가하세요.",
+    "description": "source_hash: befd5a4ff2ce"
   },
   "home.install.guide": {
     "message": "설치 가이드",
