@@ -87,7 +87,7 @@
     "message": "Install"
   },
   "home.install.body": {
-    "message": "Genesis World needs Python 3.12 to 3.14 and PyTorch. Install it with pip, or add it to a uv project."
+    "message": "Add Genesis World to your Python project with one line."
   },
   "home.install.guide": {
     "message": "Installation guide"
@@ -310,21 +310,6 @@
   },
   "batch.caption": {
     "message": "Click a column header to select dofs and a row header to select environments. With n_envs=0 there is no batch axis, and no envs_idx to pass."
-  },
-  "indexing.title": {
-    "message": "Local and global dof indices"
-  },
-  "indexing.caption": {
-    "message": "The rigid solver stores the dofs of every rigid entity in one array. An entity's methods take local indices and add its dof_start for you."
-  },
-  "indexing.noDofs": {
-    "message": "fixed, no dofs"
-  },
-  "indexing.local": {
-    "message": "local index"
-  },
-  "indexing.global": {
-    "message": "global index, of"
   },
   "mpm.title": {
     "message": "A block of one MPM material dropped on the floor"

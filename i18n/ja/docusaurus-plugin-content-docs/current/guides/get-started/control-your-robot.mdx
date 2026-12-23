@@ -1,6 +1,6 @@
 ---
 sidebar_position: 3
-source_hash: 460bae6f1596
+source_hash: db03d1f3ef68
 ---
 
 # ロボットの制御
@@ -66,7 +66,7 @@ joints_name = (
 motors_dof_idx = [franka.get_joint(name).dofs_idx_local[0] for name in joints_name]
 ```
 
-[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) は、ジョイントの自由度をエンティティ（entity）内で数えたインデックスで列挙します。ここでは各ジョイントが 1 自由度なので `[0]` を付けています。ローカルインデックスとグローバルインデックスについては[命名とインデックス](../using-the-api/naming-and-indexing.mdx)で説明しています。
+[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) は、ジョイントの自由度をエンティティ（entity）内で数えたインデックスで列挙します。ここでは各ジョイントが 1 自由度なので `[0]` を付けています。ジョイントとリンクを名前で検索する方法は[名前と選択](../using-the-api/naming-and-indexing.mdx)を参照してください。
 
 ## 制御ゲイン {/* #control-gains */}
 

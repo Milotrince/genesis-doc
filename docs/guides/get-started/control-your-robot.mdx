@@ -65,7 +65,7 @@ joints_name = (
 motors_dof_idx = [franka.get_joint(name).dofs_idx_local[0] for name in joints_name]
 ```
 
-[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) lists the dofs of the joint, counted within the entity. Each joint here has one dof, hence the `[0]`. [Naming and indexing](../using-the-api/naming-and-indexing.mdx) explains local and global indices.
+[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local) lists the dofs of the joint, counted within the entity. Each joint here has one dof, hence the `[0]`. [Names and selections](../using-the-api/naming-and-indexing.mdx) shows how to find joints and links by name.
 
 ## Control gains
 
