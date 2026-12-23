@@ -3,9 +3,11 @@
 // matter, and a translated UI string of code.json the hash of its English message as `source_hash: <hash>` in its
 // `description`.
 // Usage: node scripts/i18n/status.mjs [--missing] [--drop-stale] [--hash <english page>] [--hash-message "<message>"]
-// --drop-stale deletes the stale translations, so that a build serves the English text in their place.
+// --drop-stale replaces the stale and missing translations with the English page, so that a build serves the English
+// text in their place. It writes a copy of the page rather than leaving the page out of the locale, since Docusaurus
+// resolves a relative link between pages only inside the folder of the page that holds the link.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const root = resolve(new URL("../..", import.meta.url).pathname);
@@ -67,9 +69,11 @@ for (const locale of locales) {
       missing.push(rel);
     } else if (readFileSync(translated, "utf8").match(/^source_hash:\s*(\w+)/m)?.[1] !== hash(readFileSync(page))) {
       stale.push(rel);
-      if (shouldDrop) {
-        rmSync(translated);
-      }
+    } else {
+      continue;
+    }
+    if (shouldDrop) {
+      cpSync(page, translated);
     }
   }
   report(locale, "pages", englishPages.length, missing, stale);
