@@ -1,0 +1,37 @@
+docs/concepts/index.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 10,12,24
+docs/guides/using-the-api/options-system.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 51,60
+docs/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 9-10,101
+docs/concepts/physics/rigid-solver/constraints.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 75
+docs/concepts/conventions.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 32,79,84,102
+docs/guides/get-started/installation.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 41
+docs/guides/using-the-api/checkpoints.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 13,92,137
+docs/concepts/physics/soft-solvers/mpm.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 16,18,41
+docs/guides/using-the-api/naming-and-indexing.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 18
+docs/concepts/physics/soft-solvers/fem.mdx
+  s_d82c7d2f4c4644::t_f0932f881142ce 46,92,116,118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c85c4b895a5867d427c6057cbb743ebb58b23744",
+  "prompts": {},
+  "sessions": {
+    "s_d82c7d2f4c4644": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cdf2dfd9-8a1e-4f0a-843e-e0900b1fa7fd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
