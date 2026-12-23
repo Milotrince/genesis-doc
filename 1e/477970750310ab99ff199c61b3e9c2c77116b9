@@ -1,0 +1,55 @@
+docs/concepts/index.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 10,12,14,22,24,26-27,45,55,59
+docs/guides/get-started/examples.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 7
+docs/guides/using-the-api/initialization.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 89,91,95
+docs/concepts/conventions.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 13,24,28,32,44,48,61-63,75,79,84,96,100-102,105
+docs/guides/using-the-api/checkpoints.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 7-13,40,44,48,57,61,88,92,94,111,115-119
+docs/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 7,13,15,19,25-32,46,58,62,64
+docs/concepts/physics/soft-solvers/fem.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 46,92,116,118
+docs/concepts/physics/soft-solvers/mpm.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 7-12,16-18,29,41,76
+STYLE_GUIDE.md
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 46,73-76,88-92,100-104,111,169-184,193-194,242-244,254,324,333-334,344-347,438-447,466-475,488,502-503,677-681,683
+docs/guides/get-started/installation.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 7-13,35-41
+docs/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 7-10,14,21,25-31,35,40,54,72,76,80,89-95,99,101,113,115,117,129
+docs/guides/using-the-api/naming-and-indexing.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 15-16,18,50
+docs/guides/using-the-api/options-system.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 7,47,51,58,60,71
+docs/concepts/physics/soft-solvers/pbd.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 36
+docs/guides/get-started/index.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 11,13
+docs/concepts/physics/rigid-solver/index.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 3
+docs/concepts/physics/soft-solvers/index.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 7-14
+docs/concepts/physics/rigid-solver/constraints.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 34-36,40-46,75,121
+docs/concepts/physics/index.mdx
+  s_d82c7d2f4c4644::t_7a0f09c67cea51 9,17,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e477970750310ab99ff199c61b3e9c2c77116b9",
+  "prompts": {},
+  "sessions": {
+    "s_d82c7d2f4c4644": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cdf2dfd9-8a1e-4f0a-843e-e0900b1fa7fd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
