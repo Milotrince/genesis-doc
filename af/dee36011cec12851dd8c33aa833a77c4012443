@@ -1,0 +1,19 @@
+STYLE_GUIDE.md
+  s_d82c7d2f4c4644::t_9e7a76967f5bd9 46,73-76,88-92,100-104,169-184,193-194,242-244,324,333-334,344-347,438-447,466-475,488,502-503,677-681,683
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "afdee36011cec12851dd8c33aa833a77c4012443",
+  "prompts": {},
+  "sessions": {
+    "s_d82c7d2f4c4644": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cdf2dfd9-8a1e-4f0a-843e-e0900b1fa7fd",
+        "model": "unknown"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
