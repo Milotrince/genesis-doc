@@ -40,21 +40,21 @@ The **simulator** ([Simulator](../api/engine/simulator.mdx)) holds two kinds of 
 - **Solver:** the physics of one class of material. A solver is active only when it holds an entity.
 - **Coupler:** the exchange of forces between entities of different solvers, such that a MPM fluid pushes the rigid body it lands on. A scene has one coupler. [Coupling](../guides/physics/coupling/index.mdx) explains how to choose it.
 
-## Build and step
+## Scene lifecycle
 
-Genesis World separates describing a simulation from running it, and `scene.build()` is the boundary:
+<Diagram id="scene-lifecycle" />
 
-```python
-scene.build(n_envs=0)
-for i in range(1000):
-    scene.step()
-```
-
-Before the build, the scene is a description. Adding an entity records its morph, material, and surface, and no simulation data exists yet. [`scene.build()`](api:gs.Scene.build) lays out that data, allocates device memory, and compiles the kernels for this exact layout. The compiled kernels depend on the layout, so the description is fixed from then on. You cannot add an entity to a built scene.
+- **Prebuild.** Create a [`gs.Scene`](api:gs.Scene) with its options. An entity spec such as [`gs.entities.Rigid`](api:genesis.options.entities.Rigid) describes what to add. Pass it to [`scene.add_entity(spec=...)`](api:gs.Scene.add_entity), or pass the morph, material, and surface directly.
+- **Description.** Adding an entity resolves its assets and records its description. [`scene.desc`](api:gs.Scene.desc) holds the scene options and entity descriptions. You can [export the description](../guides/using-the-api/checkpoints.mdx) and load it into a new scene that is ready to build.
+- **Build.** [`scene.build()`](api:gs.Scene.build) sets the environment layout, allocates simulation state, and compiles the simulation kernels. After the build, you can no longer add entities.
+- **Step.** Each [`scene.step()`](api:gs.Scene.step) advances the simulation by `dt`. Call it repeatedly from your control loop.
+- **Cleanup.** Call [`scene.destroy()`](api:gs.Scene.destroy) to release the scene’s resources, including its viewer and simulator. To shut down Genesis World for the entire process, call `gs.destroy()`.
 
 `n_envs` sets the number of parallel **environments** (**envs**). With `n_envs=0`, the scene runs one environment and its tensors have no batch dimension. With `n_envs > 0`, Genesis World replicates the scene that many times. Every input and output gains a leading batch dimension. This is why shapes in these pages read `([n_envs,] ...)`. [Parallel simulation](../guides/get-started/parallel-simulation.mdx) shows it in use.
 
-Each [`scene.step()`](api:gs.Scene.step) advances the simulation by `dt`, through the stages below. Drag the `substeps` slider to see the physics stages repeat within one step or switch the view to one substep of the rigid solver.
+### Inside a step
+
+Drag the `substeps` slider to see the physics stages repeat within one step or switch the view to one substep of the rigid solver.
 
 <StepPipeline />
 
@@ -69,34 +69,9 @@ The figure states the order that matters when you write a control loop:
 
 Between steps, [`scene.get_state()`](api:gs.Scene.get_state) returns the whole simulation state as a [`SimState`](api:gs.states.SimState), and [`scene.reset(state)`](api:gs.Scene.reset) restores it.
 
-## Local and global indexing
-
-A scene often holds several entities of one kind, and their solver stores all of them in one flat array per quantity. An entity reaches its own part of that array through an offset, which the getters and setters of the entity apply.
-
-A solver keeps one element per particle, degree of freedom (dof), link, or other item, for every entity it simulates and every environment. For example, the particle arrays of the Material Point Method (MPM) solver span the particles of all MPM entities. Genesis World stores the items of each entity contiguously and records where each entity starts. This adds no cost per item, because no item carries the index of its entity.
-
-The same items can be counted in two ways:
-
-- **Local index:** counts from zero within one entity, such as the first joint of a robot, or the 30th particle of a body of fluid.
-- **Global index:** counts across every entity of the solver, and addresses its arrays directly.
-
-Hover a dof below to see the global index that its local index maps to. The rigid solver numbers the dofs in the order the entities were added. An entity without a movable joint, such as a plane, has none.
-
-<IndexingExplorer />
-
-The methods of an entity take local indices and add the start offset of the entity. For a rigid entity, an argument named `*_idx_local` is local. Reading the third dof of an entity takes local index 2:
-
-```python
-pos = rigid_entity.get_dofs_position(dofs_idx_local=[2])  # shape ([n_envs,] 1)
-```
-
-Genesis World reads global index `2 + rigid_entity.dof_start`. A particle entity works the same way, from `particle_start`: its `set_velocity(vels)` takes velocities for its own particles and writes them at their offset in the shared array.
-
-Getters and setters are available at the entity, link, and joint level, such as [`RigidEntity.get_dofs_position`](api:genesis.engine.entities.rigid_entity.rigid_entity.RigidEntity.get_dofs_position) and [`RigidLink.get_pos`](api:genesis.engine.entities.rigid_entity.rigid_link.RigidLink.get_pos). They apply the offset, return batch-first tensors, and keep working when the internal layout changes. For a value that no method exposes yet, read the arrays of the solver, which `entity.solver` exposes.
-
 ## See also
 
 - [Conventions](./conventions.mdx): the axes, rotations, units, and tensor shapes that every page assumes.
 - [Physics](./physics/index.mdx): how each solver works.
-- [Naming and indexing](../guides/using-the-api/naming-and-indexing.mdx): entity names, the `*_idx_local` arguments, and the naming in the solver source.
+- [Names and selections](../guides/using-the-api/naming-and-indexing.mdx): find entities, links, and joints by name.
 - [Parallel simulation](../guides/get-started/parallel-simulation.mdx): many environments at once.

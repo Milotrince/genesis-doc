@@ -39,13 +39,9 @@
     "message": "GitHub",
     "description": "The label of footer link with label=GitHub linking to https://github.com/Genesis-Embodied-AI/genesis-world"
   },
-  "link.item.label.PyPI": {
-    "message": "PyPI",
-    "description": "The label of footer link with label=PyPI linking to https://pypi.org/project/genesis-world/"
-  },
-  "link.item.label.Genesis AI": {
-    "message": "Genesis AI",
-    "description": "The label of footer link with label=Genesis AI linking to https://www.genesis.ai/"
+  "link.item.label.genesis.ai": {
+    "message": "genesis.ai",
+    "description": "The label of footer link with label=genesis.ai linking to https://www.genesis.ai/"
   },
   "copyright": {
     "message": "© 2026 Genesis AI",

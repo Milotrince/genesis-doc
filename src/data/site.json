@@ -1,6 +1,6 @@
 {
   "title": "Genesis World",
-  "tagline": "A simulation platform for physical AI",
+  "tagline": "A digital world for robots to play and learn",
   "githubUrl": "https://github.com/Genesis-Embodied-AI/genesis-world",
   "locales": {
     "en": {
@@ -54,6 +54,10 @@
       "title": "Community",
       "items": [
         {
+          "label": "GitHub",
+          "href": "https://github.com/Genesis-Embodied-AI/genesis-world"
+        },
+        {
           "label": "Contributing",
           "href": "https://github.com/Genesis-Embodied-AI/genesis-world?tab=contributing-ov-file"
         },
@@ -71,15 +75,7 @@
       "title": "More",
       "items": [
         {
-          "label": "GitHub",
-          "href": "https://github.com/Genesis-Embodied-AI/genesis-world"
-        },
-        {
-          "label": "PyPI",
-          "href": "https://pypi.org/project/genesis-world/"
-        },
-        {
-          "label": "Genesis AI",
+          "label": "genesis.ai",
           "href": "https://www.genesis.ai/"
         }
       ]

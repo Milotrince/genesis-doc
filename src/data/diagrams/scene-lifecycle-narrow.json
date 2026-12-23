@@ -1,0 +1,175 @@
+{
+  "width": 348,
+  "height": 665,
+  "alt": {
+    "en": "Create a scene and add entities from specs. The scene records a description. Build it, step it as many times as needed, then release its resources.",
+    "ja": "シーンを作り、spec からエンティティを追加します。シーンは記述を保持します。ビルドし、必要な回数だけステップを実行し、最後にリソースを解放します。",
+    "ko": "씬을 만들고 spec으로 엔티티를 추가합니다. 씬은 그 설명을 보관합니다. 빌드한 뒤 필요한 만큼 스텝을 실행하고 리소스를 해제합니다.",
+    "fr": "Créez une scène et ajoutez des entités à partir de specs. La scène conserve une description. Construisez-la, faites-la avancer autant que nécessaire, puis libérez ses ressources.",
+    "zh-Hans": "创建场景并根据 spec 添加实体，场景会记录其描述。构建场景，按需推进仿真，最后释放资源。"
+  },
+  "nodes": [
+    {
+      "id": "prebuild",
+      "label": {
+        "en": "Prebuild",
+        "ja": "ビルド前",
+        "ko": "빌드 전",
+        "fr": "Avant la construction",
+        "zh-Hans": "构建前"
+      },
+      "detail": {
+        "en": "Create the scene",
+        "ja": "シーンを作成する",
+        "ko": "씬 만들기",
+        "fr": "Créer la scène",
+        "zh-Hans": "创建场景"
+      },
+      "code": "gs.Scene()",
+      "href": "/api/engine/scene/",
+      "x": 174,
+      "y": 56,
+      "w": 294
+    },
+    {
+      "id": "spec",
+      "label": {
+        "en": "Entity spec",
+        "ja": "エンティティの spec",
+        "ko": "엔티티 spec",
+        "fr": "Spec d’entité",
+        "zh-Hans": "实体 spec"
+      },
+      "detail": {
+        "en": "Define the entity to add",
+        "ja": "追加するエンティティを定義する",
+        "ko": "추가할 엔티티 정의",
+        "fr": "Définir l’entité à ajouter",
+        "zh-Hans": "定义要添加的实体"
+      },
+      "code": "scene.add_entity(spec=...)",
+      "href": "/api/engine/entity/entity-spec/",
+      "x": 174,
+      "y": 166,
+      "w": 294
+    },
+    {
+      "id": "description",
+      "label": {
+        "en": "Scene description",
+        "ja": "シーンの記述",
+        "ko": "씬 설명",
+        "fr": "Description de la scène",
+        "zh-Hans": "场景描述"
+      },
+      "detail": {
+        "en": "Scene options and\nresolved entities",
+        "ja": "シーンのオプションと\n解決済みのエンティティ",
+        "ko": "씬 옵션과 해석된 엔티티",
+        "fr": "Options et entités résolues",
+        "zh-Hans": "场景选项和解析后的实体"
+      },
+      "code": "scene.desc",
+      "href": "/guides/using-the-api/checkpoints/",
+      "x": 174,
+      "y": 276,
+      "w": 294
+    },
+    {
+      "id": "build",
+      "label": {
+        "en": "Build",
+        "ja": "ビルド",
+        "ko": "빌드",
+        "fr": "Construction",
+        "zh-Hans": "构建"
+      },
+      "detail": {
+        "en": "Allocate state and\ncompile kernels",
+        "ja": "状態を確保し\nカーネルをコンパイルする",
+        "ko": "상태 할당 및 커널 컴파일",
+        "fr": "Allouer l’état et\ncompiler les noyaux",
+        "zh-Hans": "分配状态并编译内核"
+      },
+      "code": "scene.build()",
+      "tone": "accent",
+      "x": 174,
+      "y": 386,
+      "w": 294
+    },
+    {
+      "id": "step",
+      "label": {
+        "en": "Step",
+        "ja": "ステップ",
+        "ko": "스텝",
+        "fr": "Pas de simulation",
+        "zh-Hans": "步进"
+      },
+      "detail": {
+        "en": "Advance by dt each time",
+        "ja": "毎回 dt だけ進める",
+        "ko": "한 번에 dt만큼 진행",
+        "fr": "Avancer de dt à chaque pas",
+        "zh-Hans": "每次推进 dt"
+      },
+      "code": "scene.step()",
+      "x": 174,
+      "y": 496,
+      "w": 294
+    },
+    {
+      "id": "cleanup",
+      "label": {
+        "en": "Cleanup",
+        "ja": "後片付け",
+        "ko": "정리",
+        "fr": "Nettoyage",
+        "zh-Hans": "清理"
+      },
+      "detail": {
+        "en": "Release scene resources",
+        "ja": "シーンのリソースを解放する",
+        "ko": "씬 리소스 해제",
+        "fr": "Libérer les ressources\nde la scène",
+        "zh-Hans": "释放场景资源"
+      },
+      "code": "scene.destroy()",
+      "x": 174,
+      "y": 606,
+      "w": 294
+    }
+  ],
+  "edges": [
+    {
+      "from": "prebuild",
+      "to": "spec",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "spec",
+      "to": "description",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "description",
+      "to": "build",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "build",
+      "to": "step",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "step",
+      "to": "cleanup",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ]
+}

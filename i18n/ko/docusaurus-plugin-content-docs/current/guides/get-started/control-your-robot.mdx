@@ -1,6 +1,6 @@
 ---
 sidebar_position: 3
-source_hash: 460bae6f1596
+source_hash: db03d1f3ef68
 ---
 
 # 로봇 제어하기
@@ -66,7 +66,7 @@ joints_name = (
 motors_dof_idx = [franka.get_joint(name).dofs_idx_local[0] for name in joints_name]
 ```
 
-[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local)은 조인트의 자유도를 엔티티(entity) 안에서 센 인덱스로 나열합니다. 여기서는 각 조인트의 자유도가 하나이므로 `[0]`을 씁니다. [이름과 인덱싱](../using-the-api/naming-and-indexing.mdx)에서 로컬 인덱스와 전역 인덱스를 설명합니다.
+[`dofs_idx_local`](api:genesis.engine.entities.rigid_entity.rigid_joint.RigidJoint.dofs_idx_local)은 조인트의 자유도를 엔티티(entity) 안에서 센 인덱스로 나열합니다. 여기서는 각 조인트의 자유도가 하나이므로 `[0]`을 씁니다. [이름과 선택](../using-the-api/naming-and-indexing.mdx)에서 이름으로 조인트와 링크를 찾는 방법을 설명합니다.
 
 ## 제어 게인 {/* #control-gains */}
 
