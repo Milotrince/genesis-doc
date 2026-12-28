@@ -1,0 +1,39 @@
+docs/concepts/physics/rigid-solver/forward-dynamics.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 7,25,27,46,62
+docs/guides/using-the-api/checkpoints.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 7,11,13,40,61,115,117-118,120,153,158,179,199
+docs/guides/using-the-api/options-system.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 7,60,71
+docs/concepts/index.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 14,16,24,33,39,55
+docs/concepts/conventions.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 11,24,28,32,84,96,100,105
+docs/concepts/physics/rigid-solver/constraints.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 34,44,75
+docs/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 10,21,25,29,35,40,54,80,87,91-93,99,115
+docs/guides/get-started/installation.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 7,10,12,21,35,38-39
+docs/concepts/physics/soft-solvers/index.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 7,14
+docs/guides/using-the-api/naming-and-indexing.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 18,50
+docs/concepts/physics/soft-solvers/mpm.mdx
+  s_d82c7d2f4c4644::t_a88b083371920c 7,9-10,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2d41dcedad4d31ddff8c9b0796274d16e60a2f6e",
+  "prompts": {},
+  "sessions": {
+    "s_d82c7d2f4c4644": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cdf2dfd9-8a1e-4f0a-843e-e0900b1fa7fd",
+        "model": "unknown"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

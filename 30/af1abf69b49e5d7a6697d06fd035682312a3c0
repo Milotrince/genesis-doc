@@ -1,0 +1,53 @@
+source/user_guide/sensing/index.md
+  s_e01306668ddd70::t_954c48fd795d71 51
+  s_1f3398dc50bb14::t_c08091e4b43021 54,56,58,60
+source/user_guide/rendering/surfaces_textures.md
+  s_1f3398dc50bb14::t_2e1c945bcc7601 70-71,75
+  s_e01306668ddd70::t_954c48fd795d71 35,67,73,80
+  s_1f3398dc50bb14::t_6e60825d7b5c2d 68-69,72,74,76-79,81
+source/api_reference/engine/entity/rigid_entity/rigid_entity.md
+  s_e01306668ddd70::t_954c48fd795d71 13-14
+  s_1f3398dc50bb14::t_5402ddac35280f 11-12,15-20
+source/user_guide/performance/efficient_environment.md
+  s_e01306668ddd70::t_954c48fd795d71 35
+source/user_guide/policy_training/domain_randomization.md
+  s_1f3398dc50bb14::t_d7949295750cb6 38
+source/user_guide/configuration/checkpoints.md
+  s_e01306668ddd70::t_954c48fd795d71 116,118,141
+  s_1f3398dc50bb14::t_f84921a585bdde 117
+source/user_guide/robot_control/inverse_kinematics_motion_planning.md
+  s_1f3398dc50bb14::t_9dcfc292ff6c67 96
+  s_1f3398dc50bb14::t_013fca1aad3f01 11
+  s_1f3398dc50bb14::t_eaed2fe1c4ae2f 81,84
+  s_e01306668ddd70::t_954c48fd795d71 76
+  s_1f3398dc50bb14::t_d5342c41d99c07 142
+source/user_guide/robot_control/path_planning.md
+  s_e01306668ddd70::t_954c48fd795d71 3,13-14,16,38,48,69,83,92-94,96,99,104,128,157
+  s_1f3398dc50bb14::t_55226127b03038 9,31,33,39-47,62,67,71-77,79,81-82,84-91,95,105-106,116,120,123-124,132,138-139,142-144,147,150,156
+source/user_guide/sensing/camera_sensors.md
+  s_1f3398dc50bb14::t_94b68ad9b51b05 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30af1abf69b49e5d7a6697d06fd035682312a3c0",
+  "prompts": {},
+  "sessions": {
+    "s_1f3398dc50bb14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5054d0f7-b258-49fc-b9e6-0b3cd7f13328",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    },
+    "s_e01306668ddd70": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a282f65-1b9a-4687-a89d-533265562501",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": null
+    }
+  }
+}

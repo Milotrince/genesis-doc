@@ -1,0 +1,135 @@
+docs/guides/using-the-api/checkpoints.mdx
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 105,142
+i18n/ja/docusaurus-plugin-content-docs/current/guides/viewer/interactive-debugging.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,103
+genesis-world.ref
+  s_d82c7d2f4c4644::t_1b4f6bbf696be7 1
+i18n/ko/docusaurus-plugin-content-docs/current/guides/rendering/cameras.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,40
+i18n/ko/docusaurus-plugin-content-docs/current/guides/sensing/camera-sensors.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,81,87
+i18n/ko/docusaurus-plugin-content-docs/current/guides/viewer/visualization.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,82,90
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,123
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/rendering/surfaces-and-textures.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,89,101
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/viewer/interactive-debugging.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,103
+i18n/ja/docusaurus-plugin-content-docs/current/guides/physics/emitters.mdx
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 85,88,90
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+docs/guides/sensing/camera-sensors.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 80,86
+docs/guides/rendering/surfaces-and-textures.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 88,100
+i18n/fr/docusaurus-plugin-content-docs/current/guides/rendering/surfaces-and-textures.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,89,101
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/get-started/troubleshooting.mdx
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 35
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/using-the-api/checkpoints.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 106,143
+api-src/engine/solvers/mpm-solver.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 13
+i18n/ja/docusaurus-plugin-content-docs/current/guides/rendering/cameras.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,40
+docs/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 122
+i18n/fr/docusaurus-plugin-content-docs/current/guides/physics/emitters.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,85
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 88,90
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/viewer/visualization.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,82,90
+i18n/fr/docusaurus-plugin-content-docs/current/guides/get-started/examples.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,36
+i18n/ja/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,123
+i18n/ko/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,123
+docs/guides/get-started/troubleshooting.mdx
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 34
+i18n/ja/docusaurus-plugin-content-docs/current/guides/using-the-api/checkpoints.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 106,143
+i18n/ja/docusaurus-plugin-content-docs/current/guides/viewer/visualization.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,82,90
+i18n/ko/docusaurus-plugin-content-docs/current/guides/get-started/troubleshooting.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 35
+i18n/fr/docusaurus-plugin-content-docs/current/guides/get-started/troubleshooting.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,35
+i18n/ja/docusaurus-plugin-content-docs/current/guides/get-started/troubleshooting.mdx
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 35
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+docs/guides/viewer/visualization.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 81,89
+docs/guides/rendering/cameras.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 39
+i18n/fr/docusaurus-plugin-content-docs/current/guides/rendering/cameras.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,40
+i18n/ko/docusaurus-plugin-content-docs/current/guides/rendering/surfaces-and-textures.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,89,101
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/rendering/cameras.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,40
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/sensing/camera-sensors.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,81,87
+docs/guides/get-started/examples.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 35
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/get-started/examples.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,36
+i18n/ko/docusaurus-plugin-content-docs/current/guides/using-the-api/checkpoints.mdx
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 106,143
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+i18n/ko/docusaurus-plugin-content-docs/current/guides/physics/emitters.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 85,88,90
+i18n/fr/docusaurus-plugin-content-docs/current/concepts/physics/rigid-solver/collision-detection.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,123
+i18n/fr/docusaurus-plugin-content-docs/current/guides/sensing/camera-sensors.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,81,87
+i18n/ko/docusaurus-plugin-content-docs/current/guides/viewer/interactive-debugging.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,103
+i18n/fr/docusaurus-plugin-content-docs/current/guides/viewer/visualization.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,82,90
+i18n/ko/docusaurus-plugin-content-docs/current/guides/get-started/examples.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,36
+docs/guides/viewer/interactive-debugging.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 102
+api-src/visualization/lights.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 31,33,35
+docs/guides/physics/emitters.mdx
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 84,87,89
+i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/physics/emitters.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3
+  s_d82c7d2f4c4644::t_8baf2c142c1d3d 85,88,90
+api-src/utilities/tools.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 11-14
+i18n/fr/docusaurus-plugin-content-docs/current/guides/using-the-api/checkpoints.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,106,143
+i18n/fr/docusaurus-plugin-content-docs/current/guides/viewer/interactive-debugging.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,103
+i18n/ja/docusaurus-plugin-content-docs/current/guides/get-started/examples.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,36
+i18n/ja/docusaurus-plugin-content-docs/current/guides/rendering/surfaces-and-textures.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,89,101
+i18n/ja/docusaurus-plugin-content-docs/current/guides/sensing/camera-sensors.mdx
+  s_d82c7d2f4c4644::t_da27e61097ba1c 3,81,87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d746cabb8242bb6a0e543021cfd9621842725aa7",
+  "prompts": {},
+  "sessions": {
+    "s_d82c7d2f4c4644": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cdf2dfd9-8a1e-4f0a-843e-e0900b1fa7fd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}

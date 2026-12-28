@@ -1,0 +1,29 @@
+source/api_reference/engine/entity/morph/primitive/capsule.md
+  s_6baffba665f7a3::t_00c5d3f6a876fa 1-5
+source/user_guide/interaction/interactive_debugging.md
+  s_6baffba665f7a3::t_10726a766f63c1 87-88
+source/api_reference/engine/entity/morph/primitive/index.md
+  s_6baffba665f7a3::t_fb13ced0674cb9 3,12,14
+source/user_guide/overview/troubleshooting.md
+  s_6baffba665f7a3::t_a0e71b8ff1ccd2 11-13
+source/api_reference/engine/entity/morph/primitive/ellipsoid.md
+  s_6baffba665f7a3::t_18358022003d44 1-5
+source/user_guide/assets/loading_assets.md
+  s_6baffba665f7a3::t_83b40745500429 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c6e1ec49b4f1a54e84f8b28638d818f3668d35fc",
+  "prompts": {},
+  "sessions": {
+    "s_6baffba665f7a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "229cd515-7b23-415d-b9d4-581a855545a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Trinity Chung <trinity.chung@genesis-ai.company>"
+    }
+  }
+}
